@@ -844,6 +844,21 @@ textarea{resize:vertical;}
   </div>
 </div>
 
+<!-- [랜덤배치] 성취기준 랜덤 배치 모달 -->
+<div id="stdRandModal" onclick="if(event.target===this)closeStdRandModal()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:7600;">
+  <div style="background:white;border-radius:16px;width:440px;max-width:94vw;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);">
+    <div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;font-size:14px;font-weight:700;flex-shrink:0;">🎲 성취기준 랜덤 배치</div>
+    <div id="std-rand-body" style="flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:14px;font-size:12px;"></div>
+    <div style="padding:10px 18px;border-top:1px solid #e5e7eb;display:flex;gap:8px;justify-content:space-between;align-items:center;flex-shrink:0;">
+      <button onclick="undoStdRand()" style="padding:7px 12px;border:1px solid #fca5a5;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:white;color:#dc2626;">랜덤 배치 취소</button>
+      <div style="display:flex;gap:8px;">
+        <button onclick="closeStdRandModal()" style="padding:7px 12px;border:1px solid #e5e7eb;border-radius:7px;font-size:12px;cursor:pointer;background:white;color:#6b7280;">닫기</button>
+        <button id="std-rand-go" onclick="applyStdRand()" style="padding:7px 14px;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:#2563eb;color:white;">배치하기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- 참여도 태도 모달 -->
 <div id="attitudeModal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:7500;">
   <div style="background:white;border-radius:16px;width:560px;max-height:82vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);">
@@ -1067,6 +1082,8 @@ textarea{resize:vertical;}
                 <div class="card-lbl" style="margin-bottom:0;">성취기준 <span style="color:#9ca3af;font-weight:400;">(다중 선택)</span></div>
               </div>
               <button id="std-modal-btn" onclick="openStdModal()" style="width:100%;border:1px solid #e0e5ed;border-radius:7px;padding:7px 10px;font-size:12px;color:#6b7280;background:white;text-align:left;cursor:pointer;">-- 성취기준 선택 (다중선택 가능) --</button>
+              <!-- [랜덤배치] 성취기준이 비어 있는 학생에게 랜덤 배치 -->
+              <button id="std-rand-btn" onclick="openStdRandModal()" style="width:100%;margin-top:7px;border:1.5px dashed #2563eb;border-radius:7px;padding:8px 10px;font-size:12px;font-weight:700;color:#2563eb;background:#eff6ff;cursor:pointer;">🎲 비어 있는 학생 성취기준 랜덤 배치</button>
               <div id="std-selected-tags" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;"></div>
             </div>
             <!-- 참여도 및 태도 (학습참여도 통합) -->
@@ -5948,6 +5965,107 @@ function renderStdSelectedTags(){
     </span>`).join("");
 }
 
+/* ══ [랜덤배치] 성취기준 랜덤 배치 ══
+   - 현재 반에서 성취기준이 비어 있는 학생만 채움 (직접 고른 학생은 그대로)
+   - 학생별로 랜덤으로 넣은 목록을 stu.randStds에 따로 기억 → '랜덤 배치 취소' 때
+     그대로인 학생만 비움 (그 뒤 직접 고친 학생은 건드리지 않음) */
+let stdRandCnt="23",stdRandFix=3,stdRandUnits=null,stdRandUnitsCur=null;
+function _stdRandTargets(){
+  const cd=getClsData(activeClass);
+  const out=[];
+  for(let i=0;i<cd.count;i++){
+    const stu=cd.list[i];if(!stu)continue;
+    const cur=(!bulkMode&&i===selStu)?selStds:(stu.input&&stu.input.selStds)||[];
+    if(!cur.length)out.push(i);
+  }
+  return out;
+}
+function openStdRandModal(){
+  const cur=CURRICULUM[curName];
+  if(!cur||!cur.units||!cur.units.length)return;
+  if(stdRandUnitsCur!==curName||!stdRandUnits){stdRandUnits=cur.units.map(u=>u.unit);stdRandUnitsCur=curName;}
+  document.getElementById("stdRandModal").style.display="flex";
+  renderStdRandModal();
+}
+function closeStdRandModal(){document.getElementById("stdRandModal").style.display="none";}
+function renderStdRandModal(){
+  const cur=CURRICULUM[curName];
+  const c=col();
+  const n=_stdRandTargets().length;
+  const onSt=`border-color:${c};background:${c}12;color:${c};font-weight:700;`;
+  const btnSt="padding:6px 12px;border:1px solid #e5e7eb;border-radius:7px;background:white;font-size:12px;cursor:pointer;";
+  document.getElementById("std-rand-body").innerHTML=`
+    <div>
+      <div style="font-weight:700;margin-bottom:5px;">적용 학생</div>
+      <div style="color:#374151;line-height:1.6;">${activeClass}반에서 <b style="color:${c};">성취기준이 비어 있는 ${n}명</b>만 채워요. 직접 고른 학생은 그대로예요.</div>
+    </div>
+    <div>
+      <div style="font-weight:700;margin-bottom:5px;">학생당 개수</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button onclick="stdRandCnt='23';renderStdRandModal();" style="${btnSt}${stdRandCnt==='23'?onSt:''}">2~3개 랜덤</button>
+        <button onclick="stdRandCnt='fix';renderStdRandModal();" style="${btnSt}${stdRandCnt==='fix'?onSt:''}">직접 지정</button>
+        <input type="number" min="1" max="10" value="${stdRandFix}" onclick="stdRandCnt='fix'" oninput="stdRandFix=Math.max(1,Math.min(10,parseInt(this.value)||1));stdRandCnt='fix';"
+          onchange="renderStdRandModal()" style="width:52px;border:1px solid #e0e5ed;border-radius:6px;padding:5px 6px;font-size:12px;${stdRandCnt==='fix'?'':'opacity:.5;'}"/> <span style="color:#6b7280;">개</span>
+      </div>
+    </div>
+    <div>
+      <div style="font-weight:700;margin-bottom:5px;">뽑을 단원 <span style="color:#9ca3af;font-weight:400;">(이번 학기에 안 배운 단원은 체크 해제)</span></div>
+      <div style="display:flex;flex-direction:column;gap:2px;">
+        ${cur.units.map((u,ui)=>`<label style="display:flex;align-items:center;gap:7px;padding:4px 0;cursor:pointer;">
+          <input type="checkbox" ${stdRandUnits.includes(u.unit)?'checked':''} onchange="toggleStdRandUnit(${ui})" style="accent-color:${c};width:15px;height:15px;cursor:pointer;"/>
+          ${_esc(u.unit)} <span style="color:#9ca3af;">(${u.standards.length}개)</span></label>`).join("")}
+      </div>
+    </div>`;
+  const go=document.getElementById("std-rand-go");
+  go.textContent=n?`${n}명에게 배치`:"비어 있는 학생 없음";
+  go.style.background=n?c:"#d1d5db";
+  go.style.cursor=n?"pointer":"default";
+}
+function toggleStdRandUnit(ui){
+  const u=CURRICULUM[curName].units[ui].unit;
+  stdRandUnits=stdRandUnits.includes(u)?stdRandUnits.filter(x=>x!==u):[...stdRandUnits,u];
+}
+function applyStdRand(){
+  const cur=CURRICULUM[curName];
+  const pool=cur.units.filter(u=>stdRandUnits.includes(u.unit)).flatMap(u=>u.standards.map(s=>s.code));
+  if(!pool.length){alert("뽑을 단원을 하나 이상 골라주세요.");return;}
+  if(!bulkMode)saveCurrentInput(); // 지금 열린 학생의 화면 입력 먼저 저장
+  const targets=_stdRandTargets();
+  if(!targets.length){alert("성취기준이 비어 있는 학생이 없어요.");return;}
+  const cd=getClsData(activeClass);
+  targets.forEach(i=>{
+    const stu=cd.list[i];
+    let k=stdRandCnt==="23"?(Math.random()<0.5?2:3):stdRandFix;
+    k=Math.min(k,pool.length);
+    const a=pool.slice();
+    for(let j=a.length-1;j>0;j--){const r=Math.floor(Math.random()*(j+1));[a[j],a[r]]=[a[r],a[j]];}
+    const pick=a.slice(0,k).sort((x,y)=>pool.indexOf(x)-pool.indexOf(y));
+    if(!stu.input)stu.input={selStds:[],comps:[],classActs:null,activity:'',major:'',selAttitudes:[],attitudeCustom:'',learningGrade:''};
+    stu.input.selStds=pick;
+    stu.randStds=pick.slice();
+  });
+  saveClassData();
+  if(!bulkMode&&targets.includes(selStu)){selStds=cd.list[selStu].input.selStds.slice();renderStdModalBtn();renderStdSelectedTags();}
+  closeStdRandModal();
+  alert(`🎲 ${targets.length}명에게 성취기준을 랜덤 배치했어요.\n학생을 눌러서 하나씩 고칠 수도 있어요.`);
+}
+function undoStdRand(){
+  if(!bulkMode)saveCurrentInput();
+  const cd=getClsData(activeClass);
+  const same=(a,b)=>a.length===b.length&&a.every(x=>b.includes(x));
+  const idxs=[];
+  for(let i=0;i<cd.count;i++){
+    const stu=cd.list[i];
+    if(stu&&stu.randStds&&stu.input&&same(stu.input.selStds||[],stu.randStds))idxs.push(i);
+  }
+  if(!idxs.length){alert("되돌릴 랜덤 배치가 없어요.\n(랜덤 배치 뒤에 직접 고친 학생은 그대로 둬요)");return;}
+  if(!confirm(`${activeClass}반에서 랜덤으로 채운 ${idxs.length}명의 성취기준을 비울까요?\n직접 고른 학생은 그대로예요.`))return;
+  idxs.forEach(i=>{cd.list[i].input.selStds=[];delete cd.list[i].randStds;});
+  saveClassData();
+  if(!bulkMode&&idxs.includes(selStu)){selStds=[];renderStdModalBtn();renderStdSelectedTags();}
+  renderStdRandModal();
+}
+
 function renderClassTabs(){
   const c=col(),l=lite();
   const classes=getClasses(curName);
@@ -7368,7 +7486,7 @@ function restoreHistory(i){
 async function handleBulkGenerate(){
   if(!checkedStus.length){showError("학생을 한 명 이상 선택해주세요.");return;}
   const act=document.getElementById("activity").value.trim();
-  if(!selStds.length&&!act){showError("성취기준을 선택하거나 활동내용을 입력해주세요.");return;}
+  if(!selStds.length&&!act&&!checkedStus.some(i=>((getClsData(activeClass).list[i]||{}).input||{}).selStds?.length)){showError("성취기준을 선택하거나 활동내용을 입력해주세요.");return;}
   showError("");stopBulkFlag=false;bulkRunning=true;
   const _snapClass=activeClass;
   const _snapCurName=curName;
