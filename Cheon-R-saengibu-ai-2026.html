@@ -6803,7 +6803,7 @@ function switchClass(c){
 function toggleCheck(i){checkedStus=checkedStus.includes(i)?checkedStus.filter(x=>x!==i):[...checkedStus,i];renderStudentList();renderBulkMode();}
 function checkAll(){checkedStus=getClsData(activeClass).list.slice(0,getClsData(activeClass).count).map((_,i)=>i);renderStudentList();renderBulkMode();}
 function uncheckAll(){checkedStus=[];renderStudentList();renderBulkMode();}
-function toggleBulkMode(){bulkMode=!bulkMode;checkedStus=[];resetFormOnly();result="";showResult(false);renderBulkMode();renderStudentList();renderHeader();}
+function toggleBulkMode(){if(!bulkMode)saveCurrentInput();bulkMode=!bulkMode;checkedStus=[];if(bulkMode)resetFormOnly();else restoreInput(getClsData(activeClass).list[selStu]);result="";showResult(false);renderBulkMode();renderStudentList();renderHeader();} // [일괄모드 보완] 켤 때 열린 학생 입력 저장, 끌 때 그 학생 입력 다시 불러옴
 
 /* ══ 전공별 세특 강조 프리셋 ══ */
 var MAJOR_PRESETS={
@@ -6854,6 +6854,7 @@ function setMajorPreset(key){
 }
 
 function saveCurrentInput(){
+  if(bulkMode)return; // [일괄모드 보완] 일괄 모드의 빈 입력칸이 학생 데이터를 덮어쓰지 않도록
   const cd=getClsData(activeClass);
   const stu=cd.list[selStu];
   if(!stu)return;
