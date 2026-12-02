@@ -4570,7 +4570,8 @@ function copyPend(){
 }
 /* ===== 📋 참여 명단 대조 (부서에서 받은 엑셀 ↔ 학생이 적은 기록) ===== */
 const RS_NEG = /^(x|×|✕|✗|불참|미참여|미참석|결석|없음|0|-|–|—|n|no)$/i;
-const RS_SKIPH = /^(순번|번호|no\.?|연번|비고|반|학년|합계|계|성별|구분|순|넘버|#)$/i;
+const RS_SKIPH = /^(순번|번호|no\.?|연번|비고|반|학년|합계|계|성별|구분|순|넘버|#)$|바이트|byte|글자\s*수/i;   // '바이트 수(NEIS)'·'글자 수' 같은 계산 열도 활동이 아니에요
+const RS_GENTXT = /^(활동|참여|기재|세부)?\s*(내용|기록|사항)$/;   // 문구 열 머리글이 '활동내용'처럼 일반적인 말이면 시트(파일) 이름을 활동 이름으로 써요
 let rsC = { ref:null, m:null }, RSP = null;
 function rsIdx(){
   const L = DATA.roster || [];
@@ -4711,7 +4712,7 @@ function rsParseSheet(rows, sheetName, fileName, nSheets){
         ent.forEach(e => { const a = prev.find(x => x.entries.some(y => y.sid === e.sid)) || prev[0], f = a.entries.find(y => y.sid === e.sid); if (f) f.giv = givOf(e.v); else a.entries.push({ sid:e.sid, name:e.name, txt:'', giv:givOf(e.v) }); });
         return;
       }
-      const gen = !h || RS_GEN.test(h), a = mk(gen ? FL : h, ent.map(e => ({ sid:e.sid, name:e.name, txt:'', giv:givOf(e.v) })), gen ? { fromFile:true, alt:sheetName } : {});   // 칸에 학생별 문장이 있는 열 → 열 머리글이 활동, 문장은 제공 문구
+      const gen = !h || RS_GEN.test(h) || RS_GENTXT.test(h.replace(/\s+/g, '')), a = mk(gen ? FL : h, ent.map(e => ({ sid:e.sid, name:e.name, txt:'', giv:givOf(e.v) })), gen ? { fromFile:true, alt:sheetName } : {});   // 칸에 학생별 문장이 있는 열 → 열 머리글이 활동, 문장은 제공 문구
       out.acts.push(a); prev = [a]; return;
     }
     prev = [];
@@ -4787,7 +4788,13 @@ function rsSuggest(a, sheetName, fileName){
     if (!best) return { it, s:0 };
     const bonus = names.length >= 2 ? 15 * (names.length - 1) : 0;
     return { it, s:best + bonus, why:(names.length >= 2 ? names.join(' + ') : bn) + '이(가) 「' + it.title + '」과(와) 비슷해요' };
-  }).filter(x => x.s).sort((x, y) => y.s - x.s);
+  }).filter(x => x.s);
+  {   // 이름 비교는 숫자를 빼고 해서 '1학기'·'2학기'가 같게 나와요 → 활동 이름(시트 이름)에 학기가 하나만 있으면 같은 학기 항목을 위로
+    const tOf = t => new Set([...String(t || '').matchAll(/(?:^|[^\d,·~\-])([12])\s*학기/g)].map(m => m[1]));
+    const tm = tOf(a.label + ' ' + (a.fromFile ? a.alt || '' : sheetName || ''));
+    if (tm.size === 1){ const want = [...tm][0]; c.forEach(x => { if (x.s >= 200) return; const im = tOf(x.it.title); if (im.size === 1){ const ok = im.has(want); x.s += ok ? 10 : -10; if (ok) x.why += ' · 학기도 같아요'; } }); }
+  }
+  c.sort((x, y) => y.s - x.s);
   return c.slice(0, 3);
 }
 
@@ -4974,6 +4981,7 @@ function rsRender(){
     if (loOk && f.lo === undefined){   // 칸 글이 항목표 이름과 맞는 활동이 둘 이상이면 '섞인 파일' → 나눠서 읽어요
       const mixIds = new Set(); f.sheets.forEach(sh => sh.acts.forEach(a => { if (a.col){ const sg0 = rsSuggest(a, sh.name, f.name); if (sg0[0] && sg0[0].s >= 55) mixIds.add(sg0[0].it.id); } }));
       f.mix = mixIds.size >= 2; f.lo = !f.mix;   // 서로 다른 항목 둘 이상과 맞아야 '섞인 파일'
+      if (f.lo && f.sheets.some(sh => sh.acts.some(a => a.nGiv))){ f.lo = false; f.givAuto = true; }   // 교사가 써 준 문구가 있는 파일은 문구까지 받도록 처음부터 꺼 둬요
     }
     if (f.mix && !f.lo && !f.mixClean){ f.sheets.forEach(sh => sh.acts.forEach(a => a.entries.forEach(e => { e.txt = ''; }))); f.mixClean = true; }
     let SHS = f.sheets;
@@ -4981,7 +4989,7 @@ function rsRender(){
       h += `<div class="rsbn" style="background:#F1EEFA"><label style="font-weight:800"><input type="checkbox" class="rsLo" data-a="rsLo" data-f="${fi}"${f.lo ? ' checked' : ''}> 📋 명단만 올리기</label>`
         + (f.mix && !f.lo ? `<div style="margin-top:4px">🧩 <b>활동이 섞인 파일이에요</b> — 열 제목·칸 안 글로 활동을 나눠서 항목과 연결했어요. 학번·이름만 읽고 <b>내용은 원본 엑셀에서 확인</b>하세요. 한 학생이 여러 활동에 들어갈 수 있어요.</div>`
           : f.lo ? `<div style="margin-top:4px">${f.mix ? '🧩 이 파일은 활동이 섞여 있어요 — 끄면 칸 글로 활동을 나눠요.<br>' : ''}학번·이름만 읽어서 <b>한 활동</b>에 넣어요. 글 내용은 가져오지 않으니 <b>내용은 원본 엑셀에서 확인</b>하세요.${f.sheets.filter(x => x.cls).length > 1 ? ' <span style="color:#B45309">시트가 여러 개예요 — 시트마다 다른 활동이면 스위치를 꺼 주세요.</span>' : ''}</div>`
-          : `<div style="margin-top:4px">끄면 학생별 <b>제공 문구</b>도 받을 수 있어요. 다만 엑셀에 저장된 <b>모든 칸이 활동으로 잡힐 수 있어서</b>, 필요 없는 건 "건너뛰기"로 두세요.</div>`) + `</div>`;
+          : `<div style="margin-top:4px">${f.givAuto ? '📝 <b>학생별 교사 문구가 들어 있는 파일이라 자동으로 껐어요</b> — 시트(활동)마다 나눠서 문구까지 함께 저장해요.<br>' : ''}끄면 학생별 <b>제공 문구</b>도 받을 수 있어요. 다만 엑셀에 저장된 <b>모든 칸이 활동으로 잡힐 수 있어서</b>, 필요 없는 건 "건너뛰기"로 두세요.</div>`) + `</div>`;
       if (f.lo){
         const seen = new Set(), ents = []; f.sheets.forEach(sh => sh.acts.forEach(a => a.entries.forEach(e => { if (!seen.has(e.sid)){ seen.add(e.sid); ents.push({ ...e, txt:'', giv:'', warn:'' }); } })));
         const lb = rsFileLabel(f.name, f.sheets[0].name, 1) || String(f.name).replace(/\.[^.]+$/, '');
