@@ -237,3 +237,40 @@
 - 새 PC에서 node·git·clasp 로그인이 없으면 두 번째 PC 세팅 절차(Node.js 설치 → git 설치 → clasp login + 깃허브 로그인)를 먼저 안내하고 순서대로 진행.
 - 0413이 남은 파일을 수정할 때는 0413 정리도 같이 할지 먼저 묻는다.
 - 확인 질문이 보류된 앱(등록부·ACTIVITY·KCSAT·생기부 AI·섬 탈출·수학탐구실·학생상담)을 작업할 때는 그 앱의 보류 질문부터 꺼낸다.
+
+---
+
+## 🏷️ 앱 별칭 표 (아듬샘이 부르는 이름 → 파일명)
+
+- 저장소: `fond0316/adeum-survey` (아듬샘 깃허브 계정은 fond0316 하나만 사용). 앱은 모두 이 저장소 루트에 있는 파일.
+- 아듬샘이 별칭으로 부르면 아래 표에서 파일명을 찾아 작업한다. 배포판(share)·관리자(admin)·짝 GAS(.gs)는 같은 별칭 묶음으로 함께 확인.
+- **별칭과 정확히 같지 않게 부르면**(예: "생기부앱", "섬탈출 게임") 후보 파일을 2~3개 골라 "이거랑 이거 중에 어떤 거예요?"라고 먼저 묻고 시작한다. 짐작으로 바로 고치지 않기.
+- 새 앱이 생기면 이 표에 한 줄 추가.
+
+| # | 별칭 | 파일명 (묶음) | 앱 제목 |
+|---|---|---|---|
+| 1 | 생기부어플 | `Cheon-R-saengibu-ai-2026.html` (+`Cheon-R-saengibu-ai-share.2026.html`) | 🌟 아듬's 생기부 AI |
+| 2 | 생기부설문 | `Cheon-R-record-survey-form-2026.html` (+`Cheon-R-record-survey-form-share.2026.html`) | 생기부 AI · 기초자료조사 |
+| 3 | 수학여행앱 | `Cheon-R-field-trip-mission.html` (+`.gs`, `gas/field-trip-mission/`) | 🌟 수학여행 원정대 |
+| 4 | 클래스보드 | `Cheon-R-class-board.html` (+`-admin.html`, `-GAS.gs`, `-sw.js`, `-manifest.json`, 아이콘) | CLASS BOARD |
+| 5 | 활동점검 | `Cheon-R-activity-check.html` (+`-admin.html`, `-GAS.gs`, `-saengibu-GAS.gs`) | ACTIVITY CHECK |
+| 6 | 학부모상담 | `Cheon-R-consult-booking-2026.html` (+`.gs`) | 🌟 학부모 상담 예약 |
+| 7 | 학생상담 | `Cheon-R-student-consult-2026.html` | 학생 상담 예약 |
+| 8 | 담임상담AI | `Cheon-R-homeroom-counsel-ai.html` | 🌟 아듬's 담임상담 AI |
+| 9 | 수능감독 | `Cheon-R-KCSAT-call-board.html` (+`.gs`) | KCSAT 감독 호출 보드 |
+| 10 | 학급활동기록 | `Cheon-R-class-study.html` (+`-GAS.gs`) | 🌟 아듬's 학급활동기록 2026 (시트 이름은 '자율스터디') |
+| 11 | 경력노트 | `Cheon-R-career.html` (+`_gas.gs`) | 경력 노트 |
+| 12 | 상장메이커 | `Cheon-R-grade-office-awards.html` | 🌟 아듬's 학년부 기획 상장 메이커 |
+| 13 | 등급계산기 | `Cheon-R-exam-grade-calculator.html` | 🌟 등급계산기 |
+| 14 | 수학탐구실 | `Cheon-R-MATH-EXPLORER-v1.html` | 🌟 아듬's 수학탐구실 |
+| 15 | 섬탈출 | `Cheon-R-island-escape.html` | 🏝️ 섬탈출원정대 |
+| 16 | 섬탈출테스트 | `Cheon-R-island-escape-math-test.html` (+`.gs`) | 🏝️ 섬탈출원정대 (수학 테스트판) |
+| 17 | 런처 | `Cheon-R-Apps-launcher.html` | Cheon_R 런처 |
+| 18 | 마음기록 | `Cheon-R-mind.html` | 🌟 아듬's 마음 기록 |
+| 19 | 취미허브 | `Cheon-R-hobby-hub.html` | 🌟 아듬's 취미허브 |
+| 20 | 레이스크루 | `Cheon-R-race-crew.html` | 레이스 크루 |
+| 21 | 하이록스 | `Cheon-R-hyrox-hw-tracker-share.html` | 🔥 하이록스 생존일지 |
+| 22 | 릴스편집기 | `Cheon-R-reels-editor.html` | 릴스 편집 스튜디오 |
+| 23 | 삿포로여행 | `Cheon-R-sapporo-trip.html` | 삿포로 5박 6일 여행 플랜 |
+| 24 | 삿포로쇼핑 | `Cheon-R-sapporo-shopping.html` | 삿포로 쇼핑리스트 |
+| 25 | 등록부 | `Cheon-R-registry-GAS.gs` (공용 원본, 저장소엔 옛 이름 `Cheon-R-class-board-registry-GAS.gs`만 있음 → 2-1 참조) | 사용자 등록부 GAS |
