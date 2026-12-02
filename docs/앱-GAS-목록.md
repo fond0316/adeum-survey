@@ -1,0 +1,35 @@
+# 앱 ↔ GAS 목록
+
+앱별 GAS(Apps Script) 짝을 정리한 표 (2026-12-02 기준, 읽기 전용 조사 결과).
+
+- 앱 GAS는 대부분 **시트에 붙은 스크립트**라 `clasp list`에 나오지 않음 → 스크립트 ID는 앱 작업할 때마다 아듬샘에게 받아서 채우기 (시트 → 확장 프로그램 → Apps Script → ⚙️ 프로젝트 설정).
+- 스크립트 ID를 채우면 `clasp deployments`로 배포 목록도 확인해서 배포 ID 칸을 채우고, `gas/<앱폴더>/`를 만든다.
+- 여러 앱 HTML에 공통으로 들어 있는 `AKfycbzrgeAl…`는 각 앱 GAS가 아니라 **공용 사용자 등록부** 주소.
+- 확신도: 확정 / 높음 / 보통 / 모름 (시트 이름·HTML 속 웹앱 주소로 추정한 값)
+
+| 앱 | HTML | 짝 시트 (= GAS 위치) | 저장소 .gs | 스크립트 ID | 배포 ID | HTML 속 웹앱 주소 | 확신도 | 비고 |
+|---|---|---|---|---|---|---|---|---|
+| 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | Cheon-R-field-trip-mission-2026(1-4) | ✅ (`gas/field-trip-mission/`) | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | @7 `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` | 없음 (?gas=) | 확정 | clasp 등록 완료 |
+| 사용자 등록부 (공용) | 여러 앱이 공유 | Cheon_R_Cheon-R-registry-GAS_배포용 어플 사용자 등록부(2026) | ⚠️ 옛 이름 `Cheon-R-class-board-registry-GAS.gs`만 있음 | | | `AKfycbzrgeAl…` | 높음 | 확인 필요: 원본 `Cheon-R-registry-GAS.gs`가 이 시트에 붙은 스크립트인지 |
+| CLASS BOARD | `Cheon-R-class-board.html`, `-admin.html` | Cheon_R_CLASS BOARD 2026(1-4) | ✅ | | | 등록부 주소만 | 높음 | |
+| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | Cheon-R-activity-check-생기부점검 활동기록어플 | ✅ 2개 | | | 등록부 주소만 | 보통 | 확인 필요: `activity-check-GAS.gs`와 `activity-check-saengibu-GAS.gs`가 같은 프로젝트인지 |
+| 학부모상담예약 | `Cheon-R-consult-booking-2026.html` | Cheon-R-consult-booking-학부모상담-2026 | ✅ | | | 등록부 주소만 | 높음 | |
+| KCSAT 감독 호출 보드 | `Cheon-R-KCSAT-call-board.html` | 시트 2개: Cheon-R-KCSAT-call-board / Cheon-R-KCSAT-call-board(해성교무공용 2026) | ✅ | | | 등록부 주소만 | 보통 | 확인 필요: 지금 쓰는 시트가 어느 쪽인지 |
+| 진로 | `Cheon-R-career.html` | Cheon_R_career | ✅ | | | 없음 | 높음 | |
+| 자율스터디 | `Cheon-R-class-study.html` | Cheon_R_class-study-2026학년도 담임_자율스터디 | ✅ | | | `AKfycbxDl-Nz…` | 높음 | |
+| 섬 탈출 수학 테스트 | `Cheon-R-island-escape-math-test.html` | Cheon-R-island-escape-math-test | ✅ | | | 없음 | 높음 | |
+| 섬 탈출 | `Cheon-R-island-escape.html` | Cheon-R-island-escape | ❌ | | | 없음 | 보통 | .gs 없음 |
+| 수학탐구실 | `Cheon-R-MATH-EXPLORER-v1.html` | Cheon-R-MATH-EXPLORER-v1-2026 아듬's 수학탐구실 사용자등록부 | ❌ | | | `AKfycbzo2139…` | 보통 | .gs 없음 |
+| 학생설문폼 | `Cheon-R-record-survey-form-2026.html` (+share) | Cheon_R_record-survey-form-2026학년도_학생설문폼 | ❌ | | | `AKfycbzARQxn…` | 높음 | .gs 없음 |
+| 앱 런처 | `Cheon-R-Apps-launcher.html` | Cheon_R_Apps-launcher | ❌ | | | `AKfycbxnNLeG…` | 높음 | .gs 없음 |
+| 마음일기 | `Cheon-R-mind.html` | Cheon-R-mind(마음일기) | ❌ | | | 없음 | 높음 | .gs 없음 |
+| 레이스 크루 | `Cheon-R-race-crew.html` | Cheon-R-race-crew | ❌ | | | 없음 | 높음 | .gs 없음 |
+| 학생상담 | `Cheon-R-student-consult-2026.html` | Cheon_R_2026학년도_학생상담(1-4) | ❌ | | | 없음 | 보통 | .gs 없음 |
+| 생기부 AI | `Cheon-R-saengibu-ai-2026.html` (+share) | 이름이 맞는 시트 없음 | ❌ | | | `AKfycbxCB1e5…` | 모름 | 확인 필요: 짝 시트·계정 |
+| 학년부 시상 | `Cheon-R-grade-office-awards.html` | 짝 시트 없음 | ❌ | | | 등록부 주소만 | 모름 | 자체 GAS가 없을 수도 있음 |
+| 성적 계산기 | `Cheon-R-exam-grade-calculator.html` | 짝 시트 없음 | ❌ | | | 등록부 주소만 | 모름 | 자체 GAS가 없을 수도 있음 |
+
+## 참고: 단독 스크립트 (`clasp list`에 나오는 것)
+| GAS 프로젝트 | 스크립트 ID | 배포 | 비고 |
+|---|---|---|---|
+| Cheon-R's 비서 | `1vBOe5Z32v4dfLte7aNQxU5dxfIbsEBu_-uumUu1JjZqWDRkMNF0aQQh4` | @HEAD만 (버전 배포 없음) | 저장소 앱과 짝 없음 |
