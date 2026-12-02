@@ -491,6 +491,13 @@ textarea{resize:vertical;}
       <span style="font-size:15px;">❓</span>
       <span>시작 가이드</span>
     </button>
+    <!-- [기기 동기화] -->
+    <button onclick="syncUiOpen()" id="lc-sync-btn"
+      style="display:flex;align-items:center;gap:6px;padding:10px 14px;background:white;border:1.5px solid #e5e7eb;border-radius:12px;font-size:12px;font-weight:700;color:#374151;cursor:pointer;white-space:nowrap;transition:border-color .15s;"
+      onmouseover="this.style.borderColor='#9B8EC4'" onmouseout="this.style.borderColor='#e5e7eb'">
+      <span style="font-size:15px;">☁️</span>
+      <span>기기 동기화</span>
+    </button>
     <div id="lc-api-saved-badge" style="display:none;padding:3px 10px;border-radius:20px;background:#f0fdf4;color:#16a34a;border:1px solid #86efac;font-size:11px;font-weight:700;white-space:nowrap;">✅ API 키 저장됨</div>
   </div>
   <div style="margin-bottom:16px;display:flex;gap:10px;align-items:center;">
@@ -16134,6 +16141,316 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
   window.addEventListener('resize',calcH);
   var origOpen=window.openApp;
   if(typeof origOpen==='function'){ window.openApp=function(){ var r=origOpen.apply(this,arguments); try{init();fsText();}catch(e){} return r; }; }
+})();
+</script>
+
+<!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
+<div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
+  <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
+    <div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+      <span id="sync-modal-title" style="font-size:15px;font-weight:700;color:#111;">☁️ 기기 동기화</span>
+      <button onclick="syncUiClose()" style="border:none;background:none;font-size:20px;color:#9ca3af;cursor:pointer;line-height:1;padding:4px 8px;">×</button>
+    </div>
+    <div id="sync-modal-body" style="flex:1;overflow-y:auto;padding:16px 18px;font-size:13px;color:#374151;line-height:1.7;"></div>
+  </div>
+</div>
+<button id="sync-chip" onclick="syncUiOpen()" style="display:none;position:fixed;right:14px;bottom:14px;z-index:10040;padding:6px 12px;border-radius:20px;border:1px solid #d6d0ea;background:white;color:#6b5fa0;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.08);font-family:inherit;"></button>
+<script>
+/* ══ [기기 동기화] ══
+   - 이 앱이 쓰는 localStorage 키(교과·담임·동아리·설정 등)만 골라서 짝 GAS 시트에 통째로 올리고 받음
+   - API 키(saengiboo_apikey)는 절대 보내지 않음 → 기기마다 한 번 입력
+   - 같은 주소(github.io)를 쓰는 다른 앱 데이터는 보내지 않음 (아래 목록에 있는 키만)
+   - 기존 코드는 건드리지 않고 localStorage 저장을 감지해서 몇 초 뒤 자동으로 올림 */
+(function(){
+  var SK={gas:'saengiboo_sync_gas',pin:'saengiboo_sync_pin',rev:'saengiboo_sync_rev',dirty:'saengiboo_sync_dirty',dev:'saengiboo_sync_device',last:'saengiboo_sync_last'};
+  var PREFIX=['saengiboo_','damin_v2','club_v1','gongtong_merge','neis_ext_','gb_','scGoodEx'];
+  var ADUM_KEYS=['adum_basic_settings','adum_linked_data','adum_classstudy_v1','adum_classstudy_gas_v1','adum_activity_v1','adum_activity_gas_v1','adum_activity_map_v1','adum_cost_threshold','adum_cost_budget'];
+  var EXCLUDE=['saengiboo_apikey','saengiboo_onboard_seen'];
+  var MAIN_PREFIX=['saengiboo_v5_data_','damin_v2_students','club_v1_data']; // '데이터가 있다'를 판단하는 키
+  var DEBOUNCE=4000;
+
+  var LS=window.localStorage;
+  var _set=Storage.prototype.setItem,_rm=Storage.prototype.removeItem,_get=Storage.prototype.getItem;
+  function g(k){try{return _get.call(LS,k);}catch(e){return null;}}
+  function s(k,v){try{_set.call(LS,k,v);}catch(e){}}
+  function r(k){try{_rm.call(LS,k);}catch(e){}}
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+  function isSyncKey(k){
+    k=String(k||'');
+    if(!k||k.indexOf('saengiboo_sync_')===0||EXCLUDE.indexOf(k)>=0)return false;
+    if(ADUM_KEYS.indexOf(k)>=0)return true;
+    for(var i=0;i<PREFIX.length;i++)if(k.indexOf(PREFIX[i])===0)return true;
+    return false;
+  }
+  function syncKeys(){var a=[];for(var i=0;i<LS.length;i++){var k=LS.key(i);if(isSyncKey(k))a.push(k);}return a;}
+  function hasLocalData(){return syncKeys().some(function(k){return MAIN_PREFIX.some(function(p){return k.indexOf(p)===0;});});}
+  function collect(){var o={};syncKeys().forEach(function(k){o[k]=g(k);});return JSON.stringify({v:1,keys:o});}
+
+  /* 상태 */
+  var GAS=g(SK.gas)||'',PIN='',applying=false,timer=null,busy=false,again=false,seq=0,conflict=null,lastErr='',view='';
+  function ready(){return !!(GAS&&PIN)&&!conflict;}
+  function device(){
+    var d=g(SK.dev);
+    if(!d){var u=navigator.userAgent;d=/iPad|Tablet/i.test(u)?'태블릿':/Mobi|iPhone|Android/i.test(u)?'휴대폰':/Mac/i.test(u)?'Mac':/Win/i.test(u)?'Windows PC':'PC';s(SK.dev,d);}
+    return d;
+  }
+
+  /* 기존 코드의 저장을 감지 (추가만: Storage에 얇게 덧씌움) */
+  Storage.prototype.setItem=function(k,v){var res=_set.apply(this,arguments);if(this===LS&&!applying&&isSyncKey(k))markDirty();return res;};
+  Storage.prototype.removeItem=function(k){var res=_rm.apply(this,arguments);if(this===LS&&!applying&&isSyncKey(k))markDirty();return res;};
+
+  function markDirty(){
+    seq++;s(SK.dirty,'1');
+    if(ready()){clearTimeout(timer);timer=setTimeout(function(){upload(false);},DEBOUNCE);}
+    chip();
+  }
+
+  function api(action,params){
+    var body={action:action,pin:PIN,device:device()};
+    for(var k in params)body[k]=params[k];
+    return fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)})
+      .then(function(res){return res.json();})
+      .catch(function(e){throw new Error('시트에 연결하지 못했어요. 인터넷 연결이나 GAS 주소를 확인해 주세요.');});
+  }
+  function hhmm(){var d=new Date();return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}
+
+  function upload(force){
+    if(!GAS||!PIN)return Promise.resolve(false);
+    if(conflict&&!force)return Promise.resolve(false);
+    if(busy){again=true;return Promise.resolve(false);}
+    clearTimeout(timer);busy=true;lastErr='';chip('up');
+    var mySeq=seq;
+    return api('upload',{baseRev:Number(g(SK.rev)||0),force:!!force,data:collect()}).then(function(d){
+      busy=false;
+      if(d&&d.ok){
+        s(SK.rev,String(d.rev));s(SK.last,hhmm());conflict=null;
+        if(seq===mySeq)r(SK.dirty);
+        chip();if(view==='home')render('home');
+        if(again||seq!==mySeq){again=false;timer=setTimeout(function(){upload(false);},DEBOUNCE);}
+        return true;
+      }
+      if(d&&d.conflict){conflict=d;chip();openView('conflict');return false;}
+      if(d&&(d.badPin||d.needPin||d.locked)){PIN='';r(SK.pin);lastErr=d.error;chip();return false;}
+      lastErr=(d&&d.error)||'올리기 실패';chip();
+      timer=setTimeout(function(){upload(false);},30000);return false;
+    }).catch(function(e){busy=false;lastErr=e.message;chip();timer=setTimeout(function(){upload(false);},30000);return false;});
+  }
+
+  function backupFile(){
+    try{
+      var blob=new Blob([collect()],{type:'application/json'});
+      var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+      a.download='생기부AI_동기화전_자동백업_'+new Date().toLocaleDateString().replace(/\.\s?/g,'-').replace(/-$/,'')+'.json';
+      document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+    }catch(e){}
+  }
+
+  function download(){
+    chip('down');
+    return api('download',{}).then(function(d){
+      if(!d||!d.ok)throw new Error((d&&d.error)||'받기 실패');
+      var obj={};
+      if(d.data){var parsed=JSON.parse(d.data);obj=(parsed&&parsed.keys)||{};}
+      if(hasLocalData())backupFile();
+      applying=true;
+      syncKeys().forEach(function(k){if(!(k in obj))r(k);});
+      Object.keys(obj).forEach(function(k){if(isSyncKey(k)&&obj[k]!=null)s(k,obj[k]);});
+      applying=false;
+      s(SK.rev,String(d.rev));r(SK.dirty);s(SK.last,hhmm());conflict=null;
+      sessionStorage.setItem('saengiboo_sync_toast','☁️ '+(d.device||'다른 기기')+'에서 저장한 자료를 불러왔어요 ('+(d.updatedAt||'')+')');
+      setTimeout(function(){location.reload();},400);
+      return true;
+    });
+  }
+
+  /* 연결 후 처음 확인: 시트와 이 기기 중 어느 쪽이 최신인지 */
+  function afterLogin(){
+    return api('meta',{}).then(function(m){
+      if(!m||!m.ok){
+        if(m&&(m.badPin||m.needPin||m.locked)){PIN='';r(SK.pin);}
+        lastErr=(m&&m.error)||'확인 실패';chip();return;
+      }
+      var localRev=Number(g(SK.rev)||0),dirty=!!g(SK.dirty);
+      if(m.rev===0){ if(hasLocalData())upload(false); chip(); return; }
+      if(m.rev===localRev){ if(dirty)upload(false); chip(); return; }
+      if(!hasLocalData()&&localRev===0){ download().catch(function(e){lastErr=e.message;chip();}); return; }
+      conflict=m;chip();openView('conflict');
+    }).catch(function(e){lastErr=e.message;chip();});
+  }
+
+  /* ── 상태 칩 ── */
+  function chip(mode){
+    var el=document.getElementById('sync-chip');if(!el)return;
+    if(!GAS){el.style.display='none';return;}
+    el.style.display='block';
+    var t,c='#6b5fa0',b='#d6d0ea';
+    if(mode==='up')t='☁️ 올리는 중…';
+    else if(mode==='down')t='☁️ 받는 중…';
+    else if(!PIN){t='🔒 동기화 PIN 입력';c='#b45309';b='#fcd34d';}
+    else if(conflict){t='⚠️ 다른 기기에 최신 자료';c='#dc2626';b='#fca5a5';}
+    else if(lastErr){t='⚠️ 동기화 오류';c='#dc2626';b='#fca5a5';}
+    else if(g(SK.dirty))t='☁️ 곧 올려요';
+    else t='☁️ 동기화됨'+(g(SK.last)?' '+g(SK.last):'');
+    el.textContent=t;el.style.color=c;el.style.borderColor=b;el.title=lastErr||'눌러서 기기 동기화 열기';
+  }
+
+  /* ── 창 ── */
+  var BTN='padding:9px 14px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;';
+  var PRI=BTN+'border:none;background:#9B8EC4;color:white;';
+  var SEC=BTN+'border:1px solid #e5e7eb;background:white;color:#374151;';
+  var INP='width:100%;box-sizing:border-box;border:1px solid #e0e5ed;border-radius:8px;padding:10px 12px;font-size:16px;outline:none;color:#111;font-family:inherit;';
+  var MSG='<div id="sync-msg" style="margin-top:8px;font-size:12px;color:#dc2626;min-height:16px;"></div>';
+  function msg(t,ok){var m=document.getElementById('sync-msg');if(m){m.textContent=t||'';m.style.color=ok?'#047857':'#dc2626';}}
+
+  function render(v){
+    view=v;
+    var body=document.getElementById('sync-modal-body'),h='';
+    if(v==='connect'){
+      h='<p style="margin:0 0 10px;">PC에서 쓰던 자료를 노트북에서도 열 수 있게, <b>내 구글 시트</b>에 자료를 올려 두는 기능이에요. API 키는 올리지 않아요.</p>'+
+        '<details style="margin-bottom:12px;background:#F4F2FA;border-radius:9px;padding:8px 12px;"><summary style="cursor:pointer;font-weight:700;color:#6b5fa0;">처음 한 번만: 시트 만들기 (5분)</summary>'+
+        '<ol style="margin:8px 0 0;padding-left:18px;font-size:12px;">'+
+        '<li>새 구글 스프레드시트 만들기 → <b>확장 프로그램 → Apps Script</b></li>'+
+        '<li>저장소의 <b>Cheon-R-saengibu-sync-GAS.gs</b> 내용을 통째로 붙여넣고 저장</li>'+
+        '<li><b>배포 → 새 배포 → 웹 앱</b> / 실행: 나 / 액세스: <b>모든 사용자</b> → 배포 → 권한 허용</li>'+
+        '<li>나온 주소(…/exec)를 아래에 붙여넣기</li></ol></details>'+
+        '<input id="sync-gas-in" type="url" placeholder="https://script.google.com/macros/s/…/exec" style="'+INP+'font-size:13px;">'+MSG+
+        '<div style="display:flex;justify-content:flex-end;margin-top:10px;"><button style="'+PRI+'" onclick="syncUiConnect(this)">연결하기</button></div>'+
+        '<p style="margin:12px 0 0;font-size:12px;color:#9ca3af;">이미 다른 기기에서 쓰고 있다면, 그 기기의 <b>기기 연결 링크</b>로 열면 이 단계 없이 바로 PIN 화면이 나와요.</p>';
+    }
+    else if(v==='pin'||v==='pinNew'){
+      var nw=v==='pinNew';
+      h='<p style="margin:0 0 10px;">'+(nw?'처음이네요! <b>PIN(숫자 4~6자리)</b>을 정해서 두 번 입력해 주세요. 이 PIN으로 어느 기기에서든 내 자료를 열어요.':'PIN을 입력하면 시트에 있는 내 자료와 연결돼요.')+'</p>'+
+        '<input id="sync-pin1" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="PIN 4~6자리" style="'+INP+'letter-spacing:4px;">'+
+        (nw?'<input id="sync-pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="한 번 더" style="'+INP+'letter-spacing:4px;margin-top:8px;">':'')+
+        '<label style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;cursor:pointer;"><input id="sync-keep" type="checkbox" checked style="width:16px;height:16px;"> 이 기기에서 PIN 기억하기 (공용 PC면 끄세요)</label>'+MSG+
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:8px;">'+
+        '<button style="'+SEC+'" onclick="syncUiDisconnect()">연결 주소 바꾸기</button>'+
+        '<button id="sync-pin-go" style="'+PRI+'" onclick="syncUiPin(this,'+(nw?'true':'false')+')">'+(nw?'PIN 만들기':'들어가기')+'</button></div>'+
+        (nw?'':'<p style="margin:12px 0 0;font-size:12px;color:#9ca3af;">PIN을 잊었다면 시트의 Apps Script 편집기에서 <b>resetPin</b> 함수를 한 번 실행한 뒤 새로 만들면 돼요. 자료는 그대로 남아요.</p>');
+    }
+    else if(v==='conflict'){
+      var c=conflict||{},dirty=!!g(SK.dirty);
+      h='<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:9px;padding:10px 12px;margin-bottom:12px;">'+
+        '<b style="color:#dc2626;">다른 기기에서 저장한 최신 자료가 있어요</b><br>'+
+        '<span style="font-size:12px;">'+esc(c.device||'다른 기기')+' · '+esc(c.updatedAt||'')+'</span></div>'+
+        '<p style="margin:0 0 6px;"><b>받기</b>를 누르면 지금 이 기기 자료는 <b>백업 파일로 먼저 저장</b>한 뒤, 시트 자료로 바꿔요.</p>'+
+        (dirty?'<p style="margin:0 0 6px;color:#b45309;">⚠️ 이 기기에도 아직 안 올린 수정이 있어요. 이 기기 자료가 맞다면 <b>이 기기 자료로 덮어쓰기</b>를 누르세요.</p>':'')+
+        '<p style="margin:0;font-size:12px;color:#9ca3af;">나중에를 누르면 정할 때까지 이 기기의 자동 올리기를 멈춰요 (서로 덮어쓰지 않게).</p>'+MSG+
+        '<div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:12px;">'+
+        '<button style="'+SEC+'" onclick="syncUiClose()">나중에</button>'+
+        (dirty?'<button style="'+SEC+'color:#dc2626;border-color:#fca5a5;" onclick="syncUiForce(this)">이 기기 자료로 덮어쓰기</button>':'')+
+        '<button style="'+PRI+'" onclick="syncUiDownload(this)">⬇️ 받기</button></div>';
+    }
+    else if(v==='home'){
+      var link=location.origin+location.pathname+'?gas='+encodeURIComponent(GAS);
+      h='<div style="background:#F4F2FA;border-radius:9px;padding:10px 12px;margin-bottom:12px;font-size:12px;">'+
+        '<div>상태: <b>'+(g(SK.dirty)?'곧 올려요 (수정 후 몇 초 뒤 자동)':'동기화됨')+'</b>'+(g(SK.last)?' · 마지막 '+esc(g(SK.last)):'')+'</div>'+
+        '<div>이 기기 이름: <input id="sync-dev" value="'+esc(device())+'" maxlength="20" style="border:1px solid #d6d0ea;border-radius:6px;padding:3px 6px;font-size:12px;width:120px;font-family:inherit;" onchange="syncUiDev(this.value)"> <span style="color:#9ca3af;">(다른 기기 알림에 보여요)</span></div></div>'+
+        '<p style="margin:0 0 6px;font-weight:700;">🔗 기기 연결 링크</p>'+
+        '<p style="margin:0 0 6px;font-size:12px;color:#6b7280;">노트북에서 이 링크를 열고 PIN만 치면 같은 자료가 열려요. 런처에 등록할 땐 앱 주소 + "앱의 GAS 웹 앱 주소" 칸에 시트 주소를 넣으면 같은 효과예요.</p>'+
+        '<div style="display:flex;gap:6px;"><input readonly value="'+esc(link)+'" style="'+INP+'font-size:11px;padding:7px 9px;" onclick="this.select()"><button style="'+SEC+'white-space:nowrap;" onclick="syncUiCopy(this)">복사</button></div>'+MSG+
+        '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;">'+
+        '<button style="'+PRI+'" onclick="syncUiUpNow(this)">☁️ 지금 올리기</button>'+
+        '<button style="'+SEC+'" onclick="syncUiDownAsk()">⬇️ 시트에서 받기</button>'+
+        '<button style="'+SEC+'" onclick="syncUiRender(\'changePin\')">PIN 바꾸기</button>'+
+        '<button style="'+SEC+'color:#dc2626;" onclick="syncUiLogout()">이 기기 연결 끊기</button></div>';
+    }
+    else if(v==='downAsk'){
+      h='<p style="margin:0 0 8px;">시트에 있는 자료로 이 기기 자료를 바꿀까요?</p><p style="margin:0;font-size:12px;color:#6b7280;">지금 이 기기 자료는 백업 파일로 먼저 저장해요.</p>'+MSG+
+        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;"><button style="'+SEC+'" onclick="syncUiRender(\'home\')">취소</button><button style="'+PRI+'" onclick="syncUiDownload(this)">⬇️ 받기</button></div>';
+    }
+    else if(v==='changePin'){
+      h='<p style="margin:0 0 10px;">새 PIN(숫자 4~6자리)을 두 번 입력해 주세요. 다른 기기는 새 PIN으로 다시 들어가야 해요.</p>'+
+        '<input id="sync-pin1" type="password" inputmode="numeric" maxlength="6" placeholder="새 PIN" style="'+INP+'letter-spacing:4px;">'+
+        '<input id="sync-pin2" type="password" inputmode="numeric" maxlength="6" placeholder="한 번 더" style="'+INP+'letter-spacing:4px;margin-top:8px;">'+MSG+
+        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;"><button style="'+SEC+'" onclick="syncUiRender(\'home\')">취소</button><button style="'+PRI+'" onclick="syncUiChangePin(this)">바꾸기</button></div>';
+    }
+    body.innerHTML=h;
+    var f=body.querySelector('#sync-pin1')||body.querySelector('#sync-gas-in');if(f)setTimeout(function(){f.focus();},60);
+  }
+  function openView(v){document.getElementById('sync-modal').style.display='flex';render(v);}
+
+  /* ── 버튼 동작 (onclick용 전역) ── */
+  window.syncUiRender=render;
+  window.syncUiOpen=function(){
+    if(!GAS)return openView('connect');
+    if(!PIN){api('ping',{}).then(function(d){openView(d&&d.ok&&!d.hasPin?'pinNew':'pin');}).catch(function(){openView('pin');});return;}
+    openView(conflict?'conflict':'home');
+  };
+  window.syncUiClose=function(){document.getElementById('sync-modal').style.display='none';view='';};
+  window.syncUiConnect=function(btn){
+    var v=(document.getElementById('sync-gas-in').value||'').trim();
+    if(!/^https:\/\/script\.google\.com\/\S+\/exec$/.test(v)){msg('주소가 올바르지 않아요. …/exec 로 끝나는 웹 앱 주소를 붙여넣어 주세요.');return;}
+    btn.disabled=true;msg('연결 확인 중…',true);
+    var old=GAS;GAS=v;
+    api('ping',{}).then(function(d){
+      btn.disabled=false;
+      if(!d||!d.ok){GAS=old;msg((d&&d.error)||'연결 실패');return;}
+      s(SK.gas,v);chip();render(d.hasPin?'pin':'pinNew');
+    }).catch(function(e){btn.disabled=false;GAS=old;msg(e.message);});
+  };
+  window.syncUiPin=function(btn,isNew){
+    var p1=(document.getElementById('sync-pin1').value||'').trim();
+    if(!/^\d{4,6}$/.test(p1)){msg('PIN은 숫자 4~6자리예요.');return;}
+    if(isNew&&p1!==(document.getElementById('sync-pin2').value||'').trim()){msg('두 PIN이 서로 달라요.');return;}
+    var keep=document.getElementById('sync-keep').checked;
+    btn.disabled=true;msg('확인 중…',true);
+    var p=isNew?api('setPin',{pin:p1}):Promise.resolve({ok:true});
+    p.then(function(d){
+      if(!d||!d.ok)throw new Error((d&&d.error)||'PIN 만들기 실패');
+      PIN=p1;return api('meta',{});
+    }).then(function(m){
+      btn.disabled=false;
+      if(!m||!m.ok){PIN='';msg((m&&m.error)||'PIN 확인 실패');return;}
+      if(keep)s(SK.pin,p1);else r(SK.pin);
+      lastErr='';syncUiClose();afterLogin();
+    }).catch(function(e){btn.disabled=false;PIN='';msg(e.message);});
+  };
+  window.syncUiDownload=function(btn){btn.disabled=true;msg('받는 중… 끝나면 화면을 새로 고쳐요.',true);download().catch(function(e){btn.disabled=false;msg(e.message);chip();});};
+  window.syncUiDownAsk=function(){render('downAsk');};
+  window.syncUiForce=function(btn){btn.disabled=true;msg('올리는 중…',true);conflict=null;upload(true).then(function(ok){btn.disabled=false;if(ok){syncUiClose();}else if(!conflict)msg(lastErr||'올리기 실패');});};
+  window.syncUiUpNow=function(btn){btn.disabled=true;msg('올리는 중…',true);upload(false).then(function(ok){btn.disabled=false;if(view==='home')msg(ok?'올렸어요 ✅':(lastErr||''),ok);});};
+  window.syncUiCopy=function(btn){
+    var link=location.origin+location.pathname+'?gas='+encodeURIComponent(GAS);
+    var done=function(){msg('복사했어요. 노트북에서 열고 PIN을 입력하세요 👍',true);};
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(link).then(done,function(){msg('복사가 막혔어요. 위 칸을 눌러 직접 복사해 주세요.');});
+    else msg('위 칸을 눌러 직접 복사해 주세요.');
+  };
+  window.syncUiDev=function(v){v=String(v||'').trim().slice(0,20);if(v)s(SK.dev,v);};
+  window.syncUiChangePin=function(btn){
+    var p1=(document.getElementById('sync-pin1').value||'').trim();
+    if(!/^\d{4,6}$/.test(p1)){msg('PIN은 숫자 4~6자리예요.');return;}
+    if(p1!==(document.getElementById('sync-pin2').value||'').trim()){msg('두 PIN이 서로 달라요.');return;}
+    btn.disabled=true;
+    api('changePin',{newPin:p1}).then(function(d){
+      btn.disabled=false;
+      if(!d||!d.ok){msg((d&&d.error)||'바꾸기 실패');return;}
+      PIN=p1;if(g(SK.pin))s(SK.pin,p1);render('home');msg('PIN을 바꿨어요 ✅',true);
+    }).catch(function(e){btn.disabled=false;msg(e.message);});
+  };
+  window.syncUiLogout=function(){
+    if(!confirm('이 기기에서 동기화 연결을 끊을까요?\n이 기기 자료와 시트 자료는 그대로 남아요.'))return;
+    PIN='';r(SK.pin);GAS='';r(SK.gas);r(SK.rev);conflict=null;lastErr='';syncUiClose();chip();
+  };
+  window.syncUiDisconnect=function(){PIN='';r(SK.pin);render('connect');var i=document.getElementById('sync-gas-in');if(i)i.value=GAS;};
+
+  /* ── 시작 ── */
+  try{
+    var q=new URLSearchParams(location.search).get('gas');
+    if(q&&/^https:\/\/script\.google\.com\//.test(q.trim())){
+      q=q.trim();
+      if(q!==GAS){GAS=q;s(SK.gas,q);r(SK.pin);r(SK.rev);}
+      try{history.replaceState(null,'',location.pathname+location.hash);}catch(e){}
+      if(!g(SK.pin))setTimeout(window.syncUiOpen,300);
+    }
+  }catch(e){}
+  PIN=g(SK.pin)||'';
+  chip();
+  if(GAS&&PIN)afterLogin();
+  try{var t=sessionStorage.getItem('saengiboo_sync_toast');if(t){sessionStorage.removeItem('saengiboo_sync_toast');setTimeout(function(){alert(t);},500);}}catch(e){}
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ready()&&g(SK.dirty)&&!busy)upload(false);});
+  window.addEventListener('beforeunload',function(e){if(ready()&&(busy||g(SK.dirty))){e.preventDefault();e.returnValue='아직 시트에 올리는 중이에요.';return e.returnValue;}});
 })();
 </script>
 
