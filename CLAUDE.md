@@ -230,3 +230,8 @@
 | 앱 | HTML | GAS 폴더 | 스크립트 ID | 웹앱 배포 ID (수정 배포용) |
 |---|---|---|---|---|
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` (@7 기준) |
+
+## 📌 자동 알림 규칙
+- 수학여행원정대 GAS를 처음 배포(clasp deploy)하기 직전: "학생 링크 ?gas= 뒤 주소에 AKfycbxGEq...가 들어 있는지 확인했나요?"라고 먼저 묻고, 확인 답을 받은 뒤 배포. 확인이 끝나면 이 줄에 "(확인 완료 날짜)"를 적어 둘 것.
+- 새 PC에서 세션을 시작했는데 node·git·clasp 로그인이 없으면: "두 번째 PC 세팅이 필요해요: Node.js 설치 → git 설치 → clasp login + 깃허브 로그인"이라고 안내하고 순서대로 진행.
+- 0413이 남은 파일을 수정하게 되면, 그 작업 전에 0413 정리도 같이 할지 먼저 물어볼 것.
