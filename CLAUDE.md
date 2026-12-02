@@ -43,7 +43,7 @@
 | AI 연동 | Claude API / GPT API (키는 localStorage 저장) |
 | 배포 | GitHub Pages + QR코드 |
 | 앱 크레딧 | "Made by Cheon_R" |
-| 관리자 비밀번호 관례 | 0413 (개인용 한정. 배포용에서는 사용·노출 금지 → '모든 앱 필수 요소' 1번 참조) |
+| 관리자 비밀번호 | 개인용은 별도 보관, 배포용은 각자 설정(노출 금지) |
 
 ---
 
@@ -218,3 +218,15 @@
 - `clasp push` 전에는 반드시 `clasp pull`로 편집기 쪽 최신 코드를 먼저 받기 (push는 편집기 코드를 통째로 덮어씀).
 - 배포는 반드시 기존 배포 ID로 업데이트(`--deploymentId`) = "수정 배포". ID 없이 새 배포 만들기 금지(웹앱 주소가 바뀜).
 - clasp를 안 쓰는 경우: 수정된 `.gs` 전체를 주고, "붙여넣기 → 배포 관리 → 수정 배포" 안내.
+
+### clasp 작업 순서 (필수)
+- **작업 시작 전 항상 `git pull` + `clasp pull` 먼저.** (편집기에서 직접 고친 내용이 있을 수 있음)
+- clasp 명령은 앱별 폴더(`gas/<앱폴더>/`) 안에서 실행. 각 폴더의 `.clasp.json`에 그 앱의 스크립트 ID가 들어 있음.
+- 시트에 붙은 스크립트는 `clasp list`로 안 나옴 → 새 앱은 아듬샘에게 스크립트 ID(편집기 ⚙️ 프로젝트 설정)를 한 번 받아 아래 표와 `.clasp.json`에 등록.
+- `.clasprc.json`(clasp 로그인 정보)은 절대 커밋 금지 (`.gitignore` 처리됨).
+- clasp 로그인 계정: 아듬샘 개인 계정
+
+### clasp 등록 앱 목록
+| 앱 | HTML | GAS 폴더 | 스크립트 ID | 웹앱 배포 ID (수정 배포용) |
+|---|---|---|---|---|
+| 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` (@7 기준) |
