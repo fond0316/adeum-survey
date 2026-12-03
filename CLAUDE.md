@@ -274,3 +274,11 @@
 | 23 | 삿포로여행 | `Cheon-R-sapporo-trip.html` | 삿포로 5박 6일 여행 플랜 |
 | 24 | 삿포로쇼핑 | `Cheon-R-sapporo-shopping.html` | 삿포로 쇼핑리스트 |
 | 25 | 등록부 | `Cheon-R-registry-GAS.gs` (공용 원본, 저장소엔 옛 이름 `Cheon-R-class-board-registry-GAS.gs`만 있음 → 2-1 참조) | 사용자 등록부 GAS |
+
+---
+
+## 🚀 런처 앱 목록 — Claude 관리 (암호화 파일)
+- 런처(`Cheon-R-Apps-launcher.html`)는 시트 목록 + 저장소의 `Cheon-R-launcher-apps.json`을 합쳐 보여줌. **아듬샘 목록(시트)이 항상 우선**, 파일은 시트에 없는 앱 추가 + 시트 앱의 빈 GAS 주소·메모 채우기만.
+- 파일은 공개 저장소지만 항목은 암호화돼 있음(런처 비번으로만 열림). Claude는 비번 없이 `node tools/launcher-apps.mjs add '{"url":…,"name":…,"icon":…,"type":"개인용","exec":"…/exec"}'` 로 덧붙이기만 함. 내용은 다시 못 읽으니 무엇을 넣었는지는 커밋 메시지에 앱 이름만 적기(GAS 주소는 적지 않기).
+- 같은 링크로 다시 add 하면 마지막 항목이 이김(수정 시 모든 칸 다시 적기). 숨김은 `del '<링크>'`.
+- 열쇠: 아듬샘이 런처 관리 모드 → 🔐 Claude 열쇠 → 복사한 글을 주면 `node tools/launcher-apps.mjs key '<글>'`. 런처 비번을 바꾸면 새로 잠근 열쇠 글을 다시 받아 같은 명령으로 등록.

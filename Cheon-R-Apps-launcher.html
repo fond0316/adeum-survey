@@ -623,6 +623,7 @@ function render(){
     if (a.pin) nm.appendChild(el('span', '', '📌'));
     nm.appendChild(el('span', 'chip ' + (a.type === '개인용' ? 'p' : 'd'), a.type));
     if (a.exec) nm.appendChild(el('span', 'chip p', '🔌'));
+    if (a._file) nm.appendChild(Object.assign(el('span', 'chip p', '📄'), { title: 'Claude가 관리하는 앱 (✏️수정하면 내 목록으로 옮겨져요)' }));
     addStatusChips(nm, a);
     if (stOf(a) === '보관') card.classList.add('arc');
     inn.appendChild(nm);
@@ -751,6 +752,7 @@ function buildPanel(a){
   if (a.pin) h.appendChild(el('span', '', '📌'));
   h.appendChild(el('span', 'chip ' + (a.type === '개인용' ? 'p' : 'd'), a.type));
   if (a.exec) h.appendChild(el('span', 'chip p', '🔌'));
+  if (a._file) h.appendChild(Object.assign(el('span', 'chip p', '📄'), { title: 'Claude가 관리하는 앱 (✏️수정하면 내 목록으로 옮겨져요)' }));
   addStatusChips(h, a);
   hd.appendChild(h);
   if (a.memo) hd.appendChild(el('p', '', a.memo));
@@ -816,6 +818,7 @@ function renderTable(list, shown){
     nm.appendChild(el('span', 'ic', a.icon || '📱')); nm.appendChild(el('b', '', a.name));
     if (a.pin) nm.appendChild(el('span', '', '📌'));
     if (a.exec) nm.appendChild(el('span', 'chip p', '🔌'));
+    if (a._file) nm.appendChild(Object.assign(el('span', 'chip p', '📄'), { title: 'Claude가 관리하는 앱 (✏️수정하면 내 목록으로 옮겨져요)' }));
     c0.appendChild(nm); tr.appendChild(c0);
     const c1 = el('td'); c1.appendChild(el('span', 'chip ' + (a.type === '개인용' ? 'p' : 'd'), a.type)); tr.appendChild(c1);
     const s = stOf(a), cs = el('td'); cs.appendChild(el('span', 'chip ' + (STATUS[s].c || 'p'), STATUS[s].i + ' ' + s)); tr.appendChild(cs);
@@ -1332,6 +1335,170 @@ else {
     load();
   }
 }
+</script>
+<script>
+/* ===== [추가] 📄 Claude 관리 앱 목록 (암호화 파일 Cheon-R-launcher-apps.json) =====
+ * - 아듬샘 목록(시트)이 항상 우선이에요. 링크가 같은 앱이 시트에 있으면 파일 쪽은 빈 칸(GAS 주소·메모)만 채워요.
+ * - 파일에만 있는 앱은 목록 끝에 📄 표시로 붙어요. ✏️수정하면 내 목록(시트)으로 옮겨 저장돼요. 🗑️는 내 목록으로 옮기며 📦보관.
+ * - 파일은 공개 저장소에 있지만 런처 비번으로만 열려요. (RSA-OAEP + AES-GCM, 개인키는 PBKDF2(런처 비번)로 잠금)
+ * - Claude는 비번 없이 공개키로 앱을 잠가서 추가해요: tools/launcher-apps.mjs
+ * 기존 코드는 고치지 않고, 아래에서 setApps·write·openForm·removeApp·백업 저장만 감싸요. */
+const FILE_URL = 'Cheon-R-launcher-apps.json';
+let fileDoc = null, fileItems = null, filePriv = null, filePw = '', fileState = 'none', fileBusy = null, fileNewLock = '';
+const FSUB = (window.crypto && crypto.subtle) || null, FTE = new TextEncoder(), FTD = new TextDecoder();
+function fB64e(buf){ const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s); }
+function fB64d(s){ const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+async function fPwKey(p, salt){
+  const base = await FSUB.importKey('raw', FTE.encode(p), 'PBKDF2', false, ['deriveKey']);
+  return FSUB.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function fOpenLock(lock, p){
+  const k = await fPwKey(p, fB64d(lock.salt));
+  const jwk = JSON.parse(FTD.decode(await FSUB.decrypt({ name: 'AES-GCM', iv: fB64d(lock.iv) }, k, fB64d(lock.d))));
+  return FSUB.importKey('jwk', jwk, { name: 'RSA-OAEP', hash: 'SHA-256' }, true, ['decrypt']);
+}
+async function fMakeLock(priv, p){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await fPwKey(p, salt), jwk = await FSUB.exportKey('jwk', priv);
+  const d = await FSUB.encrypt({ name: 'AES-GCM', iv }, k, FTE.encode(JSON.stringify(jwk)));
+  return { salt: fB64e(salt), iv: fB64e(iv), d: fB64e(d) };
+}
+async function fOpenItem(it, priv){
+  const raw = await FSUB.decrypt({ name: 'RSA-OAEP' }, priv, fB64d(it.k));
+  const k = await FSUB.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(FTD.decode(await FSUB.decrypt({ name: 'AES-GCM', iv: fB64d(it.iv) }, k, fB64d(it.d))));
+}
+function fBase(u){ return String(u || '').trim().split('#')[0].split('?')[0].replace(/\/+$/, ''); }
+function fId(u){ let h = 0; const s = fBase(u); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return 'f_' + (h >>> 0).toString(36); }
+/* 같은 링크가 여러 번 있으면 마지막 항목이 이겨요. del:true 는 숨김 */
+async function fReadItems(priv){
+  const map = new Map();
+  for (const it of (fileDoc.items || [])) { try{ const x = await fOpenItem(it, priv); if (x && x.url) map.set(fBase(x.url), x); }catch(e){} }
+  return [...map.values()].filter(x => !x.del);
+}
+async function fileLoad(){
+  if (!pw || !FSUB) return;
+  if (fileBusy) return fileBusy;
+  if (fileItems && filePw === pw) return;
+  fileBusy = (async () => {
+    const p = pw;
+    try{
+      if (!fileDoc) {
+        const r = await fetch(FILE_URL + '?t=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) { fileState = 'nofile'; fileItems = []; filePw = p; return; }
+        fileDoc = await r.json();
+      }
+      if (!fileDoc.pub || !fileDoc.lock) { fileState = 'nokey'; fileItems = []; filePw = p; return; }
+      try{ filePriv = await fOpenLock(fileDoc.lock, p); }catch(e){ filePriv = null; fileState = 'badpw'; fileItems = []; filePw = p; return; }
+      fileItems = await fReadItems(filePriv); filePw = p; fileState = 'ok';
+    }catch(e){ fileState = 'nofile'; fileItems = []; filePw = p; }
+  })();
+  try{ await fileBusy; } finally { fileBusy = null; }
+}
+function fileMerge(){
+  apps = apps.filter(a => !a._file);
+  if (!fileItems || !fileItems.length) return;
+  const have = new Map(apps.map(a => [fBase(a.url), a]));
+  for (const x of fileItems) {
+    const s = have.get(fBase(x.url));
+    if (s) { if (!s.exec && x.exec) s.exec = x.exec; if (!s.memo && x.memo) s.memo = x.memo; continue; }
+    apps.push({ id: fId(x.url), name: x.name || '앱', url: x.url, icon: x.icon || '📱', type: x.type === '배포용' ? '배포용' : '개인용',
+      memo: x.memo || '', exec: x.exec || '', status: '운영중', pin: false, links: [], checks: {}, sheet: '', repo: '', gas: '', _file: true });
+  }
+}
+const _setApps0 = setApps;
+setApps = function(list){
+  _setApps0(list); fileMerge();
+  if (pw && (!fileItems || filePw !== pw)) fileLoad().then(() => { if (pw && fileItems && fileItems.length) { fileMerge(); render(); } });
+};
+/* 순서 저장엔 내 목록 앱만 보내고, 비번을 바꾸면 Claude 열쇠도 새 비번으로 다시 잠가요 */
+const _write0 = write;
+write = function(params){
+  if (params && params.action === 'reorder' && params.ids) {
+    const fids = new Set(apps.filter(a => a._file).map(a => a.id));
+    params.ids = String(params.ids).split(',').filter(id => !fids.has(id)).join(',');
+  }
+  if (params && params.action === 'setpw') {
+    const np = params.newpw;
+    return _write0(params).then(async r => {
+      if (r && r.ok && filePriv) {
+        try{
+          fileNewLock = JSON.stringify({ launcherKey: 1, pub: fileDoc.pub, lock: await fMakeLock(filePriv, np) }); filePw = np;
+          setTimeout(() => toast('🔐 Claude 열쇠도 새 비번으로 잠갔어요. 관리 모드 → 🔐 Claude 열쇠에서 복사해 Claude에게 보내 주세요'), 2600);
+        }catch(e){}
+      }
+      return r;
+    });
+  }
+  return _write0(params);
+};
+const _openForm0 = openForm;
+openForm = function(a){
+  _openForm0(a);
+  if (a && a._file) { editId = null; $('fTitle').textContent = '📄 Claude 목록 앱 → 내 목록으로 옮겨 저장'; }
+};
+const _removeApp0 = removeApp;
+removeApp = async function(a){
+  if (!a || !a._file) return _removeApp0(a);
+  if (!confirm('“' + a.name + '”은(는) Claude가 관리하는 앱이에요.\n내 목록으로 옮기면서 📦 보관으로 숨길까요? (나중에 상태를 바꾸면 다시 보여요)')) return;
+  try{
+    await write(Object.assign({ action: 'add', name: a.name, url: a.url, type: a.type, icon: a.icon || '📱', memo: a.memo || '', sheet: '', repo: '', gas: '', pin: '0', exec: a.exec || '' },
+      linkParams([]), { status: '보관' }, checkParams({})));
+    toast('📦 보관으로 옮겼어요');
+  }catch(e){ toast(e.message); }
+};
+const _exp0 = $('expBtn').onclick;
+$('expBtn').onclick = function(){ const keep = apps; apps = apps.filter(a => !a._file); try{ _exp0(); } finally { apps = keep; } };
+
+/* ----- 🔐 Claude 열쇠 창 (관리 모드) ----- */
+(function(){
+  const kb = el('button', '', '🔐 Claude 열쇠'); kb.id = 'keyBtn'; $('expBtn').parentNode.appendChild(kb);
+  const ov = el('div', 'ov hide'); ov.id = 'ovKey';
+  ov.innerHTML = '<div class="sheet"><h3>🔐 Claude 관리 열쇠</h3>'
+    + '<p class="dh">Claude가 앱 목록 파일에 앱을 넣을 때 쓰는 열쇠예요. 파일은 공개 저장소에 있지만 <b>런처 비번</b>으로 잠겨 있어서 비번을 아는 사람만 열 수 있어요.</p>'
+    + '<div class="dh" id="kStat" style="white-space:pre-line"></div>'
+    + '<div id="kOldWrap" class="hide"><div class="lb">예전 비밀번호</div><input class="inp" id="kOld" type="password" autocomplete="off"></div>'
+    + '<textarea class="inp hide" id="kOut" rows="5" readonly style="width:100%;font-size:11px;font-family:inherit;margin-top:8px"></textarea>'
+    + '<div class="err" id="kErr"></div>'
+    + '<button class="btn" id="kMake">열쇠 만들기</button><button class="btn sub hide" id="kCopy">📋 복사하기</button><button class="btn sub" id="kClose">닫기</button></div>';
+  document.body.appendChild(ov);
+  function paint(){
+    const st = $('kStat'), mk = $('kMake');
+    $('kOldWrap').classList.toggle('hide', fileState !== 'badpw');
+    if (!FSUB) { st.textContent = '⚠️ 이 브라우저는 암호 기능을 지원하지 않아요. (https 주소로 열어 주세요)'; mk.classList.add('hide'); return; }
+    mk.classList.remove('hide');
+    if (fileState === 'ok') { st.textContent = '✅ 지금 비번으로 잘 열려요 · Claude 목록 앱 ' + (fileItems ? fileItems.length : 0) + '개'; mk.textContent = '열쇠 글 다시 보기'; }
+    else if (fileState === 'badpw') { st.textContent = '⚠️ 지금 비번으로 안 열려요. 비번을 바꿨다면 예전 비번을 넣고 아래 버튼을 눌러 주세요.'; mk.textContent = '예전 비번으로 열고 새 비번으로 잠그기'; }
+    else { st.textContent = '아직 열쇠가 없어요. [열쇠 만들기]를 누르고 나온 글을 복사해서 Claude에게 보내 주세요.'; mk.textContent = '열쇠 만들기'; }
+    const out = $('kOut'); out.value = fileNewLock; out.classList.toggle('hide', !fileNewLock); $('kCopy').classList.toggle('hide', !fileNewLock);
+    if (fileNewLock && fileState !== 'ok' && fileState !== 'badpw') { st.textContent = '✅ 열쇠를 만들었어요.'; mk.classList.add('hide'); }
+    if (fileNewLock) st.textContent += '\n👇 아래 글을 복사해서 Claude에게 보내 주세요. (비번으로 잠긴 글이라 보내도 안전해요)';
+  }
+  kb.onclick = async () => { $('kErr').textContent = ''; $('kOld').value = ''; ov.classList.remove('hide'); $('kStat').textContent = '확인 중…'; await fileLoad(); paint(); };
+  $('kClose').onclick = () => ov.classList.add('hide');
+  $('kCopy').onclick = async () => { try{ await navigator.clipboard.writeText(fileNewLock); toast('복사했어요. Claude에게 붙여 보내 주세요'); }catch(e){ $('kOut').select(); toast('글을 길게 눌러 직접 복사해 주세요'); } };
+  $('kMake').onclick = async () => {
+    $('kErr').textContent = ''; $('kMake').disabled = true;
+    try{
+      if (!pw) throw new Error('먼저 런처에 로그인해 주세요.');
+      let pub;
+      if (fileState === 'badpw') {
+        const old = $('kOld').value.trim(); if (!old) throw new Error('예전 비밀번호를 넣어 주세요.');
+        try{ filePriv = await fOpenLock(fileDoc.lock, old); }catch(e){ throw new Error('예전 비밀번호로도 안 열려요.'); }
+        pub = fileDoc.pub; fileItems = await fReadItems(filePriv); filePw = pw; fileState = 'ok'; fileMerge(); render();
+      } else if (fileState === 'ok' && filePriv) { pub = fileDoc.pub; }
+      else {
+        const kp = await FSUB.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt']);
+        filePriv = kp.privateKey; pub = await FSUB.exportKey('jwk', kp.publicKey);
+      }
+      fileNewLock = JSON.stringify({ launcherKey: 1, pub, lock: await fMakeLock(filePriv, pw) });
+      paint();
+    }catch(e){ $('kErr').textContent = e.message; }
+    $('kMake').disabled = false;
+  };
+})();
+/* 이미 목록을 띄운 뒤라면 파일 목록도 바로 불러와요 */
+if (pw && !$('viewMain').classList.contains('hide')) fileLoad().then(() => { if (pw && fileItems && fileItems.length) { fileMerge(); render(); } });
 </script>
 </body>
 </html>
