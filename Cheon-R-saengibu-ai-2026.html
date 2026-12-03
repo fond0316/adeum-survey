@@ -16871,6 +16871,62 @@ function addBtn(){
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",addBtn);else addBtn();
 })();
 </script>
+<script>
+/* ══ [설문 학생 찾기 보완] 같은 학생의 다른 구분 설문(예: 1학기 수학)이 먼저 잡히면서 동아리·교과 설문이 '설문 데이터 없음'으로 보이던 문제 (추가 모듈 · 기존 코드 수정 없음)
+   ① 같은 학생 묶기: 번호·반 표기가 조금 달라도(28 / 28번 / 01반) 같은 학생으로 봄
+   ② 동아리 화면에 동아리 설문이 안 잡히면 → 이름(+학번)으로 동아리 설문을 다시 찾음
+   ③ 교과 화면에 수학 설문이 안 잡히면 → 이름(+반)으로 지금 과목의 수학 설문을 다시 찾음 ══ */
+(function(){
+"use strict";
+function nI(v){var m=String(v==null?"":v).match(/\d+/g);return m?String(parseInt(m[m.length-1],10)):"";}
+function nBan(v){var m=String(v==null?"":v).match(/\d+/g);return m?m.map(function(x){return String(parseInt(x,10));}).join("-"):"";}
+function hn(s){return String(s==null?"":s).replace(/\s+/g,"");}
+function payload(){if(_fdPayload&&_fdPayload.students)return _fdPayload;try{return JSON.parse(localStorage.getItem("adum_linked_data")||"null");}catch(e){return null;}}
+/* ① */
+var _m=window._svMerge;
+if(typeof _m==="function")window._svMerge=function(list,base){
+  if(!list||!base)return _m.apply(this,arguments);
+  var map=new Map();
+  function norm(s){if(map.has(s))return map.get(s);var o=Object.assign({},s);o.name=hn(s.name);o.num=nI(s.num);o.composedBan=nBan(s.composedBan||((s.grade||"")+"-"+(s.ban||"")));map.set(s,o);return o;}
+  var bn=norm(base),L=list.map(function(s){return hn(s.name)===bn.name?norm(s):s;});
+  var r=_m.call(this,L,bn);
+  if(r===bn)return base; // 혼자면 원래 객체 그대로
+  if(r&&typeof r==="object"){r.name=base.name;r.num=base.num;r.composedBan=base.composedBan;}
+  return r;
+};
+function has(r,k){return !!(r&&((r.items&&r.items[k]&&r.items[k].length)||(r.detail&&r.detail[k])));}
+/* ② 동아리 */
+var _c=window.cGetSurveyStudent;
+if(typeof _c==="function")window.cGetSurveyStudent=function(){
+  var r=_c.apply(this,arguments);if(has(r,"club"))return r;
+  try{
+    var club=cClubs[cSelClub],stu=club&&club.students[cSelStu];if(!stu||!stu.name)return r;
+    var p=payload();if(!p)return r;
+    var c=p.students.filter(function(s){return s.cat==="동아리"&&hn(s.name)===hn(stu.name);});
+    if(!c.length)return r;
+    if(c.length>1&&stu.neis){var e=c.filter(function(s){return nI(s.num)===nI(stu.neis.num)&&nI(s.ban)===nI(stu.neis.ban);});if(e.length)c=e;}
+    return window._svMerge(p.students,c[0])||r;
+  }catch(e){return r;}
+};
+/* ③ 교과 */
+var _g=window.gGetSurveyStudent;
+if(typeof _g==="function")window.gGetSurveyStudent=function(){
+  var r=_g.apply(this,arguments);if(has(r,"math"))return r;
+  try{
+    var cd=getClsData(activeClass),stu=cd.list[selStu];if(!stu||!stu.name)return r;
+    var p=payload();if(!p)return r;
+    var so=window._svSubjOf||function(){return "";};
+    var c=p.students.filter(function(s){return s.cat==="수학"&&hn(s.name)===hn(stu.name);});
+    var mine=c.filter(function(s){var j=so(s);return !j||j===curName;});
+    if(!mine.length)return r;
+    var e=mine.filter(function(s){return nBan(s.composedBan||((s.grade||"")+"-"+(s.ban||"")))===nBan(activeClass);});
+    var base=(e[0]||mine[0]);
+    var L=p.students.filter(function(s){var j=so(s);return s.cat!=="수학"||!j||j===curName;});
+    return window._svMerge(L,base)||r;
+  }catch(e){return r;}
+};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
