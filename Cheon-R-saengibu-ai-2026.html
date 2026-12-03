@@ -16291,6 +16291,180 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
   ['switchStu','switchClass'].forEach(function(n){wrap(n,function(){},function(){if(typeof gRenderSurveySection==='function'&&!bulkMode)gRenderSurveySection();});});
 })();
 </script>
+<script>
+/* ══ [출석부 명렬표] 교과 명렬표 업로드에 '나이스 교과시간별출석부' 양식 추가 (추가 모듈 · 기존 코드 수정 없음)
+   - 표 머리(학년·반·번호·성명)가 몇 번째 줄에 있든 찾아서 학년-반으로 자동 분류
+   - 여러 파일 / 여러 시트 / 한 시트 안 여러 반 모두 한 번에
+   - 확인 창에서 넣을 과목을 체크(여러 과목 동시) → 과목에 없는 반은 반 목록에 추가
+   - 출석부가 아니면 기존 업로드(나이스 세특 양식·보조 양식)가 그대로 동작 ══ */
+(function(){
+"use strict";
+function hn(s){return String(s==null?"":s).replace(/[\s ]+/g,"");}
+function toInt(v){var n=parseInt(parseFloat(String(v==null?"":v).trim()),10);return isNaN(n)?0:n;}
+function normSubj(s){return hn(s).replace(/Ⅰ/g,"1").replace(/Ⅱ/g,"2").replace(/Ⅲ/g,"3");}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+
+/* 한 시트에서 출석부 블록 찾기 → {subj, rows:[{g,c,no,name}]} */
+function parseSheet(a){
+  var subj="",rows=[],found=false;
+  for(var i=0;i<a.length;i++){
+    var r=a[i]||[];
+    for(var k=0;k<r.length;k++){
+      var m=String(r[k]==null?"":r[k]).match(/교과\s*[:：]\s*(.+?)\s+\d\s*학년/);
+      if(m&&!subj)subj=m[1].trim();
+    }
+    var h=r.map(hn),ci={};
+    h.forEach(function(x,j){if(ci[x]===undefined)ci[x]=j;});
+    var cN=ci["성명"];
+    if(cN===undefined||ci["번호"]===undefined||ci["반"]===undefined||ci["학생개인번호"]!==undefined)continue;
+    if(ci["연번"]===undefined&&!subj)continue; // 보조 양식(학년·반·번호·이름)은 기존 방식 그대로
+    found=true;
+    var cG=ci["학년"],cC=ci["반"],cNo=ci["번호"];
+    for(var j=i+1;j<a.length;j++){
+      var q=a[j]||[],no=toInt(q[cNo]),nm=String(q[cN]==null?"":q[cN]).trim(),c=toInt(q[cC]);
+      if(!no||!nm||!c)break;
+      rows.push({g:cG!==undefined?toInt(q[cG]):0,c:c,no:no,name:nm});
+    }
+    i=j-1;
+  }
+  return found?{subj:subj,rows:rows}:null;
+}
+function parseBook(wb){
+  var out=[];
+  (wb.SheetNames||[]).forEach(function(n){
+    var a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:""});
+    var p=parseSheet(a);if(p&&p.rows.length)out.push(p);
+  });
+  return out;
+}
+function readFile(f){
+  return new Promise(function(res){
+    var rd=new FileReader();
+    rd.onload=function(e){try{res({file:f,wb:XLSX.read(e.target.result,{type:"array"})});}catch(err){res({file:f,wb:null});}};
+    rd.onerror=function(){res({file:f,wb:null});};
+    rd.readAsArrayBuffer(f);
+  });
+}
+
+var _orig=window.uploadRoster;
+if(typeof _orig!=="function")return;
+window.uploadRoster=function(ev){
+  var fl=ev&&ev.target&&ev.target.files;
+  if(!fl||!fl.length||typeof XLSX==="undefined")return _orig(ev);
+  var files=Array.prototype.slice.call(fl);
+  try{if(ev.target&&"value" in ev.target)ev.target.value="";}catch(e){}
+  Promise.all(files.map(readFile)).then(function(rs){
+    var blocks=[],others=[];
+    rs.forEach(function(r){var b=r.wb?parseBook(r.wb):[];if(b.length)blocks=blocks.concat(b);else others.push(r.file);});
+    if(!blocks.length){ // 출석부가 아니면 기존 방식 (첫 파일)
+      if(files.length>1)alert("여러 파일을 한 번에 올리는 건 '교과시간별출석부' 양식만 돼요.\n첫 번째 파일 '"+files[0].name+"'만 기존 방식으로 올릴게요.");
+      return _orig({target:{files:[files[0]],value:""}});
+    }
+    openModal(blocks,others);
+  });
+};
+
+/* ── 확인 창 ── */
+var M="att-roster-modal",S=null;
+function openModal(blocks,others){
+  var by={},fileSubjs={};
+  blocks.forEach(function(b){
+    if(b.subj)fileSubjs[normSubj(b.subj)]=1;
+    b.rows.forEach(function(r){
+      var key=(r.g?r.g+"-":"")+r.c;
+      if(!by[key])by[key]={};
+      by[key][r.no]=r.name;
+    });
+  });
+  var keys=Object.keys(by).sort(function(x,y){var a=x.split("-").map(Number),b=y.split("-").map(Number);return (a[0]-b[0])||((a[1]||0)-(b[1]||0));});
+  var subs=Object.keys(CURRICULUM);
+  var chk={};subs.forEach(function(s){chk[s]=!!fileSubjs[normSubj(s)]||s===curName;});
+  S={by:by,keys:keys,subs:subs,chk:chk,others:others};
+  var m=document.getElementById(M);
+  if(!m){m=document.createElement("div");m.id=M;document.body.appendChild(m);}
+  m.style.cssText="display:flex;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100000;align-items:center;justify-content:center;padding:16px;";
+  draw();
+}
+function draw(){
+  var m=document.getElementById(M);if(!m||!S)return;
+  var cls=S.keys.map(function(k){
+    var n=Object.keys(S.by[k]).length;
+    return '<span style="display:inline-block;padding:5px 10px;margin:0 6px 6px 0;border-radius:20px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:600;">'+esc(k)+'반 · '+n+'명</span>';
+  }).join("");
+  var subs=S.subs.map(function(s){
+    var on=S.chk[s],info=CURRICULUM[s]||{};
+    return '<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;min-height:44px;box-sizing:border-box;border-radius:9px;border:1.5px solid '+(on?(info.color||"#2563eb"):"#e5e7eb")+';background:'+(on?(info.light||"#eff6ff"):"#fff")+';cursor:pointer;font-size:13px;">'
+     +'<input type="checkbox" '+(on?"checked":"")+' onchange="attRosterChk(\''+esc(s)+'\',this.checked)" style="width:16px;height:16px;"/>'
+     +'<span style="font-weight:'+(on?700:400)+';">'+esc(s)+'</span></label>';
+  }).join("");
+  var sel=S.subs.filter(function(s){return S.chk[s];});
+  var miss=[],warn=[];
+  sel.forEach(function(s){
+    var cl=(subjectClasses[s]||getDefaultClasses());
+    S.keys.forEach(function(k){
+      if(cl.indexOf(k)<0)miss.push(s+" "+k);
+      var sd=classData[s]&&classData[s][k];if(!sd)return;
+      Object.keys(S.by[k]).forEach(function(no){
+        var st=sd.list[no-1];
+        if(st&&st.result&&st.name&&hn(st.name)!==hn(S.by[k][no]))warn.push(s+" "+k+" "+no+"번 "+st.name+" → "+S.by[k][no]);
+      });
+    });
+  });
+  var note=[];
+  if(miss.length)note.push('<div style="font-size:12px;color:#2563eb;margin-top:8px;">➕ 반 목록에 없어서 새로 추가할 반: '+esc(miss.join(", "))+'</div>');
+  if(warn.length)note.push('<div style="font-size:12px;color:#dc2626;margin-top:8px;line-height:1.6;">⚠️ 이미 세특을 쓴 자리에 다른 이름이 들어가요 (세특 내용은 그대로 남아요):<br/>'+warn.map(esc).join("<br/>")+'</div>');
+  if(S.others.length)note.push('<div style="font-size:12px;color:#9ca3af;margin-top:8px;">출석부가 아니라서 건너뛴 파일: '+esc(S.others.map(function(f){return f.name;}).join(", "))+'</div>');
+  m.innerHTML='<div style="background:#fff;border-radius:18px;width:100%;max-width:640px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.25);font-family:inherit;">'
+   +'<div style="display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #f3f4f6;">'
+   +'<div style="flex:1;"><div style="font-size:16px;font-weight:700;color:#111;">📋 출석부로 명렬표 넣기</div>'
+   +'<div style="font-size:11.5px;color:#6b7280;margin-top:3px;line-height:1.5;">학년·반·번호를 보고 반별로 자동으로 나눴어요. 넣을 과목을 골라주세요.</div></div>'
+   +'<button onclick="attRosterClose()" style="width:32px;height:32px;border-radius:8px;border:none;background:#f3f4f6;color:#6b7280;font-size:16px;cursor:pointer;">✕</button></div>'
+   +'<div style="padding:14px 20px;overflow-y:auto;flex:1;">'
+   +'<div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:8px;">찾은 반</div>'+cls
+   +'<div style="font-size:13px;font-weight:700;color:#374151;margin:10px 0 8px;">넣을 과목 <span style="font-weight:400;color:#9ca3af;font-size:11.5px;">(여러 개 가능)</span></div>'
+   +'<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;">'+subs+'</div>'
+   +note.join("")+'</div>'
+   +'<div style="padding:12px 20px;border-top:1px solid #f3f4f6;display:flex;justify-content:flex-end;gap:8px;">'
+   +'<button onclick="attRosterClose()" style="padding:10px 18px;border:1px solid #e5e7eb;border-radius:9px;background:#fff;font-size:13px;cursor:pointer;min-height:44px;">취소</button>'
+   +'<button onclick="attRosterApply()" '+(sel.length?'':'disabled ')+'style="padding:10px 18px;border:none;border-radius:9px;background:'+(sel.length?'#2563eb':'#cbd5e1')+';color:#fff;font-size:13px;font-weight:700;cursor:'+(sel.length?'pointer':'default')+';min-height:44px;">'+(sel.length?sel.length+'과목에 넣기':'과목을 골라주세요')+'</button></div></div>';
+}
+window.attRosterChk=function(s,v){if(S){S.chk[s]=v;draw();}};
+window.attRosterClose=function(){var m=document.getElementById(M);if(m)m.style.display="none";S=null;};
+window.attRosterApply=function(){
+  if(!S)return;
+  var sel=S.subs.filter(function(s){return S.chk[s];});if(!sel.length)return;
+  var total=0,added=[];
+  sel.forEach(function(s){
+    var cl=getClasses(s);
+    if(!classData[s])classData[s]=makeEmptySubjData(s);
+    var sd=classData[s];
+    S.keys.forEach(function(k){
+      if(cl.indexOf(k)<0){cl.push(k);added.push(s+" "+k);}
+      if(!sd[k])sd[k]={count:30,list:Array.from({length:40},function(){return {name:"",result:"",done:false,history:[]};})};
+      var cd=sd[k],mx=0;
+      Object.keys(S.by[k]).forEach(function(no){
+        no=+no;if(no<1||no>40)return;
+        var st=cd.list[no-1];if(!st)st=cd.list[no-1]={name:"",result:"",done:false,history:[]};
+        st.name=S.by[k][no];total++;if(no>mx)mx=no;
+      });
+      if(mx>(cd.count||30))cd.count=mx;
+    });
+    subjectClasses[s]=cl;
+  });
+  try{saveSubjectClasses();}catch(e){}
+  saveClassData();
+  if(sel.indexOf(curName)>=0&&S.keys.indexOf(activeClass)<0&&getClasses(curName).indexOf(S.keys[0])>=0)activeClass=S.keys[0];
+  try{renderClassTabs();renderStudentList();}catch(e){}
+  var msg="명렬표 반영 완료! "+sel.join(", ")+" · "+S.keys.join(", ")+"반 (총 "+total+"명)"+(added.length?"\n반 목록에 추가: "+added.join(", "):"");
+  window.attRosterClose();
+  alert(msg);
+};
+
+/* 여러 파일 선택 허용 */
+function multi(){var i=document.getElementById("rosterFile");if(i)i.setAttribute("multiple","");}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",multi);else multi();
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
