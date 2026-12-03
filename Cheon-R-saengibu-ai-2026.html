@@ -16154,7 +16154,7 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
     <div id="sync-modal-body" style="flex:1;overflow-y:auto;padding:16px 18px;font-size:13px;color:#374151;line-height:1.7;"></div>
   </div>
 </div>
-<button id="sync-chip" onclick="syncUiOpen()" style="display:none;position:fixed;right:14px;bottom:14px;z-index:10040;padding:6px 12px;border-radius:20px;border:1px solid #d6d0ea;background:white;color:#6b5fa0;font-size:11px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.08);font-family:inherit;"></button>
+<button id="sync-chip" onclick="syncUiOpen()" style="display:none;padding:3px 10px;border-radius:20px;border:1px solid #d6d0ea;background:#F4F2FA;color:#6b5fa0;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;font-family:inherit;line-height:1.5;"></button>
 <script>
 /* ══ [기기 동기화] ══
    - 이 앱이 쓰는 localStorage 키(교과·담임·동아리·설정 등)만 골라서 짝 GAS 시트에 통째로 올리고 받음
@@ -16283,15 +16283,18 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
   function chip(mode){
     var el=document.getElementById('sync-chip');if(!el)return;
     if(!GAS){el.style.display='none';return;}
-    el.style.display='block';
-    var t,c='#6b5fa0',b='#d6d0ea';
-    if(mode==='up')t='☁️ 올리는 중…';
-    else if(mode==='down')t='☁️ 받는 중…';
-    else if(!PIN){t='🔒 동기화 PIN 입력';c='#b45309';b='#fcd34d';}
-    else if(conflict){t='⚠️ 다른 기기에 최신 자료';c='#dc2626';b='#fca5a5';}
-    else if(lastErr){t='⚠️ 동기화 오류';c='#dc2626';b='#fca5a5';}
-    else if(g(SK.dirty))t='☁️ 곧 올려요';
-    else t='☁️ 동기화됨'+(g(SK.last)?' '+g(SK.last):'');
+    el.style.display='inline-block';
+    var sm=!!el.closest('#app-gyogwa,#app-damin,#app-club'); // 앱 안 상단 바에서는 짧게
+    var t,c='#6b5fa0',b='#d6d0ea',bg='#F4F2FA';
+    if(mode==='up')t=sm?'☁️ 올리는 중':'☁️ 올리는 중…';
+    else if(mode==='down')t=sm?'☁️ 받는 중':'☁️ 받는 중…';
+    else if(!PIN){t=sm?'🔒 PIN':'🔒 동기화 PIN 입력';c='#b45309';b='#fcd34d';bg='#fffbeb';}
+    else if(conflict){t=sm?'⚠️ 최신 자료':'⚠️ 다른 기기에 최신 자료';c='#dc2626';b='#fca5a5';bg='#fef2f2';}
+    else if(lastErr){t=sm?'⚠️ 오류':'⚠️ 동기화 오류';c='#dc2626';b='#fca5a5';bg='#fef2f2';}
+    else if(g(SK.dirty))t=sm?'☁️ 곧 올림':'☁️ 곧 올려요';
+    else t=(sm?'☁️':'☁️ 동기화됨')+(g(SK.last)?' '+g(SK.last):(sm?' 동기화됨':''));
+    if(sm&&window.innerWidth<1366)t=t.split(' ')[0]; // 좁은 화면: 아이콘만 (상단 바 버튼 밀림 방지)
+    el.style.background=bg;
     el.textContent=t;el.style.color=c;el.style.borderColor=b;el.title=lastErr||'눌러서 기기 동기화 열기';
   }
 
@@ -16435,6 +16438,27 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
   };
   window.syncUiDisconnect=function(){PIN='';r(SK.pin);render('connect');var i=document.getElementById('sync-gas-in');if(i)i.value=GAS;};
 
+  /* ── 상태 칩 위치: 첫 화면은 'API 키 저장됨' 옆, 앱 안은 상단 바 💾 저장 앞 ── */
+  var SAVE_FN={'app-gyogwa':'saveJSON()','app-damin':'dSaveJSON()','app-club':'cSaveJSON()'};
+  function placeChip(){
+    var el=document.getElementById('sync-chip');if(!el)return;
+    var lc=document.getElementById('launcher'),target=null,before=null;
+    if(lc&&!lc.classList.contains('hidden')){target=document.getElementById('lc-api-saved-badge');if(target){target.after(el);}}
+    else{
+      ['app-gyogwa','app-damin','app-club'].forEach(function(id){
+        var a=document.getElementById(id);
+        if(a&&a.classList.contains('active')){before=a.querySelector('button[onclick="'+SAVE_FN[id]+'"]');}
+      });
+      if(before)before.parentNode.insertBefore(el,before);
+    }
+    chip();
+  }
+  window.addEventListener('resize',function(){chip();});
+  ['openApp','goLauncher'].forEach(function(fn){
+    var o=window[fn];
+    if(typeof o==='function')window[fn]=function(){var res=o.apply(this,arguments);try{placeChip();}catch(e){}return res;};
+  });
+
   /* ── 시작 ── */
   try{
     var q=new URLSearchParams(location.search).get('gas');
@@ -16446,7 +16470,7 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
     }
   }catch(e){}
   PIN=g(SK.pin)||'';
-  chip();
+  placeChip();
   if(GAS&&PIN)afterLogin();
   try{var t=sessionStorage.getItem('saengiboo_sync_toast');if(t){sessionStorage.removeItem('saengiboo_sync_toast');setTimeout(function(){alert(t);},500);}}catch(e){}
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'&&ready()&&g(SK.dirty)&&!busy)upload(false);});
