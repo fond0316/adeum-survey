@@ -16747,6 +16747,130 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 window.addEventListener("resize",function(){clearTimeout(rename._t);rename._t=setTimeout(rename,200);});
 })();
 </script>
+<script>
+/* ══ [동아리 나이스 양식] 동아리 세특을 나이스 '동아리활동 특기사항' 업로드 양식(.xlsx)에 한 번에 채워 내려받기 (추가 모듈 · 기존 코드 수정 없음)
+   - 교과·담임의 🏫 나이스 양식과 같은 방식: 나이스에서 받은 빈 양식을 올리면 원본 서식 그대로 '특기사항' 칸만 채움
+   - 학생 맞추기: 학년·반·번호(명렬표로 넣은 학번) + 이름이 모두 같으면 입력, 이름만 같고 학번 정보가 없으면 이름으로 입력
+   - 양식 속 이름·학생개인번호는 이 브라우저 메모리에서만 쓰고 저장하지 않음 ══ */
+(function(){
+"use strict";
+var T=(window.NEIS&&window.NEIS._t)||null;
+var LIMIT=1500,M="c-neis-modal",S={files:[]};
+function hn(s){return String(s==null?"":s).replace(/[\s ]+/g,"");}
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function toI(v){var n=parseInt(parseFloat(String(v==null?"":v).trim()),10);return isNaN(n)?0:n;}
+function clean(t){t=String(t||"");t=(typeof stripBold==="function")?stripBold(t):t.replace(/\*\*(.+?)\*\*/g,"$1");return t.replace(/\*\*/g,"").replace(/\s*[\r\n]+\s*/g," ").trim();}
+function bytes(s){return T&&T.neisBytes?T.neisBytes(s):unescape(encodeURIComponent(String(s||""))).length;}
+
+function analyze(x){
+  var hdr=x.rows[1]||{},c={};
+  Object.keys(hdr).forEach(function(L){var h=hn(hdr[L]);
+    if(h==="성명"||h==="이름")c.name=c.name||L;else if(h==="학년")c.grade=c.grade||L;else if(h==="반")c.ban=c.ban||L;else if(h==="번호")c.no=c.no||L;
+    else if(h.indexOf("부서명")>=0||h==="동아리명")c.dept=c.dept||L;else if(h==="특기사항"||(h.indexOf("특기사항")>=0&&h.indexOf("영역")<0))c.text=c.text||L;});
+  x.c=c;x.data=[];
+  Object.keys(x.rows).map(Number).filter(function(n){return n>=2;}).sort(function(a,b){return a-b;}).forEach(function(rn){
+    var r=x.rows[rn],nm=c.name?String(r[c.name]||"").trim():"";if(!nm)return;
+    x.data.push({r:rn,name:nm,grade:toI(r[c.grade]),ban:toI(r[c.ban]),no:toI(r[c.no]),dept:c.dept?String(r[c.dept]||"").trim():"",cur:c.text?String(r[c.text]||""):""});
+  });
+  var dept=(x.data[0]||{}).dept||"",ci=-1;
+  (cClubs||[]).forEach(function(cl,i){if(ci<0&&cl&&cl.name&&(hn(cl.name)===hn(dept)))ci=i;});
+  if(ci<0)(cClubs||[]).forEach(function(cl,i){if(ci<0&&cl&&cl.name&&dept&&(hn(dept).indexOf(hn(cl.name))>=0||hn(cl.name).indexOf(hn(dept))>=0))ci=i;});
+  x.dept=dept;x.clubFound=ci>=0;x.club=ci>=0?ci:cSelClub;x.overwrite=false;
+}
+function match(x){
+  var cl=cClubs[x.club],list=cl?cl.students.slice(0,cl.count):[];x.items=[];var used={};
+  x.data.forEach(function(d){
+    var it={r:d.r,d:d,app:null,text:"",st:"noapp",write:false,exists:!!hn(d.cur)};
+    var exact=null,byName=[];
+    list.forEach(function(s,i){if(!s||!s.name)return;var nameOk=hn(s.name)===hn(d.name);
+      if(s.neis&&toI(s.neis.grade)===d.grade&&toI(s.neis.ban)===d.ban&&toI(s.neis.num)===d.no){if(nameOk)exact=i;else if(it.st==="noapp"){it.st="mismatch";it.app=s;}}
+      else if(nameOk)byName.push(i);});
+    var idx=exact!=null?exact:(byName.length===1&&!(list[byName[0]].neis)?byName[0]:(byName.length===1?byName[0]:null));
+    if(idx!=null){var s=list[idx];used[idx]=1;it.app=s;it.text=clean(s.result);it.st=it.text?"ok":"blank";}
+    it.bytes=bytes(it.text);it.over=it.bytes>LIMIT;
+    it.write=it.st==="ok"&&(!it.exists||x.overwrite);
+    x.items.push(it);
+  });
+  x.extras=list.filter(function(s,i){return s&&s.name&&s.result&&!used[i];}).map(function(s){return s.name;});
+}
+var LBL={ok:["✅ 입력","#dcfce7","#166534"],blank:["⬜ 미생성","#f3f4f6","#6b7280"],noapp:["➖ 앱에 없음","#f3f4f6","#9ca3af"],mismatch:["🔸 이름 불일치","#fef3c7","#92400e"]};
+function card(x,i){
+  var w=x.items.filter(function(t){return t.write;}),ov=w.filter(function(t){return t.over;}).length,ex=x.items.filter(function(t){return t.exists&&t.st==="ok";}).length;
+  var opts=(cClubs||[]).map(function(cl,k){return '<option value="'+k+'"'+(k===x.club?" selected":"")+'>'+esc(cl.name||("동아리"+(k+1)))+'</option>';}).join("");
+  var h='<div style="border:1.5px solid #e5e7eb;border-radius:12px;padding:14px;margin-bottom:12px;">'
+   +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;"><div style="flex:1;font-size:13px;font-weight:700;color:#111;word-break:break-all;">📄 '+esc(x.fileName)+'</div>'
+   +'<button onclick="cNeisRemove('+i+')" style="border:none;background:#f3f4f6;border-radius:7px;padding:5px 10px;font-size:11px;color:#6b7280;cursor:pointer;">제거</button></div>'
+   +'<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px;color:#374151;margin-bottom:8px;">양식 부서명 <b>'+esc(x.dept||"?")+'</b> → 앱 동아리 '
+   +'<select onchange="cNeisClub('+i+',this.value)" style="border:1px solid #d1d5db;border-radius:7px;padding:6px 8px;font-size:12px;min-height:34px;">'+opts+'</select>'
+   +(ex?'<label style="display:inline-flex;align-items:center;gap:4px;"><input type="checkbox" '+(x.overwrite?"checked":"")+' onchange="cNeisOver('+i+',this.checked)"/> 양식에 이미 있는 내용 '+ex+'건 덮어쓰기</label>':'')+'</div>';
+  if(!x.c.text)h+='<div style="color:#dc2626;font-size:12px;margin-bottom:6px;">⚠️ \'특기사항\' 열을 찾지 못했어요. 나이스 동아리활동 특기사항 양식인지 확인해주세요.</div>';
+  if(!x.clubFound)h+='<div style="color:#b45309;font-size:12px;margin-bottom:6px;">⚠️ 양식의 부서명과 같은 이름의 동아리가 앱에 없어서 지금 선택된 동아리로 맞췄어요. 위에서 골라주세요.</div>';
+  if(ov)h+='<div style="color:#dc2626;font-size:12px;margin-bottom:6px;">⚠️ 나이스 한도('+LIMIT+'B)를 넘는 학생 '+ov+'명</div>';
+  if(x.extras.length)h+='<div style="color:#6b7280;font-size:12px;margin-bottom:6px;">양식에 없는 앱 학생(결과 있음): '+esc(x.extras.join(", "))+'</div>';
+  h+='<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="background:#f9fafb;color:#6b7280;"><th style="padding:6px;text-align:left;">학년-반-번호</th><th style="padding:6px;text-align:left;">나이스 이름</th><th style="padding:6px;text-align:left;">앱 이름</th><th style="padding:6px;text-align:left;">상태</th><th style="padding:6px;text-align:right;">바이트</th></tr></thead><tbody>'
+   +x.items.map(function(t){var l=LBL[t.st];return '<tr style="border-top:1px solid #f3f4f6;"><td style="padding:6px;">'+t.d.grade+'-'+t.d.ban+'-'+t.d.no+'</td><td style="padding:6px;">'+esc(t.d.name)+'</td><td style="padding:6px;">'+esc(t.app?t.app.name:"")+'</td><td style="padding:6px;"><span style="padding:2px 8px;border-radius:20px;background:'+l[1]+';color:'+l[2]+';font-weight:700;">'+l[0]+(t.exists&&t.st==="ok"&&!t.write?' · 기존 내용 유지':'')+'</span></td><td style="padding:6px;text-align:right;color:'+(t.over?"#dc2626":"#6b7280")+';">'+(t.text?t.bytes+"B":"")+'</td></tr>';}).join("")
+   +'</tbody></table>'
+   +'<div style="display:flex;justify-content:flex-end;margin-top:10px;"><button onclick="cNeisDown('+i+')" style="padding:10px 18px;border:none;border-radius:9px;background:'+(w.length?"#059669":"#cbd5e1")+';color:#fff;font-size:13px;font-weight:700;cursor:pointer;min-height:44px;">⬇️ '+w.length+'명 채워서 내려받기</button></div></div>';
+  return h;
+}
+function render(){
+  var m=document.getElementById(M);if(!m)return;
+  var body=S.files.length?S.files.map(card).join(""):'<div style="text-align:center;padding:30px 10px;color:#6b7280;font-size:13px;line-height:1.8;">나이스 <b>동아리활동 특기사항</b> 빈 업로드 양식(.xlsx)을 선택해주세요.<br/>동아리가 여러 개면 양식을 여러 개 한꺼번에 올려도 돼요.<br/><span style="font-size:11.5px;color:#9ca3af;">양식 파일은 저장되지 않고, 창을 닫으면 사라져요.</span></div>';
+  m.innerHTML='<div style="background:#fff;border-radius:18px;width:100%;max-width:820px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.25);">'
+   +'<div style="display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid #f3f4f6;"><div style="flex:1;"><div style="font-size:16px;font-weight:700;color:#111;">🏫 동아리 나이스 양식으로 내보내기</div>'
+   +'<div style="font-size:11.5px;color:#6b7280;margin-top:3px;line-height:1.5;">나이스에서 받은 빈 동아리 양식을 올리면 원본 서식 그대로 특기사항 칸만 채워 드려요. 양식 속 이름·학생개인번호는 이 브라우저 안에서만 쓰고 저장하지 않아요.</div></div>'
+   +'<button onclick="cNeisClose()" style="width:32px;height:32px;border-radius:8px;border:none;background:#f3f4f6;color:#6b7280;font-size:16px;cursor:pointer;">✕</button></div>'
+   +'<div style="padding:14px 20px;border-bottom:1px solid #f3f4f6;display:flex;gap:8px;flex-wrap:wrap;align-items:center;"><label style="padding:9px 16px;border-radius:9px;background:#059669;color:#fff;font-size:13px;font-weight:700;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;">📂 나이스 양식 선택 (여러 개 가능)<input type="file" accept=".xlsx" multiple style="display:none;" onchange="cNeisPick(this)"/></label>'
+   +'<span style="font-size:11.5px;color:#9ca3af;">나이스 › 동아리활동 특기사항 › 엑셀 내려받기로 받은 파일</span></div>'
+   +'<div style="padding:14px 20px;overflow-y:auto;flex:1;">'+body+'</div></div>';
+}
+window.cNeisOpen=function(){
+  if(typeof JSZip==="undefined"||!T){alert("엑셀 처리 도구(JSZip)를 불러오지 못했어요.\n인터넷 연결을 확인하고 새로고침한 뒤 다시 시도해주세요.");return;}
+  var m=document.getElementById(M);if(!m){m=document.createElement("div");m.id=M;document.body.appendChild(m);}
+  m.style.cssText="display:flex;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100000;align-items:center;justify-content:center;padding:16px;";
+  S.files=[];render();
+};
+window.cNeisClose=function(){var m=document.getElementById(M);if(m)m.style.display="none";S.files=[];};
+window.cNeisPick=async function(inp){
+  var fs=Array.prototype.slice.call(inp.files||[]);
+  for(var k=0;k<fs.length;k++){var f=fs[k];
+    if(!/\.xlsx$/i.test(f.name)){alert("'"+f.name+"'은(는) .xlsx 파일이 아니에요.");continue;}
+    try{var x=await T.loadXlsx(f);x.fileName=f.name;analyze(x);match(x);S.files.push(x);}catch(e){alert("'"+f.name+"' 읽기 오류: "+e.message);}
+  }
+  inp.value="";render();
+};
+window.cNeisRemove=function(i){S.files.splice(i,1);render();};
+window.cNeisClub=function(i,v){var x=S.files[i];if(!x)return;x.club=+v;x.clubFound=true;match(x);render();};
+window.cNeisOver=function(i,v){var x=S.files[i];if(!x)return;x.overwrite=v;match(x);render();};
+window.cNeisDown=async function(i){
+  var x=S.files[i];if(!x)return;
+  if(!x.c.text){alert("'특기사항' 열을 찾지 못했어요.");return;}
+  var w=x.items.filter(function(t){return t.write&&t.text;});
+  if(!w.length){alert("채울 학생이 없어요.\n\n· 앱에 생성된 결과가 있는지\n· 학년·반·번호와 이름이 양식과 같은지\n확인해주세요.");return;}
+  var ov=w.filter(function(t){return t.over;}).length;
+  if(ov&&!confirm("⚠️ 나이스 바이트 한도("+LIMIT+"B)를 넘는 학생이 "+ov+"명 있어요.\n그대로 내려받을까요? (나이스 업로드 시 오류가 날 수 있어요)"))return;
+  try{
+    var xml=x.xml;w.forEach(function(t){xml=T.setCell(xml,x.c.text,t.r,t.text);});
+    x.zip.file(x.sheetPath,xml,{createFolders:false});
+    var blob=await x.zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"});
+    var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download=("동아리활동특기사항("+((cClubs[x.club]&&cClubs[x.club].name)||x.dept||"동아리")+").xlsx").replace(/[\\\/:*?"<>|]/g,"_");
+    document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);
+  }catch(e){alert("내보내기 오류: "+e.message);}
+};
+/* 버튼: 동아리 현황 화면 '📥 CSV' 옆 (교과·담임과 같은 자리) */
+function addBtn(){
+  var c=document.querySelector('button[onclick="cExportCSV()"]')||document.querySelector('button[onclick="cCopyAllResults()"]'); // 교과·담임처럼 CSV 다음
+  if(!c||document.getElementById("c-neis-btn"))return;
+  var b=document.createElement("button");b.id="c-neis-btn";b.textContent="🏫 나이스 양식";
+  b.title="나이스에서 받은 동아리활동 특기사항 업로드 양식(.xlsx)에 세특을 채워서 내려받기";
+  b.setAttribute("onclick","cNeisOpen()");
+  b.style.cssText="padding:6px 12px;border:1px solid #2563eb;border-radius:7px;background:#eff6ff;font-size:12px;cursor:pointer;color:#1d4ed8;font-weight:600;";
+  c.parentNode.insertBefore(b,c.nextSibling);
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",addBtn);else addBtn();
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
