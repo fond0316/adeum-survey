@@ -16479,6 +16479,93 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",multi);else multi();
 })();
 </script>
+<script>
+/* ══ [설문 1·2학기] 불러오기 창이 설정 학기 시트만 읽어서 1학기 설문(수학 등)이 안 보이던 문제 보완 (추가 모듈 · 기존 코드 수정 없음)
+   ① 시트 목록을 읽을 때 1학기·2학기 시트를 둘 다 읽어서 합침 (각 행에 학기 표시)
+   ② 불러오기 창 수학 탭 안에 과목 칩(전체/공통수학1/공통수학2…) — 칩 안에서 전체선택 가능
+   ③ 교과 화면 설문 자료는 지금 과목의 수학 설문만 보여줌 (과목명 없는 옛 응답은 학기로 판단: 1학기→공통수학1, 2학기→공통수학2) ══ */
+(function(){
+"use strict";
+function ns(s){return String(s==null?"":s).replace(/\s+/g,"").replace(/Ⅰ/g,"1").replace(/Ⅱ/g,"2");}
+function semToSubj(sem){if(!sem||typeof CURRICULUM==="undefined")return "";for(var k in CURRICULUM){if(CURRICULUM[k].semester===sem)return k;}return "";}
+function subjOf(r){if(!r)return "";var m=r.mathSubject||(r.raw&&(r.raw.mathSubject||r.raw["수학교과명"]))||"";if(m){if(typeof CURRICULUM!=="undefined")for(var k in CURRICULUM){if(ns(k)===ns(m))return k;}return String(m);}return semToSubj(r.sem);}
+window._svSubjOf=subjOf;
+
+/* ① 1·2학기 시트 같이 읽기 */
+var _fetch=window.sheetFetchList;
+if(typeof _fetch==="function"){
+  window.sheetFetchList=function(name){
+    var m=String(name||"").match(/^(.*_)(\d)학기(_.+)$/);
+    if(!m)return _fetch(name);
+    var cur=m[2]+"학기",oth=(m[2]==="1"?"2":"1")+"학기";
+    function tag(d,sem){var a=(d&&(d.students||d.rows))||[];a.forEach(function(s){try{Object.defineProperty(s,"__sem",{value:sem,enumerable:false,configurable:true});}catch(e){}});return a;}
+    return _fetch(name).then(function(d1){
+      var a1=tag(d1,cur);
+      return _fetch(m[1]+oth+m[3]).then(function(d2){return tag(d2,oth);},function(){return [];}).then(function(a2){
+        var list=(oth==="1학기")?a2.concat(a1):a1.concat(a2);
+        var out={};if(d1&&typeof d1==="object")for(var k in d1)out[k]=d1[k];
+        out.ok=true;out.students=list;if(out.rows)out.rows=list;
+        return out;
+      });
+    });
+  };
+}
+
+/* ② 불러오기 창: 행의 학기 바로잡기 + 수학 과목 칩 */
+var _sub="전체";
+function fixSem(){(window._sheetPopupData||[]).forEach(function(r){if(r&&r.raw&&r.raw.__sem)r.sem=r.raw.__sem;});}
+function mathSubs(){var o={},n={};(window._sheetPopupData||[]).forEach(function(r){if(r.cat!=="수학")return;var s=subjOf(r)||"과목 미상";o[s]=1;n[s]=(n[s]||0)+1;});return {keys:Object.keys(o).sort(),n:n};}
+function drawChips(){
+  var anchor=document.getElementById("slp-cat-수학");if(!anchor||!anchor.parentNode)return;
+  var row=document.getElementById("slp-math-subs");
+  if(!row){row=document.createElement("div");row.id="slp-math-subs";anchor.parentNode.parentNode.insertBefore(row,anchor.parentNode.nextSibling);}
+  if(_sheetPopupCat!=="수학"){row.style.display="none";return;}
+  var ms=mathSubs();if(ms.keys.indexOf(_sub)<0)_sub="전체";
+  row.style.cssText="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 14px;border-bottom:1px solid #f3f4f6;background:#faf5ff;flex-shrink:0;";
+  var b=function(k,label){var on=_sub===k;return '<button onclick="slpMathSub(\''+String(k).replace(/'/g,"\\'")+'\')" style="padding:4px 11px;min-height:30px;border-radius:20px;font-size:11px;font-weight:700;border:1.5px solid '+(on?'#7c3aed':'#e5e7eb')+';background:'+(on?'#7c3aed':'#fff')+';color:'+(on?'#fff':'#374151')+';cursor:pointer;">'+label+'</button>';};
+  var tot=0;ms.keys.forEach(function(k){tot+=ms.n[k];});
+  row.innerHTML='<span style="font-size:11px;color:#7c3aed;font-weight:700;margin-right:2px;">과목</span>'+b("전체","전체 "+tot)
+    +ms.keys.map(function(k){var sem=(typeof CURRICULUM!=="undefined"&&CURRICULUM[k]&&/학기/.test(CURRICULUM[k].semester))?' ('+CURRICULUM[k].semester+')':'';return b(k,k+sem+' '+ms.n[k]);}).join("");
+}
+function withSub(fn,ctx,args){
+  var full=window._sheetPopupData;
+  if(_sheetPopupCat==="수학"&&_sub!=="전체"&&full){
+    _sheetPopupData=full.filter(function(r){return r.cat!=="수학"||(subjOf(r)||"과목 미상")===_sub;});
+    try{return fn.apply(ctx,args);}finally{_sheetPopupData=full;}
+  }
+  return fn.apply(ctx,args);
+}
+var _render=window.renderSheetPopupList,_all=window.sheetPopupToggleAll,_setCat=window.sheetPopupSetCat;
+if(typeof _render==="function")window.renderSheetPopupList=function(){fixSem();try{drawChips();}catch(e){}return withSub(_render,this,arguments);};
+if(typeof _all==="function")window.sheetPopupToggleAll=function(){return withSub(_all,this,arguments);};
+if(typeof _setCat==="function")window.sheetPopupSetCat=function(c){if(c!=="수학")_sub="전체";return _setCat.apply(this,arguments);};
+window.slpMathSub=function(k){_sub=k;var a=document.getElementById("slp-select-all");renderSheetPopupList();};
+
+/* ③ 교과 화면: 지금 과목의 수학 설문만 */
+var _merge=window._svMerge,_gget=window.gGetSurveyStudent,_flag="";
+if(typeof _merge==="function"&&typeof _gget==="function"){
+  window._svMerge=function(list,base){
+    if(!_flag||!list||!base)return _merge.apply(this,arguments);
+    var on=list.some(function(g){return g.cat==="수학"&&subjOf(g)===_flag;})||(typeof CURRICULUM!=="undefined"&&CURRICULUM[_flag]&&/학기/.test(CURRICULUM[_flag].semester));
+    if(!on)return _merge.apply(this,arguments);
+    var keep=function(g){return g.cat!=="수학"||!subjOf(g)||subjOf(g)===_flag;};
+    var same=function(s){return s.name===base.name&&String(s.num)===String(base.num)&&(s.composedBan||"")===(base.composedBan||"");};
+    var fl=list.filter(keep),grp=fl.filter(same);
+    if(!grp.length){ // 이 학생은 다른 과목 수학 설문만 있음 → 수학 칸 비움
+      var o={};Object.keys(base).forEach(function(k){o[k]=base[k];});
+      o.items={};o.detail={};Object.keys(base.items||{}).forEach(function(k){o.items[k]=k==="math"?[]:base.items[k];});
+      Object.keys(base.detail||{}).forEach(function(k){o.detail[k]=k==="math"?"":base.detail[k];});
+      return o;
+    }
+    return _merge.call(this,fl,keep(base)?base:grp[0]);
+  };
+  window.gGetSurveyStudent=function(){
+    _flag=(typeof curName!=="undefined"&&curName)||"";
+    try{return _gget.apply(this,arguments);}finally{_flag="";}
+  };
+}
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
