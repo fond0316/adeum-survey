@@ -16664,6 +16664,42 @@ window.callAPI=async function(prompt,sys,files){
 };
 })();
 </script>
+<script>
+/* ══ [담임·동아리 프롬프트 보완] 교과에서 다듬은 규칙 중 담임·동아리에 빠져 있던 것만 덧붙임 (추가 모듈 · 기존 프롬프트 원문 그대로)
+   - 교사 메모 다듬기 + 괄호 속 '(강조하고 싶음)' 지시는 본문에 쓰지 않고 비중으로 반영
+   - 키워드만 붙인 문장 금지 / 상투적 미래 기대 마무리 금지
+   - 결과 보정(교과·담임·동아리 공통): 교사 서술의 과거형 연결어미(하였고·했으며·드러났으며 등) → 현재형 ══ */
+(function(){
+"use strict";
+var EXTRA="\n\n## ⛔ 추가 규칙 [위 규칙과 함께 반드시 지킬 것]\n"
++"- [교사 메모 다듬기] 입력란의 내용은 교사가 편하게 적은 메모임. 구어체·맞춤법·띄어쓰기를 그대로 옮기지 말고 생기부 문체로 완전히 다듬어 쓸 것 (예: '너무나 잘 보였음' → '~하는 책임감이 돋보임')\n"
++"- 메모 속 괄호 안 지시(예: '(이거 강조하고 싶음)', '(강조)', '(짧게)')는 본문에 쓰지 말고 지시로 받아들여 비중을 조절할 것 — 강조 표시된 내용은 반드시 넣고 다른 내용보다 구체적으로 서술\n"
++"- [키워드] 역량·인성 키워드는 그것을 보여주는 구체적 행동이 같은 문장에서 원인→결과로 이어질 때만 쓸 것. 장면 없이 키워드만 붙인 문장(예: '~경험을 통해 리더십과 협력적 태도가 발달함') 금지\n"
++"- [마무리] '앞으로의 ~에서도 큰 힘이 될 것으로 기대됨'처럼 어느 학생에게나 붙는 상투적 기대 문장으로 끝내지 말고, 이 학생의 구체적 모습에 근거한 문장으로 마무리할 것\n";
+/* 담임: 프롬프트 객체에 덧붙임 */
+try{ if(typeof D_PROMPTS==="object")["자율","진로","행발"].forEach(function(k){if(typeof D_PROMPTS[k]==="string"&&D_PROMPTS[k].indexOf("## ⛔ 추가 규칙")<0)D_PROMPTS[k]+=EXTRA;}); }catch(e){}
+/* 동아리: 프롬프트가 상수라 요청 직전에 덧붙임 (동아리 프롬프트로 보내는 요청만) */
+var CPRE="당신은 한국 고등학교 생활기록부 작성 전문 장학사입니다.\n정규교육과정 내 동아리활동";
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  try{
+    if(String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("정규교육과정 내 동아리활동")>=0){
+      var b=JSON.parse(opt.body),m=b.messages&&b.messages[0];
+      if(m&&m.role==="system"&&typeof m.content==="string"&&m.content.indexOf(CPRE)===0&&m.content.indexOf("## ⛔ 추가 규칙")<0){
+        m.content+=EXTRA;opt=Object.assign({},opt,{body:JSON.stringify(b)});
+      }
+    }
+  }catch(e){}
+  return _f.call(this,url,opt);
+};
+/* 결과 보정: 교사 서술 과거형 연결어미 (학생 소감 전달 '느꼈음을 밝힘'은 건드리지 않음) */
+var P=[[/하였고/g,"하고"],[/하였으며/g,"하며"],[/했고/g,"하고"],[/했으며/g,"하며"],[/되었고/g,"되고"],[/되었으며/g,"되며"],[/됐고/g,"되고"],[/됐으며/g,"되며"],
+  [/이었고/g,"이고"],[/이었으며/g,"이며"],[/드러났으며/g,"드러나며"],[/드러났고/g,"드러나고"],[/나타났으며/g,"나타나며"],[/나타났고/g,"나타나고"],
+  [/보였으며/g,"보이며"],[/보였고/g,"보이고"],[/얻었음(?!을)/g,"얻음"],[/가졌음(?!을)/g,"가짐"]];
+var _pp=window.postProcess;
+if(typeof _pp==="function")window.postProcess=function(t){var r=_pp.apply(this,arguments);if(typeof r!=="string")return r;P.forEach(function(p){r=r.replace(p[0],p[1]);});return r;};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
