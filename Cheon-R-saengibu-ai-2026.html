@@ -12893,6 +12893,7 @@ async function cHandleBulkGenerate() {
         if (!clubItems2.length && fdStu.detail && fdStu.detail['club']) {
           clubItems2 = [{ label: '동아리 세특(학생 작성)', text: fdStu.detail['club'] }];
         }
+        if (stu.svChecked) clubItems2 = clubItems2.filter(function(it,ix){ return stu.svChecked['c_club_'+ix]!==false; }); // [설문 체크 학생별] 뺀 항목은 일괄 생성에서도 제외
         if (clubItems2.length) {
           prompt += '\n[학생 설문 자료 — 학생이 직접 작성한 원문임. 절대 그대로 옮기지 말고 교사 관찰 시각으로 완전히 다듬어 생기부 문체로 자연스럽게 녹여서 서술할 것]\n'
             + clubItems2.map(function(it){ return '  - ' + it.label + ': ' + it.text; }).join('\n');
@@ -16261,6 +16262,33 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
   }
   try{var raw=localStorage.getItem('adum_linked_data');if(raw){var p=JSON.parse(raw);if(clean(p))localStorage.setItem('adum_linked_data',JSON.stringify(p));}}catch(e){}
   try{if(typeof _fdPayload!=='undefined'&&_fdPayload)clean(_fdPayload);}catch(e){}
+})();
+</script>
+<script>
+/* ══ [설문 체크 학생별] '학생 설문 자료'에서 뺄 항목 체크가 반 전체(동아리 전체)에 같이 적용되던 문제 보완
+   - 교과(gSurveyChecked)·동아리(cSurveyChecked)를 학생마다 따로 저장 (학생 데이터의 svChecked)
+   - 체크를 한 번도 안 건드린 항목은 예전처럼 '반영'이 기본
+   - 담임은 원래 학생을 바꾸면 체크가 처음으로 돌아가서 그대로 둠 */
+(function(){
+  function view(store){ // 저장된 값이 없으면 true(반영)로 보이게
+    return new Proxy(store,{get:function(t,k){return (k in t)?t[k]:true;},set:function(t,k,v){t[k]=v;return true;}});
+  }
+  function gStu(){try{var cd=getClsData(activeClass);return cd&&cd.list?cd.list[selStu]:null;}catch(e){return null;}}
+  function cStu(){try{var c=cClubs[cSelClub];return c?c.students[cSelStu]:null;}catch(e){return null;}}
+  function bindG(){var st=gStu();if(st){if(!st.svChecked)st.svChecked={};gSurveyChecked=view(st.svChecked);}}
+  function bindC(){var st=cStu();if(st){if(!st.svChecked)st.svChecked={};cSurveyChecked=view(st.svChecked);}}
+  function wrap(name,before,after){
+    var o=window[name];if(typeof o!=='function')return;
+    window[name]=function(){before();var r=o.apply(this,arguments);if(after)try{after();}catch(e){}return r;};
+  }
+  wrap('gRenderSurveySection',bindG);
+  wrap('gGetSurveyPromptBlock',bindG);
+  wrap('gToggleSurveyItem',bindG,function(){try{saveClassData();}catch(e){}});
+  wrap('cRenderSurveySection',bindC);
+  wrap('cGetSurveyPromptBlock',bindC);
+  wrap('cToggleSurveyItem',bindC,function(){try{cSaveData();}catch(e){}});
+  // 교과: 저장된 입력이 없는 학생으로 바꾸면 설문 칸이 이전 학생 것으로 남아 있던 것 → 학생/반을 바꿀 때 다시 그림
+  ['switchStu','switchClass'].forEach(function(n){wrap(n,function(){},function(){if(typeof gRenderSurveySection==='function'&&!bulkMode)gRenderSurveySection();});});
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
