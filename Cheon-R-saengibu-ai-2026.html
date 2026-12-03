@@ -16702,6 +16702,51 @@ var _pp=window.postProcess;
 if(typeof _pp==="function")window.postProcess=function(t){var r=_pp.apply(this,arguments);if(typeof r!=="string")return r;P.forEach(function(p){r=r.replace(p[0],p[1]);});return r;};
 })();
 </script>
+<script>
+/* ══ [설문 자료 보존 + 백업 버튼 이름] (추가 모듈 · 기존 코드 수정 없음)
+   ① 새로고침 뒤 설문 불러오기 창을 열면, 이미 저장된 설문 자료를 모르고 '선택한 학생 불러오기(=전체 덮어쓰기)'만 보여서
+      일부만 다시 불러오면 나머지(동아리 등) 설문이 지워지던 문제 → 저장된 자료를 먼저 읽어서 '기존에 추가'가 보이게 하고,
+      덮어쓰기로 지워지는 자료가 있으면 한 번 더 확인
+   ② '💾 저장'(JSON 파일 받기)을 '💾 백업 받기'로 이름 변경 + 안내 (다른 기기와는 ☁️ 칩으로 자동 동기화) ══ */
+(function(){
+"use strict";
+function stored(){try{var p=JSON.parse(localStorage.getItem('adum_linked_data')||'null');return p&&p.students&&p.students.length?p:null;}catch(e){return null;}}
+var _open=window.openSheetLoadPopup,_confirm=window.sheetPopupConfirmLoad;
+if(typeof _open==="function")window.openSheetLoadPopup=function(){
+  if(!(_fdPayload&&_fdPayload.students&&_fdPayload.students.length)){var p=stored();if(p)_fdPayload=p;}
+  return _open.apply(this,arguments);
+};
+if(typeof _confirm==="function")window.sheetPopupConfirmLoad=function(mode){
+  if(mode==="replace"){
+    var p=(_fdPayload&&_fdPayload.students&&_fdPayload.students.length)?_fdPayload:stored();
+    if(p&&_sheetPopupSelected&&_sheetPopupSelected.size){
+      var sel=_sheetPopupData.filter(function(r){return _sheetPopupSelected.has(r.id||(r.name+'_'+r.ban+'_'+r.num));});
+      var cats={};sel.forEach(function(r){cats[r.cat]=1;});
+      var gone=p.students.filter(function(s){return !cats[s.cat];}),byCat={};
+      gone.forEach(function(s){byCat[s.cat||'기타']=(byCat[s.cat||'기타']||0)+1;});
+      var txt=Object.keys(byCat).map(function(k){return k+' '+byCat[k]+'건';}).join(', ');
+      if(gone.length&&!confirm("⚠️ 전체 덮어쓰기를 하면 이번에 고르지 않은 기존 설문 자료가 지워져요.\n("+txt+")\n\n지우지 않고 더하려면 [취소] 후 '➕ 기존에 추가'를 눌러주세요.\n\n그래도 덮어쓸까요?"))return;
+    }
+  }
+  return _confirm.apply(this,arguments);
+};
+
+/* ② 백업 버튼 이름 */
+var TIP="이 기기의 자료를 파일(.json)로 내려받아 보관해요.\n다른 기기와는 ☁️ 칩(PIN 동기화)으로 자동으로 맞춰져요.";
+function rename(){
+  var bs=document.querySelectorAll('button[onclick="saveJSON()"],button[onclick="dSaveJSON()"],button[onclick="cSaveJSON()"]');
+  for(var i=0;i<bs.length;i++){var b=bs[i],t=b.textContent.trim();
+    if(t==="💾 저장"||b.getAttribute("data-bk")==="top"){b.setAttribute("data-bk","top");b.textContent=innerWidth<1366?"💾 백업":"💾 백업 받기";b.style.whiteSpace="nowrap";} // 좁은 화면은 짧게 (상단 바 줄바꿈 방지)
+    else if(t==="💾 JSON 저장")b.textContent="💾 백업 파일 받기";
+    b.title=TIP;}
+  var ds=document.querySelectorAll('div');
+  for(var j=0;j<ds.length;j++){var d=ds[j];if(d.children.length===0&&d.textContent.indexOf('"💾 저장" = 지금까지 입력한 데이터 전체를 파일로 백업')===0)
+    d.textContent='"💾 백업 받기" = 지금까지 입력한 데이터 전체를 파일로 내려받아 보관. "📂 불러오기"로 복원. 다른 기기와는 ☁️ 칩(PIN 동기화)으로 자동으로 맞춰져요. 큰 작업 전엔 백업 받기 습관을 추천드려요.';}
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",rename);else rename();
+window.addEventListener("resize",function(){clearTimeout(rename._t);rename._t=setTimeout(rename,200);});
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
