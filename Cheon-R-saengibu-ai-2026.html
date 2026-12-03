@@ -4927,6 +4927,7 @@ function sheetPopupConfirmLoad(mode) {
 
       // ── 고정 시스템 컬럼 제외 후 질문 컬럼만 항목별 배열로 반환 ──
       var FIXED_COLS = new Set(['이름','name','제출시각','학년','grade','반','ban','번호','num','시트명','sheetName','구분','cat','composedBan','submittedAt','preview']);
+      ['mathSubject','수학교과명','subId'].forEach(function(k){ FIXED_COLS.add(k); }); // [설문 메타 정리] 설문폼이 붙이는 시스템 칸은 설문 자료 항목에서 제외
       function getQCols() {
         return Object.keys(raw).filter(function(k){ return !FIXED_COLS.has(k) && raw[k] && String(raw[k]).trim(); });
       }
@@ -16237,6 +16238,31 @@ body #app-club [style*="border-radius: 9px"][style*="border: 1px solid"]{border-
 })();
 </script>
 
+<script>
+/* ══ [설문 메타 정리] 설문 시트의 시스템 칸(mathSubject 등)이 '학생 설문 자료' 항목으로 들어와 있던 것 정리
+   - 이미 불러와 저장된 자료(adum_linked_data)에서도 그 항목만 빼고 다시 저장 (다른 항목은 그대로) */
+(function(){
+  var SKIP=['mathSubject','수학교과명','subId'];
+  function clean(p){
+    var ch=false; if(!p||!p.students)return false;
+    p.students.forEach(function(s){
+      if(s&&s.items)Object.keys(s.items).forEach(function(k){
+        var a=s.items[k]; if(!Array.isArray(a))return;
+        var b=a.filter(function(i){return !(i&&SKIP.indexOf(i.label)>=0);});
+        if(b.length!==a.length){s.items[k]=b;ch=true;}
+      });
+      if(s&&s.detail)Object.keys(s.detail).forEach(function(k){
+        var t=s.detail[k]; if(typeof t!=='string')return;
+        var t2=t.split('\n\n').filter(function(seg){return !SKIP.some(function(x){return seg.indexOf(x+':\n')===0;});}).join('\n\n');
+        if(t2!==t){s.detail[k]=t2;ch=true;}
+      });
+    });
+    return ch;
+  }
+  try{var raw=localStorage.getItem('adum_linked_data');if(raw){var p=JSON.parse(raw);if(clean(p))localStorage.setItem('adum_linked_data',JSON.stringify(p));}}catch(e){}
+  try{if(typeof _fdPayload!=='undefined'&&_fdPayload)clean(_fdPayload);}catch(e){}
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
