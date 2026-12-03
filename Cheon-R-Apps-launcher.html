@@ -1500,5 +1500,62 @@ $('expBtn').onclick = function(){ const keep = apps; apps = apps.filter(a => !a.
 /* 이미 목록을 띄운 뒤라면 파일 목록도 바로 불러와요 */
 if (pw && !$('viewMain').classList.contains('hide')) fileLoad().then(() => { if (pw && fileItems && fileItems.length) { fileMerge(); render(); } });
 </script>
+<script>
+/* ===== [추가] Claude 관리 켜기/끄기 스위치 =====
+ * 스위치는 아듬샘 목록(시트)에 표시용 줄 하나(📦보관, 🤖)로 저장돼요. Claude는 시트를 못 고치니까 끄면 Claude가 관여할 수 없어요.
+ * 꺼져 있으면 런처가 Cheon-R-launcher-apps.json 을 아예 반영하지 않아요. (시트에서 그 줄을 지우면 다시 켜져요) */
+const CL_OFF_URL = 'https://claude-off.invalid/launcher-switch';
+let clOffRow = null;
+function clLabel(){ const b = $('keyBtn'); if (b) b.textContent = '🔐 Claude 관리 · ' + (clOffRow ? '꺼짐' : '켜짐'); }
+const _setApps1 = setApps;
+setApps = function(list){
+  const arr = Array.isArray(list) ? list : [];
+  clOffRow = arr.find(a => a && fBase(a.url) === CL_OFF_URL) || null;
+  _setApps1(arr.filter(a => a !== clOffRow)); clLabel();
+};
+const _fileMerge1 = fileMerge;
+fileMerge = function(){ if (clOffRow) { apps = apps.filter(a => !a._file); return; } _fileMerge1(); };
+const _write1 = write;
+write = function(params){
+  if (params && params.action === 'reorder' && params.ids && clOffRow) params.ids = String(params.ids) + ',' + clOffRow.id;
+  return _write1(params);
+};
+/* 캐시로 먼저 그린 목록에 스위치 줄이 섞여 있으면 빼요 */
+(function(){ const i = apps.findIndex(a => a && fBase(a.url) === CL_OFF_URL); if (i >= 0) { clOffRow = apps[i]; apps.splice(i, 1); if (!$('viewMain').classList.contains('hide')) render(); } clLabel(); })();
+(function(){
+  const sheet = $('ovKey').querySelector('.sheet');
+  const box = el('div', ''); box.id = 'kSw';
+  box.style.cssText = 'background:var(--soft);border-radius:14px;padding:12px 14px;margin:6px 0 10px;white-space:pre-line;font-size:14px;line-height:1.6';
+  const txt = el('div', ''); txt.id = 'kSwTxt';
+  const btn = el('button', 'btn', ''); btn.id = 'kSwBtn'; btn.style.marginTop = '10px';
+  box.appendChild(txt); box.appendChild(btn);
+  sheet.insertBefore(box, sheet.querySelector('h3').nextSibling);
+  function last(){ const t = (fileItems || []).map(x => x.at || '').filter(Boolean).sort().pop(); return t ? new Date(t).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }) : '-'; }
+  function paintSw(){
+    const n = fileItems ? fileItems.length : 0;
+    const keyTxt = fileState === 'ok' ? '✅ 잘 열려요' : fileState === 'badpw' ? '⚠️ 지금 비번으로 안 열려요' : fileState === 'none' ? '확인 중…' : '아직 없어요';
+    txt.textContent = (clOffRow
+      ? '⚪ 지금 꺼져 있어요\nClaude 목록을 런처에 반영하지 않아요. Claude가 파일을 바꿔도 런처엔 안 보여요.'
+      : '🟢 지금 켜져 있어요\nClaude가 넣은 앱 ' + n + '개를 반영하고 있어요.')
+      + '\n· 열쇠: ' + keyTxt + '\n· Claude 목록 마지막 변경: ' + last();
+    btn.textContent = clOffRow ? '켜기 (Claude 관리 허용)' : '끄기 (Claude 관여 막기)';
+    btn.className = clOffRow ? 'btn' : 'btn sub';
+  }
+  btn.onclick = async () => {
+    if (!clOffRow && !confirm('Claude 관리를 끌까요?\n끄면 Claude가 넣은 앱이 런처에서 사라지고, 다시 켜면 돌아와요.\n(내 목록 앱은 그대로예요)')) return;
+    btn.disabled = true;
+    try{
+      if (clOffRow) { await write({ action: 'delete', id: clOffRow.id }); toast('🟢 Claude 관리를 켰어요'); }
+      else {
+        await write(Object.assign({ action: 'add', name: '🤖 Claude 관리 꺼짐 (런처 스위치 줄 · 지우면 다시 켜져요)', url: CL_OFF_URL, type: '개인용', icon: '🤖', memo: '',
+          sheet: '', repo: '', gas: '', pin: '0', exec: '' }, linkParams([]), { status: '보관' }, checkParams({})));
+        toast('⚪ Claude 관리를 껐어요');
+      }
+    }catch(e){ toast(e.message); }
+    btn.disabled = false; paintSw();
+  };
+  $('keyBtn').addEventListener('click', async () => { paintSw(); await fileLoad(); paintSw(); });
+})();
+</script>
 </body>
 </html>
