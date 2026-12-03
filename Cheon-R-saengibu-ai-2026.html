@@ -16935,6 +16935,76 @@ if(typeof _g==="function")window.gGetSurveyStudent=function(){
 };
 })();
 </script>
+<script>
+/* ══ [동아리 분량·첫 문장 보완] (추가 모듈 · 기존 코드 수정 없음)
+   ① 목표 바이트를 '공백 포함 약 ○자'로도 알려줌 (AI는 바이트를 못 세서 짧게 쓰는 경향)
+   ② 생성 결과가 목표의 90%보다 짧으면 입력 자료 안에서 자동으로 한 번 더 늘려 씀 (최대 2회, 짧을 때만 추가 호출)
+   ③ 요청 본문의 옛 첫 문장 지시('활동 장면으로 시작')를 역량 첫 문장 지시로 바꿔 서로 부딪히지 않게 함
+   ④ 결과의 '학교 축제'·'학교 행사' → '축제'·'행사' ══ */
+(function(){
+"use strict";
+var CPRE="당신은 한국 고등학교 생활기록부 작성 전문 장학사입니다.\n정규교육과정 내 동아리활동";
+var OLD_U="※ 첫 문장은 동아리명·동아리 소개로 시작하지 말고, 이 학생이 한 활동·맡은 역할의 장면으로 시작할 것";
+var NEW_U="※ 첫 문장은 동아리명으로 시작하지 말고, 이 학생이 키운 핵심 역량 1개를 그 근거가 된 활동과 함께 쓸 것 (시스템 지시의 '동아리 첫 문장·흐름' 규칙을 따름). 활동 장면·역할은 두 번째 문장부터";
+var OLD_S="- 학생이 한 활동 또는 맡은 역할의 구체적인 장면으로 시작할 것 (주어 생략)";
+var NEW_S="- 아래 '⛔ 동아리 첫 문장·흐름' 규칙대로 키운 핵심 역량 1개 + 그 근거 활동으로 시작할 것 (주어 생략)";
+function bytes(s){s=String(s||"").replace(/\*\*/g,"");var b=0;for(var i=0;i<s.length;i++)b+=s.charCodeAt(i)>127?3:1;return b;}
+function chars(g){return Math.round(g/2.65);}
+function lastText(m){
+  if(!m)return null;
+  if(typeof m.content==="string")return {get:function(){return m.content;},set:function(v){m.content=v;}};
+  if(Array.isArray(m.content)){for(var i=m.content.length-1;i>=0;i--){var p=m.content[i];if(p&&p.type==="text"&&typeof p.text==="string")return {get:function(){return p.text;},set:function(v){p.text=v;}};}}
+  return null;
+}
+function clean(t){return String(t||"").replace(/학교\s*축제/g,"축제").replace(/학교\s*행사/g,"행사");}
+var _f=window.fetch;
+window.fetch=async function(url,opt){
+  var b=null,goal=0;
+  try{
+    if(String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("정규교육과정 내 동아리활동")>=0){
+      var x=JSON.parse(opt.body),s=x.messages&&x.messages[0],u=x.messages&&x.messages[1];
+      if(s&&s.role==="system"&&typeof s.content==="string"&&s.content.indexOf(CPRE)===0&&x.messages.length===2&&u&&u.role==="user"){
+        var t=lastText(u),txt=t?t.get():"",mm=txt.match(/바이트 기준: (\d+)바이트/);
+        if(mm){
+          goal=Number(mm[1]);
+          var mn=Math.round(goal*0.9),mx=Math.round(goal*1.1);
+          txt=txt.split(OLD_U).join(NEW_U)
+            .replace(mm[0]+" 내외 — 반드시 준수",mm[0]+" 내외 — 반드시 준수 (= 공백 포함 약 "+chars(goal)+"자, 최소 "+mn+"바이트. 짧게 끝내지 말고 입력 자료에 있는 활동 과정·학생의 구체 행동을 충분히 풀어 쓸 것)");
+          t.set(txt);
+          s.content=s.content.split(OLD_S).join(NEW_S);
+          b=x;opt=Object.assign({},opt,{body:JSON.stringify(x)});
+        }
+      }
+    }
+  }catch(e){b=null;}
+  var res=await _f.call(this,url,opt);
+  if(!b||!goal||!res||!res.ok)return res;
+  try{
+    var data=await res.clone().json();
+    if(!data||data.error||!data.choices||!data.choices[0]||!data.choices[0].message)return res;
+    var mn2=Math.round(goal*0.9),mx2=Math.round(goal*1.1);
+    var best=clean(data.choices[0].message.content||""),bb=bytes(best),usage=data.usage||null;
+    for(var k=0;k<2&&bb<mn2;k++){
+      var y=JSON.parse(JSON.stringify(b));
+      y.messages.push({role:"assistant",content:best});
+      y.messages.push({role:"user",content:"위 글은 "+bb+"바이트라 목표("+mn2+"~"+mx2+"바이트, 공백 포함 약 "+chars(goal)+"자)보다 짧아요. 같은 규칙(첫 문장 역량 → 활동 장면·역할 → 학생 소감 → 교사 평가와 기대)을 지키면서, 위 입력 자료(공통 활동·역할·에피소드·설문)에 이미 있는 사실만으로 활동 과정·구체 행동·변화를 더 풀어 써서 "+mn2+"~"+mx2+"바이트가 되게 전체 문단을 다시 써 주세요. 새로운 사실·숫자를 지어내지 말고, 같은 말을 되풀이해 늘리지 마세요. 완성된 문단만 출력하세요."});
+      var r2=await _f.call(window,url,Object.assign({},opt,{body:JSON.stringify(y)}));
+      if(!r2||!r2.ok)break;
+      var d2=await r2.json();
+      if(!d2||d2.error||!d2.choices||!d2.choices[0])break;
+      if(d2.usage&&usage){["prompt_tokens","completion_tokens","total_tokens"].forEach(function(f){usage[f]=(usage[f]||0)+(d2.usage[f]||0);});}
+      var t2=clean(d2.choices[0].message&&d2.choices[0].message.content||""),b2=bytes(t2);
+      if(!t2)break;
+      var dist=function(v){return v<mn2?mn2-v:v>mx2?v-mx2:0;};
+      if(dist(b2)<dist(bb)){best=t2;bb=b2;}else break;
+    }
+    data.choices[0].message.content=best;
+    if(usage)data.usage=usage;
+    return new Response(JSON.stringify(data),{status:200,headers:{"Content-Type":"application/json"}});
+  }catch(e){return res;}
+};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
