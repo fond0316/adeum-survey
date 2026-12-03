@@ -2358,7 +2358,29 @@ textarea{resize:vertical;}
                 </div>
               </div>
             </div>
-            <button id="c-bulk-btn" onclick="cHandleBulkGenerate()" style="display:block;width:100%;background:#f59e0b;color:white;border:none;border-radius:8px;padding:12px;font-size:13px;font-weight:700;cursor:pointer;">✦ 동아리 전체 일괄 생성하기</button>
+            <button id="c-bulk-btn" onclick="cOpenBulkPick()" style="display:block;width:100%;background:#f59e0b;color:white;border:none;border-radius:8px;padding:12px;font-size:13px;font-weight:700;cursor:pointer;">✦ 학생 골라서 일괄 생성하기</button>
+            <!-- [동아리 일괄-선택] 학생 선택 창 -->
+            <div id="c-bulk-pick-modal" onclick="if(event.target===this)cCloseBulkPick()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:7600;padding:16px;">
+              <div style="background:white;border-radius:16px;width:440px;max-width:100%;max-height:84vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);">
+                <div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;flex-shrink:0;">
+                  <div style="font-size:14px;font-weight:700;color:#111;">✦ 일괄 생성할 학생 고르기</div>
+                  <div style="font-size:11px;color:#9ca3af;margin-top:3px;">처음엔 아직 생성 안 된 학생만 체크돼 있어요.</div>
+                  <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
+                    <button onclick="cBulkPickSet('todo')" style="padding:5px 11px;border:1px solid #fcd34d;border-radius:7px;background:#fffbeb;color:#92400e;font-size:11px;font-weight:700;cursor:pointer;">안 된 학생만</button>
+                    <button onclick="cBulkPickSet('all')" style="padding:5px 11px;border:1px solid #e5e7eb;border-radius:7px;background:white;color:#374151;font-size:11px;cursor:pointer;">전체</button>
+                    <button onclick="cBulkPickSet('none')" style="padding:5px 11px;border:1px solid #e5e7eb;border-radius:7px;background:white;color:#6b7280;font-size:11px;cursor:pointer;">모두 해제</button>
+                  </div>
+                </div>
+                <div id="c-bulk-pick-list" style="flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:5px;"></div>
+                <div style="padding:10px 18px;border-top:1px solid #e5e7eb;flex-shrink:0;">
+                  <div id="c-bulk-pick-info" style="font-size:11px;color:#6b7280;margin-bottom:8px;line-height:1.6;"></div>
+                  <div style="display:flex;gap:8px;justify-content:flex-end;">
+                    <button onclick="cCloseBulkPick()" style="padding:8px 14px;border:1px solid #e5e7eb;border-radius:8px;background:white;color:#6b7280;font-size:12px;cursor:pointer;">닫기</button>
+                    <button id="c-bulk-pick-go" onclick="cRunBulkPick()" style="padding:8px 16px;border:none;border-radius:8px;background:#f59e0b;color:white;font-size:12px;font-weight:700;cursor:pointer;">생성하기</button>
+                  </div>
+                </div>
+              </div>
+            </div>
             <button id="c-stop-btn" onclick="cStopBulkGenerate()" style="display:none;width:100%;background:#fee2e2;color:#dc2626;border:1px solid #fca5a5;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">⏹ 중단하기</button>
 
             <div id="c-error-box" style="display:none;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:9px 12px;color:#dc2626;font-size:12px;"></div>
@@ -12837,7 +12859,7 @@ async function cHandleBulkGenerate() {
   club.students.slice(0,club.count).forEach(function(s,i){
     if(((s.role||"").trim().length+(s.episode||"").trim().length+(s.fileNote||"").trim().length)<25&&!(s.files&&s.files.length))_thinList.push(i+1);
   });
-  if(!confirm(club.count+"명 전체를 일괄 생성하시겠습니까?"+(_thinList.length?"\n\n⚠ 개인 자료가 빈약한 학생 "+_thinList.length+"명("+_thinList.slice(0,10).join(", ")+"번"+(_thinList.length>10?" 외":"")+")은 일반론이 나오기 쉬워요.\n(설문이 연동된 학생은 실제로는 괜찮을 수 있어요)":"")))return;
+  if(!_cBulkTargets&&!confirm(club.count+"명 전체를 일괄 생성하시겠습니까?"+(_thinList.length?"\n\n⚠ 개인 자료가 빈약한 학생 "+_thinList.length+"명("+_thinList.slice(0,10).join(", ")+"번"+(_thinList.length>10?" 외":"")+")은 일반론이 나오기 쉬워요.\n(설문이 연동된 학생은 실제로는 괜찮을 수 있어요)":"")))return;
   cBulkRunning=true; cStopBulk=false;
   var _cFailedList=[]; // [v9] 실패 리포트용
   // Race Condition 방지: 시작 시점의 동아리 인덱스와 club 객체 모두 스냅샷으로 고정
@@ -12849,6 +12871,7 @@ async function cHandleBulkGenerate() {
   var sys = C_SYSTEM_PROMPT.replace("BYTE", cByteGoal);
   for(var i=0;i<_snapClub.count;i++){
     if(cStopBulk)break;
+    if(_cBulkTargets&&_cBulkTargets.indexOf(i)<0)continue; // [동아리 일괄-선택] 고른 학생만
     var stu=_snapClub.students[i];
     document.getElementById("c-bulk-prog-text").textContent="⏳ 생성 중... "+(i+1)+"/"+_snapClub.count+"명 ("+(stu.name||((i+1)+"번"))+")";
     document.getElementById("c-bulk-prog-bar").style.width=((i+1)/_snapClub.count*100)+"%";
@@ -12949,6 +12972,55 @@ async function cHandleBulkGenerate() {
   cRender();
 }
 function cStopBulkGenerate(){ cStopBulk=true; }
+
+/* ══ [동아리 일괄-선택] 학생 골라서 일괄 생성 ══
+   - 기본: 아직 생성 안 된 학생만 체크 / [전체] [안 된 학생만] [모두 해제]
+   - 고른 학생 번호를 _cBulkTargets에 넣고 기존 cHandleBulkGenerate()를 그대로 부름 */
+var _cBulkTargets=null,_cBulkPick=[];
+function _cThin(s){return ((s.role||"").trim().length+(s.episode||"").trim().length+(s.fileNote||"").trim().length)<25&&!(s.files&&s.files.length);}
+function cOpenBulkPick(){
+  if(cBulkRunning)return;
+  var club=cClubs[cSelClub];if(!club)return;
+  cSaveCommonActivity();
+  if(!club.commonActivity){alert("공통 활동 내용을 먼저 입력해주세요.");return;}
+  _cBulkPick=[];
+  club.students.slice(0,club.count).forEach(function(s,i){if(!s.done)_cBulkPick.push(i);});
+  document.getElementById("c-bulk-pick-modal").style.display="flex";
+  cRenderBulkPick();
+}
+function cCloseBulkPick(){document.getElementById("c-bulk-pick-modal").style.display="none";}
+function cBulkPickSet(mode){
+  var club=cClubs[cSelClub];_cBulkPick=[];
+  club.students.slice(0,club.count).forEach(function(s,i){if(mode==="all"||(mode==="todo"&&!s.done))_cBulkPick.push(i);});
+  cRenderBulkPick();
+}
+function cBulkPickToggle(i){var k=_cBulkPick.indexOf(i);if(k>=0)_cBulkPick.splice(k,1);else _cBulkPick.push(i);cRenderBulkPick();}
+function cRenderBulkPick(){
+  var club=cClubs[cSelClub];
+  var list=club.students.slice(0,club.count);
+  var todo=list.filter(function(s){return !s.done;}).length;
+  document.getElementById("c-bulk-pick-list").innerHTML=list.map(function(s,i){
+    var on=_cBulkPick.indexOf(i)>=0;
+    return '<label style="display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;border:1px solid '+(on?'#f59e0b':'#f3f4f6')+';background:'+(on?'#fffbeb':'white')+';">'
+      +'<input type="checkbox" '+(on?'checked':'')+' onchange="cBulkPickToggle('+i+')" style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer;">'
+      +'<span style="font-size:11px;color:#9ca3af;width:20px;">'+(i+1)+'</span>'
+      +'<span style="font-size:12px;color:#111;flex:1;">'+_esc(s.name||"(이름 없음)")+'</span>'
+      +(_cThin(s)?'<span title="역할·에피소드·자료가 거의 없어 일반론이 나오기 쉬워요" style="font-size:10px;color:#b45309;">자료 적음</span>':'')
+      +(s.done?'<span style="font-size:10px;padding:1px 7px;border-radius:10px;background:#ecfdf5;color:#059669;">생성됨</span>':'<span style="font-size:10px;padding:1px 7px;border-radius:10px;background:#f3f4f6;color:#9ca3af;">아직</span>')
+      +'</label>';
+  }).join("");
+  var redo=_cBulkPick.filter(function(i){return list[i]&&list[i].done;}).length;
+  document.getElementById("c-bulk-pick-info").textContent="안 된 학생 "+todo+"명 · 선택 "+_cBulkPick.length+"명"+(redo?" (이미 생성된 "+redo+"명은 새 결과로 바뀌어요. 이전 결과는 이력에 남아요)":"");
+  var go=document.getElementById("c-bulk-pick-go");
+  go.textContent=_cBulkPick.length?_cBulkPick.length+"명 생성하기":"학생을 골라주세요";
+  go.style.background=_cBulkPick.length?"#f59e0b":"#d1d5db";
+}
+async function cRunBulkPick(){
+  if(!_cBulkPick.length)return;
+  _cBulkTargets=_cBulkPick.slice().sort(function(a,b){return a-b;});
+  cCloseBulkPick();
+  try{ await cHandleBulkGenerate(); } finally { _cBulkTargets=null; }
+}
 
 /* ══ 동아리 유사도 경고 ══ */
 function cCheckSimilarity(){
