@@ -16774,6 +16774,80 @@ window.fetch=function(url,opt){
 })();
 </script>
 <script>
+/* ══ [동아리 결과 안정화] (추가 모듈 · 기존 코드 수정 없음 · 동아리 정리본·자동점검보다 안쪽에 있어야 함)
+   ① 같은 학생을 다시 돌려도 결과가 크게 흔들리지 않게 동아리 생성 온도 0.7 → 0.4, 자동점검 0.2
+   ② 자동점검 체크리스트 보강: 따옴표만 빠진 학생 말, '그들의', '인상적임' 문장 누락, 끝에서 역량 반복, '~다.' 끝맺음 금지
+   ③ 결과 코드 보정(동아리 생성·자동점검·분량 맞춤 응답): '~한다./~된다./~했다./~이다.' → '~함./~됨./~함./~임.', '~했던' → '~한' ══ */
+(function(){
+"use strict";
+var CPRE="당신은 한국 고등학교 생활기록부 작성 전문 장학사입니다.\n정규교육과정 내 동아리활동";
+var RPRE="당신은 고등학교 생활기록부 동아리활동 특기사항 점검관입니다.";
+var FPRE="당신은 생활기록부 동아리활동 특기사항의 분량만 맞추는 편집자입니다.";
+var RADD="7) 학생·친구의 말을 따옴표만 빼고 그대로 옮긴 부분('~였어라는 반응', '~거였어', '~않냐고/~않나고 질문을 던지며', '~라고 물으며') → 그 말 대신 학생이 한 행동으로 바꿈 (예: '이 문제는 너무 쉽지 않나고 질문을 던지며'(X) → '반 친구들에게 먼저 풀어 보게 하고 난이도에 대한 의견을 받으며'(O))\n"
++"8) '그들의', '그들은', '그는', '그의'처럼 사람을 가리키는 대명사 → '친구들의 의견'처럼 대상 이름으로 바꾸거나 지움\n"
++"9) 마무리 앞에 '(이 학생의 구체 행동 하나)하는 모습이 인상적임.' 교사 평가 문장이 없으면, 앞에 쓴 장면 하나로 짧게 만들어 마지막 기대 문장 바로 앞에 넣음 (학생 소감 문장은 이 문장을 대신할 수 없음)\n"
++"10) 마지막 기대 문장이나 그 앞에서 첫 문장의 역량을 다시 쓰거나 '~능력이 향상됨/발전시킨 만큼'처럼 역량을 되풀이하면 지움\n"
++"11) '~다.'로 끝나는 문장(밝힌다, 기대된다, 했다 등)과 과거형(~했던, ~이루어졌으며, ~높아졌음) → '~함·~임·~됨' 현재 명사형으로 바꿈. 학생 소감 '~을 느꼈음을 밝힘'만 예외\n\n";
+var RKEEP="- 모든 문장 끝은 '~함·~임·~됨·~음' 중 하나. 고친 문장도 '~다.'로 끝내지 말 것\n";
+function on(k){try{return localStorage.getItem(k)!=="0";}catch(e){return true;}}
+/* 받침 ㄴ + '다' → 받침 ㅁ (밝힌다→밝힘, 기대된다→기대됨, 드러난다→드러남) */
+function nToM(ch){var c=ch.charCodeAt(0)-0xAC00;if(c<0||c>11171)return null;if(c%28!==4)return null;return String.fromCharCode(0xAC00+c-4+16);}
+function fixEnd(t){
+  if(typeof t!=="string"||!t)return t;
+  t=t.replace(/하였던/g,"한").replace(/했던/g,"한").replace(/되었던/g,"된").replace(/됐던/g,"된");
+  t=t.replace(/(하였|했)다(\**)(?=\s*(\.|$|\n))/g,"함$2").replace(/(되었|됐)다(\**)(?=\s*(\.|$|\n))/g,"됨$2");
+  t=t.replace(/이다(\**)(?=\s*(\.|$|\n))/g,"임$1").replace(/있다(\**)(?=\s*(\.|$|\n))/g,"있음$1").replace(/없다(\**)(?=\s*(\.|$|\n))/g,"없음$1");
+  t=t.replace(/든다(\**)(?=\s*(\.|$|\n))/g,"듦$1").replace(/끈다(\**)(?=\s*(\.|$|\n))/g,"끎$1");
+  t=t.replace(/([가-힣])다(\**)(?=\s*(\.|$|\n))/g,function(m,a,b){var r=nToM(a);return r?r+b:m;});
+  return t;
+}
+window._cFixEnd=fixEnd;
+function kind(body){
+  try{var x=JSON.parse(body),s=x.messages&&x.messages[0];if(!s||s.role!=="system"||typeof s.content!=="string")return null;
+    if(s.content.indexOf(CPRE)===0)return {k:"gen",x:x};if(s.content.indexOf(RPRE)===0)return {k:"rev",x:x};if(s.content.indexOf(FPRE)===0)return {k:"fit",x:x};}catch(e){}
+  return null;
+}
+var _f=window.fetch;
+window.fetch=async function(url,opt){
+  var K=null;
+  try{
+    if(String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&(opt.body.indexOf("동아리활동")>=0)){
+      K=kind(opt.body);
+      if(K){
+        var x=K.x,s=x.messages[0];
+        if(K.k==="gen"&&on("club_prompt_v2"))x.temperature=0.4;
+        if(K.k==="rev"){x.temperature=0.2;
+          if(s.content.indexOf("7) 학생·친구의 말을 따옴표만")<0){
+            s.content=s.content.replace("\n## 지킬 것\n","\n"+RADD.replace(/\n\n$/,"\n")+"\n## 지킬 것\n"+RKEEP);
+          }
+        }
+        opt=Object.assign({},opt,{body:JSON.stringify(x)});
+      }
+    }
+  }catch(e){K=null;}
+  var res=await _f.call(this,url,opt);
+  if(!K)return res;
+  try{
+    if(!res.ok)return res;
+    var data=await res.clone().json();
+    var m=data&&data.choices&&data.choices[0]&&data.choices[0].message;
+    if(!m||typeof m.content!=="string")return res;
+    if(K.k==="rev"){
+      var raw=m.content,j=null,mm=raw.match(/\{[\s\S]*\}/);
+      try{j=JSON.parse(mm?mm[0]:raw);}catch(e){j=null;}
+      if(!j||typeof j.text!=="string")return res;
+      var nt=fixEnd(j.text);if(nt===j.text)return res;
+      j.text=nt;m.content=JSON.stringify(j);
+    }else{
+      var nc=fixEnd(m.content);if(nc===m.content)return res;
+      m.content=nc;
+    }
+    return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:{"Content-Type":"application/json"}});
+  }catch(e){return res;}
+};
+})();
+</script>
+<script>
 /* ══ [교과 프롬프트 정리본] (추가 모듈 · 기존 코드 수정 없음)
    - 교과 원문(약 32KB) + '최종 우선 규칙' 덧붙임이 서로 부딪히던 부분(7단계↔4단계 흐름, 연결어 필수↔나열 금지, 상투적 확신 마무리,
      학생 시점 금지↔밝힘 허용, 활동명 굵게↔활동명 풀어 쓰기)을 AI에 보내기 직전에 정리본 하나로 바꿔 보냄 (원문 SYSTEM_PROMPT·덧붙임은 그대로 둠)
