@@ -12,7 +12,7 @@
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | Cheon-R-field-trip-mission-2026(1-4) | ✅ (`gas/field-trip-mission/`) | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | @7 `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` | 없음 (?gas=) | 확정 | clasp 등록 완료 |
 | 사용자 등록부 (공용) | 여러 앱이 공유 | Cheon_R_Cheon-R-registry-GAS_배포용 어플 사용자 등록부(2026) | ⚠️ 옛 이름 `Cheon-R-class-board-registry-GAS.gs`만 있음 | | | `AKfycbzrgeAl…` | 높음 | 확인 필요: 원본 `Cheon-R-registry-GAS.gs`가 이 시트에 붙은 스크립트인지 |
 | CLASS BOARD | `Cheon-R-class-board.html`, `-admin.html` | Cheon_R_CLASS BOARD 2026(1-4) | ✅ | | | 등록부 주소만 | 높음 | |
-| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | Cheon-R-activity-check-생기부점검 활동기록어플 | ✅ 2개 | | | 등록부 주소만 | 보통 | 확인 필요: `activity-check-GAS.gs`와 `activity-check-saengibu-GAS.gs`가 같은 프로젝트인지 |
+| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | Cheon-R-activity-check-생기부점검 활동기록어플 | ✅ (`gas/activity-check/`) | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | @21 `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` | 등록부 주소만 | 확정 | clasp 등록 완료 · 생기부연동 파일은 아듬샘 시트 전용으로 메인 프로젝트에 같이 있음 |
 | 학부모상담예약 | `Cheon-R-consult-booking-2026.html` | Cheon-R-consult-booking-학부모상담-2026 | ✅ | | | 등록부 주소만 | 높음 | |
 | KCSAT 감독 호출 보드 | `Cheon-R-KCSAT-call-board.html` | 시트 2개: Cheon-R-KCSAT-call-board / Cheon-R-KCSAT-call-board(해성교무공용 2026) | ✅ | | | 등록부 주소만 | 보통 | 확인 필요: 지금 쓰는 시트가 어느 쪽인지 |
 | 진로 | `Cheon-R-career.html` | Cheon_R_career | ✅ | | | 없음 | 높음 | |
