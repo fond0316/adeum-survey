@@ -17046,6 +17046,191 @@ if(typeof _sc==="function")window.scCheck=function(text){
 };
 })();
 </script>
+<script>
+/* ══ [동아리 손글씨 PDF 일괄 읽기] (추가 모듈 · 기존 코드 수정 없음)
+   - 학생들 손글씨를 한 번에 스캔한 PDF 1개 → 쪽마다 이미지로 바꿔 AI가 글자로 옮기고, 종이에 적힌 학년·반·번호·이름으로 학생을 찾음
+   - 확인 표에서 매칭·내용을 고친 뒤 [반영] → 학생별 첨부자료(📄 손글씨_○○쪽)로 들어가 세특 생성 때 '실제 본문 내용'으로 쓰임
+   - 쪽 이미지는 이 창에서만 쓰고 저장하지 않음 (저장되는 건 읽은 글자뿐). 한 번 읽어 두면 세특을 다시 생성해도 추가 비용 없음 ══ */
+(function(){
+"use strict";
+var M="c-hw-modal",S={pages:[],busy:false,model:"gpt-4o",fileName:"",cost:0};
+function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function hn(s){return String(s==null?"":s).replace(/\s+/g,"");}
+function toI(v){var n=parseInt(String(v==null?"":v).replace(/[^0-9]/g,""),10);return isNaN(n)?0:n;}
+function club(){return (typeof cClubs!=="undefined"&&cClubs[cSelClub])||null;}
+function list(){var c=club();return c?c.students.slice(0,c.count):[];}
+function label(s,i){var n=s&&s.neis?(" ("+cStuNo(s.neis)+")"):"";return (i+1)+"번 "+(s&&s.name?s.name:"(이름 없음)")+n;}
+var SYS="당신은 고등학생이 손으로 쓴 학습지를 그대로 글자로 옮기는 판독 전문가입니다.\n"
++"- 이미지는 학생 1명이 쓴 1쪽입니다. 종이에 적힌 학년·반·번호·이름을 읽고, 나머지 손글씨 내용을 빠짐없이 옮기세요.\n"
++"- 내용은 고치거나 요약하거나 덧붙이지 말고 쓴 그대로 옮기세요. 맞춤법도 고치지 마세요. 인쇄된 양식 글자(제목·안내문·칸 이름)는 칸 이름 정도만 짧게 '[칸 이름]'으로 남기고, 학생이 쓴 부분이 중심이 되게 하세요.\n"
++"- 수식은 키보드 글자로 적으세요 (예: x^2+3x-4=0, 루트2, 3/4, 각A). 그림·도형은 '[그림: 짧은 설명]'으로 적으세요.\n"
++"- 읽을 수 없는 글자는 [?]로 적으세요. 추측해서 그럴듯하게 채우지 마세요.\n"
++"- 양식에 인쇄된 제목·연도(예: '○○학년도 동아리 활동지')는 옮기지 마세요.\n"
++"- 칸 제목에 번호가 있으면(예: '1. 내가 만든 문제', '2. 문제 해설', '4. 문제를 만드는 과정에서 느낀 점') 칸마다 [1. 내가 만든 문제]처럼 칸 제목을 한 줄 적고 그 아래에 학생 글을 옮기세요. 학생이 비워 둔 칸은 (빈칸)으로 적으세요.\n"
++"- 성냥개비·도형으로 숫자나 식을 그린 풀이는 '[그림: 성냥개비 숫자 508 → 51181]'처럼 보이는 그대로 짧게 적으세요. 빨간 펜 등으로 고친 표시도 '(고침: …)'으로 남기세요.\n"
++"- 학년·반·번호·이름은 text에 넣지 말고 따로 적으세요. 못 읽으면 빈 문자열로 두세요.\n"
++"- 반드시 JSON 하나만 출력: {\"grade\":\"\",\"ban\":\"\",\"num\":\"\",\"name\":\"\",\"text\":\"\"}";
+
+async function renderPages(file,onp){
+  if(!window.pdfjsLib)throw new Error("PDF 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해주세요.");
+  var buf=new Uint8Array(await file.arrayBuffer());
+  var pdf=await pdfjsLib.getDocument({data:buf}).promise,out=[];
+  for(var p=1;p<=pdf.numPages;p++){
+    var pg=await pdf.getPage(p),v0=pg.getViewport({scale:1}),sc=Math.min(3,1600/Math.max(v0.width,v0.height)),v=pg.getViewport({scale:sc});
+    var cv=document.createElement("canvas");cv.width=Math.round(v.width);cv.height=Math.round(v.height);
+    var cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:cx,viewport:v}).promise;
+    out.push({p:p,img:cv.toDataURL("image/jpeg",0.85),st:"wait",info:{},text:"",idx:-1,why:""});
+    if(onp)onp(p,pdf.numPages);
+  }
+  return out;
+}
+async function readPage(pg,key){
+  var body={model:S.model,temperature:0,max_tokens:2500,response_format:{type:"json_object"},
+    messages:[{role:"system",content:SYS},{role:"user",content:[{type:"text",text:"이 쪽을 판독해 JSON으로 주세요."},{type:"image_url",image_url:{url:pg.img,detail:"high"}}]}]};
+  var res=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify(body)});
+  var data=await res.json().catch(function(){return {};});
+  if(!res.ok||data.error)throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+  try{trackApiCost(data.usage,S.model);}catch(e){}
+  var raw=(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||"{}",j={};
+  try{j=JSON.parse(raw);}catch(e){var m=raw.match(/\{[\s\S]*\}/);try{j=m?JSON.parse(m[0]):{};}catch(e2){j={text:raw};}}
+  pg.info={grade:String(j.grade||""),ban:String(j.ban||""),num:String(j.num||""),name:String(j.name||"").trim()};
+  pg.text=String(j.text||"").trim();pg.st="done";
+}
+function matchAll(){
+  var L=list(),used={};
+  S.pages.forEach(function(pg){
+    if(pg.st!=="done"||pg.manual)return;
+    var f=pg.info,nm=hn(f.name),g=toI(f.grade),b=toI(f.ban),n=toI(f.num),exact=-1,byName=[],byNo=[];
+    L.forEach(function(s,i){if(!s)return;var nOk=nm&&s.name&&hn(s.name)===nm;
+      var noOk=s.neis&&n&&toI(s.neis.num)===n&&(!b||toI(s.neis.ban)===b)&&(!g||toI(s.neis.grade)===g);
+      if(nOk&&noOk)exact=i;else if(nOk)byName.push(i);else if(noOk)byNo.push(i);});
+    if(exact>=0){pg.idx=exact;pg.why="ok";}
+    else if(byName.length===1){pg.idx=byName[0];pg.why="name";}
+    else if(byNo.length===1&&!nm){pg.idx=byNo[0];pg.why="no";}
+    else {pg.idx=-1;pg.why=byNo.length===1?"diff":"none";if(byNo.length===1)pg.hint=byNo[0];}
+  });
+  S.pages.forEach(function(pg){if(pg.idx>=0){if(used[pg.idx])pg.dup=true;else pg.dup=false;used[pg.idx]=(used[pg.idx]||0)+1;}});
+}
+var WHY={ok:["✅ 학번·이름 일치","#dcfce7","#166534"],name:["✅ 이름 일치","#dcfce7","#166534"],no:["🔸 번호로 찾음","#fef3c7","#92400e"],diff:["🔸 번호는 맞는데 이름이 달라요","#fef3c7","#92400e"],none:["❗ 학생을 못 찾았어요","#fee2e2","#991b1b"],man:["✋ 직접 고름","#e0e7ff","#3730a3"]};
+function render(){
+  var el=document.getElementById(M+"-body");if(!el)return;
+  var L=list(),h="";
+  if(!S.pages.length){
+    h+='<div style="font-size:12px;color:#4b5563;line-height:1.8;margin-bottom:10px;">학생들이 손으로 쓴 학습지를 <b>한 번에 스캔한 PDF 1개</b>를 올려주세요. 쪽마다 종이에 적힌 <b>학년·반·번호·이름</b>을 읽어서 지금 동아리(<b>'+esc((club()||{}).name||"")+'</b>) 학생과 맞춰요.<br>'
+      +'· 읽은 뒤 확인 표에서 매칭과 내용을 고칠 수 있어요. [반영]을 눌러야 들어가요.<br>'
+      +'· 비용: 1쪽에 약 10원(gpt-4o, 읽은 글자 분량 포함) 정도이고 처음 한 번만 들어요. 쪽 이미지는 저장하지 않고, 읽은 글자만 저장해요.</div>'
+      +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">'
+      +'<label style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;min-height:44px;box-sizing:border-box;border-radius:9px;background:#0d9488;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">📄 스캔 PDF 고르기<input id="'+M+'-file" type="file" accept=".pdf,application/pdf" style="display:none;" onchange="cHwPick(this)"/></label>'
+      +'<span style="font-size:12px;color:#6b7280;">읽기 모델</span><select onchange="cHwModel(this.value)" style="border:1px solid #d1d5db;border-radius:7px;padding:6px 8px;font-size:12px;min-height:36px;">'
+      +'<option value="gpt-4o"'+(S.model==="gpt-4o"?" selected":"")+'>gpt-4o (손글씨 추천)</option><option value="gpt-4o-mini"'+(S.model==="gpt-4o-mini"?" selected":"")+'>gpt-4o-mini</option></select></div>';
+    if(S.msg)h+='<div style="font-size:12px;color:#2563eb;margin-top:8px;">'+esc(S.msg)+'</div>';
+    el.innerHTML=h;
+    var ap0=document.getElementById(M+"-apply");if(ap0){ap0.disabled=true;ap0.style.opacity=".5";ap0.textContent="✅ 반영";}
+    return;
+  }
+  var done=S.pages.filter(function(p){return p.st==="done";}).length;
+  h+='<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:12px;color:#374151;"><b>📄 '+esc(S.fileName)+'</b> · '+S.pages.length+'쪽'
+    +(S.busy?' · <span style="color:#2563eb;">⏳ 읽는 중 '+done+'/'+S.pages.length+'</span>':' · 읽기 끝')+'</div>';
+  var got={};S.pages.forEach(function(p){if(p.idx>=0)got[p.idx]=1;});
+  var miss=L.map(function(s,i){return s&&s.name&&!got[i]?s.name:null;}).filter(Boolean);
+  var bad=S.pages.filter(function(p){return p.st==="done"&&p.idx<0;}).length, dup=S.pages.filter(function(p){return p.dup;}).length;
+  if(!S.busy){
+    if(bad)h+='<div style="color:#991b1b;font-size:12px;margin-bottom:6px;">❗ 학생을 못 찾은 쪽 '+bad+'개 — 오른쪽에서 학생을 골라주세요 (반영 안 할 쪽은 그대로 두면 돼요)</div>';
+    if(dup)h+='<div style="color:#92400e;font-size:12px;margin-bottom:6px;">🔸 같은 학생이 두 쪽 이상에 매칭됐어요 — 확인해주세요 (그대로 반영하면 두 쪽 모두 들어가요)</div>';
+    h+='<div style="color:#6b7280;font-size:12px;margin-bottom:10px;">미제출(매칭된 쪽 없음) '+miss.length+'명'+(miss.length?': '+esc(miss.join(", ")):"")+'</div>';
+  }
+  h+=S.pages.map(function(pg,k){
+    var w=pg.manual?WHY.man:WHY[pg.why]||null,f=pg.info||{};
+    var opts='<option value="-1">— 반영 안 함 —</option>'+L.map(function(s,i){return s&&s.name?'<option value="'+i+'"'+(pg.idx===i?" selected":"")+'>'+esc(label(s,i))+'</option>':"";}).join("");
+    return '<div style="border:1.5px solid '+(pg.st==="done"&&pg.idx<0?"#fca5a5":"#e5e7eb")+';border-radius:12px;padding:10px;margin-bottom:10px;display:flex;gap:10px;align-items:flex-start;">'
+      +'<img src="'+pg.img+'" onclick="cHwZoom('+k+')" title="크게 보기" style="width:90px;border:1px solid #e5e7eb;border-radius:6px;cursor:zoom-in;flex-shrink:0;"/>'
+      +'<div style="flex:1;min-width:0;">'
+      +'<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;font-size:12px;"><b>'+pg.p+'쪽</b>'
+      +(pg.st==="done"?'<span style="color:#6b7280;">종이에 적힌 정보: '+esc([f.grade,f.ban,f.num].filter(Boolean).join("-")||"?")+' '+esc(f.name||"(이름 못 읽음)")+'</span>'
+        :pg.st==="err"?'<span style="color:#dc2626;">⚠ 읽기 실패: '+esc(pg.err||"")+' <button onclick="cHwRetry('+k+')" style="border:1px solid #fca5a5;background:#fff;border-radius:6px;padding:3px 8px;font-size:11px;cursor:pointer;">다시 읽기</button></span>'
+        :'<span style="color:#2563eb;">⏳ 읽는 중…</span>')
+      +(w&&pg.st==="done"?'<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:'+w[1]+';color:'+w[2]+';">'+w[0]+'</span>':'')
+      +(pg.dup?'<span style="font-size:11px;padding:2px 8px;border-radius:20px;background:#fef3c7;color:#92400e;">🔸 중복</span>':'')
+      +'<span style="margin-left:auto;"></span><select onchange="cHwSet('+k+',this.value)" style="border:1px solid #d1d5db;border-radius:7px;padding:6px 8px;font-size:12px;min-height:36px;max-width:240px;"'+(pg.st!=="done"?" disabled":"")+'>'+opts+'</select></div>'
+      +(pg.st==="done"?'<textarea onchange="cHwText('+k+',this.value)" rows="5" style="width:100%;box-sizing:border-box;border:1px solid #e0e5ed;border-radius:7px;padding:7px 10px;font-size:12px;line-height:1.6;font-family:inherit;resize:vertical;">'+esc(pg.text)+'</textarea>':'')
+      +'</div></div>';
+  }).join("");
+  el.innerHTML=h;
+  var ap=document.getElementById(M+"-apply");if(ap){var n=S.pages.filter(function(p){return p.st==="done"&&p.idx>=0;}).length;ap.disabled=S.busy||!n;ap.style.opacity=ap.disabled?".5":"1";ap.textContent="✅ "+n+"쪽 반영";}
+}
+function ensure(){
+  if(document.getElementById(M))return;
+  var d=document.createElement("div");d.id=M;
+  d.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:9000;";
+  d.innerHTML='<div style="background:#fff;border-radius:14px;width:min(860px,94vw);max-height:90vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.25);font-family:Pretendard,\'Noto Sans KR\',sans-serif;">'
+   +'<div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #e5e7eb;"><div style="font-size:15px;font-weight:800;color:#111;flex:1;">🗂️ 손글씨 PDF 한번에 읽기</div>'
+   +'<button onclick="cHwClose()" style="border:none;background:none;font-size:20px;color:#9ca3af;cursor:pointer;min-width:44px;min-height:44px;">✕</button></div>'
+   +'<div id="'+M+'-body" style="padding:14px 18px;overflow-y:auto;flex:1;"></div>'
+   +'<div style="display:flex;gap:8px;justify-content:flex-end;padding:12px 18px;border-top:1px solid #e5e7eb;">'
+   +'<button onclick="cHwReset()" style="border:1px solid #d1d5db;background:#fff;border-radius:9px;padding:10px 14px;min-height:44px;font-size:13px;cursor:pointer;">다른 파일</button>'
+   +'<button onclick="cHwClose()" style="border:1px solid #d1d5db;background:#fff;border-radius:9px;padding:10px 14px;min-height:44px;font-size:13px;cursor:pointer;">닫기</button>'
+   +'<button id="'+M+'-apply" onclick="cHwApply()" style="border:none;background:#0d9488;color:#fff;border-radius:9px;padding:10px 16px;min-height:44px;font-size:13px;font-weight:700;cursor:pointer;">✅ 반영</button></div></div>';
+  document.body.appendChild(d);
+}
+window.cHwOpen=function(){if(!club()){alert("동아리를 먼저 선택해주세요.");return;}ensure();document.getElementById(M).style.display="flex";render();};
+window.cHwClose=function(){var m=document.getElementById(M);if(m)m.style.display="none";};
+window.cHwReset=function(){if(S.busy){alert("읽는 중이에요. 끝난 뒤에 바꿔주세요.");return;}S.pages=[];S.fileName="";S.msg="";render();};
+window.cHwModel=function(v){S.model=v==="gpt-4o-mini"?"gpt-4o-mini":"gpt-4o";};
+window.cHwZoom=function(k){var pg=S.pages[k];if(!pg)return;var z=document.createElement("div");z.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9500;display:flex;align-items:center;justify-content:center;cursor:zoom-out;";
+  z.innerHTML='<img src="'+pg.img+'" style="max-width:94vw;max-height:94vh;background:#fff;border-radius:6px;"/><button style="position:absolute;top:12px;right:16px;border:none;background:#fff;border-radius:50%;width:44px;height:44px;font-size:18px;cursor:pointer;">✕</button>';
+  z.onclick=function(){z.remove();};document.body.appendChild(z);};
+window.cHwSet=function(k,v){var pg=S.pages[k];if(!pg)return;pg.idx=Number(v);pg.manual=true;var used={};S.pages.forEach(function(p){if(p.idx>=0){p.dup=!!used[p.idx];used[p.idx]=1;}else p.dup=false;});render();};
+window.cHwText=function(k,v){var pg=S.pages[k];if(pg)pg.text=v;};
+async function runAll(key){
+  S.busy=true;render();
+  var q=S.pages.filter(function(p){return p.st!=="done";}),i=0;
+  async function worker(){while(i<q.length){var pg=q[i++];pg.st="reading";try{await readPage(pg,key);}catch(e){pg.st="err";pg.err=e.message;}render();}}
+  await Promise.all([worker(),worker(),worker()]);
+  S.busy=false;matchAll();render();
+}
+window.cHwRetry=function(k){var key=cGetApiKey();if(!key){cShowApiModal();return;}var pg=S.pages[k];if(!pg||S.busy)return;pg.st="wait";runAll(key);};
+window.cHwPick=async function(inp){
+  var file=inp.files&&inp.files[0];inp.value="";if(!file)return;
+  var key=cGetApiKey();if(!key){cShowApiModal();return;}
+  if(!/\.pdf$/i.test(file.name)&&file.type!=="application/pdf"){alert("PDF 파일만 올릴 수 있어요.");return;}
+  S.fileName=file.name;S.msg="PDF를 쪽 이미지로 바꾸는 중…";render();
+  try{S.pages=await renderPages(file,function(p,n){S.msg="PDF를 쪽 이미지로 바꾸는 중… "+p+"/"+n;render();});}
+  catch(e){S.pages=[];S.msg="";alert("PDF를 열지 못했어요: "+e.message);render();return;}
+  if(S.pages.length>60&&!confirm(S.pages.length+"쪽이에요. 모두 읽을까요? (1쪽에 약 10원)")){S.pages=[];render();return;}
+  S.msg="";await runAll(key);
+};
+window.cHwApply=function(){
+  var c=club();if(!c||S.busy)return;
+  var by={};S.pages.forEach(function(pg){if(pg.st==="done"&&pg.idx>=0&&String(pg.text||"").trim())(by[pg.idx]=by[pg.idx]||[]).push(pg);});
+  var ks=Object.keys(by);if(!ks.length){alert("반영할 쪽이 없어요.");return;}
+  var re=ks.filter(function(k){var s=c.students[k];return s&&(s.files||[]).some(function(f){return f&&f.hw;});}).length;
+  if(!confirm(ks.length+"명에게 손글씨 자료를 넣을게요."+(re?"\n(이미 손글씨 자료가 있는 "+re+"명은 새 내용으로 바뀌어요)":"")))return;
+  ks.forEach(function(k){
+    var s=c.students[k];if(!s)return;s.files=(s.files||[]).filter(function(f){return !(f&&f.hw);});
+    by[k].forEach(function(pg){var t=String(pg.text).trim();
+      s.files.push({name:"손글씨_"+pg.p+"쪽_"+(s.name||"")+".pdf",data:"",type:"pdf",mediaType:"application/pdf",hw:true,extractStatus:"ok",extractedText:"[학생이 손으로 쓴 자료를 AI가 판독한 글 — 읽지 못한 글자는 [?]로 표시됨, [?] 부분은 추측하지 말 것]\n"+t,extractTruncated:false,extractPageCount:1,extractPagesRead:1});});
+  });
+  try{cSaveData();}catch(e){}
+  try{cRenderStuFiles();cRenderSidebar();cRenderMain();}catch(e){}
+  alert("✅ "+ks.length+"명에게 반영했어요. 학생을 누르면 📎 자료 칸에 '손글씨_○쪽'으로 보여요.");
+  cHwClose();
+};
+function addBtn(){
+  try{
+    if(document.getElementById("c-hw-btn"))return;
+    var inp=document.querySelector('input[onchange="cAddStuFile(this)"]');if(!inp)return;
+    var lab=inp.closest("label");if(!lab||!lab.parentNode)return;
+    var b=document.createElement("button");b.id="c-hw-btn";b.type="button";b.textContent="🗂️ 손글씨 PDF 한번에";
+    b.title="학생들 손글씨를 한 번에 스캔한 PDF를 올리면 이름을 읽어서 학생별로 넣어줘요";
+    b.style.cssText="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border:1px solid #99f6e4;border-radius:6px;background:#f0fdfa;font-size:11px;color:#0f766e;font-weight:700;cursor:pointer;font-family:inherit;";
+    b.onclick=function(){window.cHwOpen();};
+    lab.parentNode.insertBefore(b,lab.nextSibling);
+  }catch(e){}
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",addBtn);else addBtn();
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
