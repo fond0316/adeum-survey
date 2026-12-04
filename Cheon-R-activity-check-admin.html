@@ -6357,5 +6357,212 @@ aiKeyRender();
   <div style="font-size:15px;color:#5E5873;margin-top:8px">📱 카메라로 비추면 열려요</div>
   <div class="row" style="justify-content:center"><button class="btn sub" data-a="qrBigClose">닫기 (ESC)</button></div>
 </div></div>
+<!-- ===== [추가] 📂 받은 자료 (📊 현황 5번째 칸) — 선생님이 올린 참여 명단·교사 제공 문구만 모아 보기 · 📁 폴더 / 👤 학생별 / 📊 누적 표 · 카드마다 접었다 폈다 =====
+     DATA.roster(이미 받아 오는 명단 데이터)만 읽어요. 서버(GAS)는 바꾸지 않아요. 기존 코드는 한 줄도 안 고치고 renderStat를 감싸서 붙였어요. -->
+<style>
+.rvbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rvbar .chip{min-height:44px}
+.rvsum{font-size:13px;color:var(--tx2);margin:10px 0 4px}
+.rvc{margin-top:12px;padding:0!important;overflow:hidden}
+.rvc.rvs{margin:10px 0 0;border:1px solid #ECE8F5;border-radius:14px;background:#FBFAFE;box-shadow:none}
+.rvh{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;min-height:52px;padding:10px 16px;text-align:left;font:inherit;color:var(--tx)}
+.rvs>.rvh{min-height:48px;padding:8px 12px}
+.rvh:focus-visible{outline:2px solid var(--main);outline-offset:-2px}
+.rvh .car{margin-left:auto;font-size:13px;color:var(--tx3);transition:transform .15s}
+.rvc:not(.open)>.rvh .car{transform:rotate(-90deg)}
+.rvc:not(.open)>.rvb{display:none}
+.rvh b{font-size:15px;word-break:break-all}
+.rvh small{font-size:12.5px;color:var(--tx3)}
+.rvb{padding:0 16px 14px;border-top:1px solid #ECE8F5}
+.rvs>.rvb{padding:0 12px 12px;background:#fff}
+.rvf{display:inline-block;font-size:11.5px;color:var(--tx2);background:#F1EEF9;border-radius:10px;padding:2px 8px;margin:2px 4px 0 0;word-break:break-all}
+.rvfl{margin-top:10px;font-size:13px}.rvfl b{font-size:12.5px;color:var(--tx2)}
+.rvfl div{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;padding:4px 0;border-bottom:1px dashed #ECE8F5}
+.rvfl div span{word-break:break-all;flex:1;min-width:140px}.rvfl div small{color:var(--tx3);white-space:nowrap}
+.rvt{border-collapse:collapse;width:100%;margin-top:10px;font-size:13px}
+.rvt th{background:#F1EEF9;text-align:left;padding:6px 8px;white-space:nowrap;font-size:12px}
+.rvt td{border-top:1px solid #ECE8F5;padding:7px 8px;vertical-align:top;line-height:1.55;word-break:break-all}
+.rvt td.g{background:#FFF8E1}
+.rvt td.e{color:var(--tx3)}
+.rvx{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px;background:#FBFAFE;font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.rvx.g{background:#FFF8E1;border-color:#F3DFA2}
+.rvx .lb{display:block;font-size:12px;font-weight:700;color:var(--tx2);margin-bottom:2px;white-space:normal}
+.rvx.g .lb{color:#8A6A12}
+.rvstu{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;max-height:200px;overflow:auto}
+.rvstu .chip{min-height:44px;font-size:13px;padding:0 12px}
+.rvnav{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.rvnav .btn{min-height:44px}
+.rvmx{overflow-x:auto;margin-top:10px;border:1px solid #ECE8F5;border-radius:12px}
+.rvm{border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
+.rvm th,.rvm td{border-bottom:1px solid #ECE8F5;padding:0;text-align:center;white-space:nowrap}
+.rvm thead th{background:#F1EEF9;font-size:12px;padding:6px 6px;vertical-align:bottom;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.rvm .st{position:sticky;left:0;background:#fff;text-align:left;padding:6px 10px;font-weight:600;z-index:1;border-right:1px solid #ECE8F5;min-width:96px}
+.rvm thead .st{background:#F1EEF9;z-index:2}
+.rvm .tot{font-weight:700;color:var(--mainD);padding:0 10px}
+.rvm td button{min-width:44px;min-height:44px;width:100%;font-size:15px;color:var(--tx3)}
+.rvm td button.y{color:var(--tx)}.rvm td button.g{background:#FFF8E1}
+.rvm td button.on{outline:2px solid var(--main);outline-offset:-3px;border-radius:8px}
+.rvlg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--tx2);margin-top:8px}
+@media(max-width:600px){.rvt thead{display:none}.rvt tr{display:grid;padding:6px 0;border-top:1px solid #ECE8F5}.rvt td{border:0;padding:3px 4px}.rvt td[data-l]::before{content:attr(data-l) ' · ';font-size:11.5px;color:var(--tx3);font-weight:700}.rvt td:empty{display:none}.rvm .st{min-width:84px;max-width:110px;white-space:normal}}
+</style>
+<script>
+{
+const RV_KEY = 'ac_recv_open_v1';   // 카드 펼침 상태 (이 기기에만 저장)
+const RV = { view:'fold', cat:'all', giv:false, sid:'', cell:null };
+let rvOpen = {};
+try{ rvOpen = JSON.parse(localStorage.getItem(RV_KEY) || '{}') || {}; }catch(e){ rvOpen = {}; }
+const rvSave = () => { try{ localStorage.setItem(RV_KEY, JSON.stringify(rvOpen)); }catch(e){} };
+const rvIsOpen = (k, dflt) => (k in rvOpen) ? !!rvOpen[k] : dflt;
+
+/* 📊 현황 칸 줄에 '📂 받은 자료' 버튼 하나 덧붙이기 */
+const rvChips = document.querySelector('#p-stat .stmode .chips');
+if (rvChips && !rvChips.querySelector('[data-m="recv"]')){
+  const b = document.createElement('button'); b.className = 'chip'; b.dataset.a = 'statMode'; b.dataset.m = 'recv';
+  b.innerHTML = '📂 받은 자료 <span id="recvBadge"></span>'; rvChips.appendChild(b);
+}
+const rvRows = () => (DATA.roster || []).filter(r => r && r.iid && r.sid);
+const rvItem = iid => (DATA.items || []).find(i => i.id === iid) || { id:iid, cat:'기타', title:'(지운 항목)' };
+const rvName = r => r.name || ((DATA.students || []).find(s => String(s.sid) === String(r.sid)) || {}).name || '';
+const rvCE = c => (CATE[c] ? CATE[c] + ' ' : '') + c;
+const rvCat = c => `<span class="tag ${CATCLS[c] || ''}">${esc(rvCE(c))}</span>`;
+const rvOrd = it => { const i = (DATA.items || []).indexOf(it); return i < 0 ? 1e6 : i; };
+const rvCatOrd = c => { const i = CATS.indexOf(c); return i < 0 ? 99 : i; };
+function rvBadge(){ const el = document.getElementById('recvBadge'); if (el){ const n = rvRows().length; el.textContent = n ? '(' + new Set(rvRows().map(r => r.src || '')).size + ')' : ''; } }
+
+function rvGroups(){   // 활동(iid)별로 묶기 — 항목 탭 순서대로
+  const m = new Map();
+  rvRows().forEach(r => { if (!m.has(r.iid)) m.set(r.iid, []); m.get(r.iid).push(r); });
+  return [...m.entries()].map(([iid, rows]) => ({ it:rvItem(iid), rows:rows.slice().sort((a, b) => String(a.sid).localeCompare(String(b.sid))) }))
+    .sort((a, b) => rvOrd(a.it) - rvOrd(b.it) || String(a.it.title).localeCompare(String(b.it.title), 'ko'));
+}
+const rvShownGroups = () => rvGroups().filter(g => (RV.cat === 'all' || g.it.cat === RV.cat) && (!RV.giv || g.rows.some(r => r.giv)));
+function rvCard(k, dflt, head, body, sub){
+  const op = rvIsOpen(k, dflt);
+  return `<div class="${sub ? 'rvs' : 'card'} rvc${op ? ' open' : ''}" data-k="${esc(k)}"><button type="button" class="rvh" data-a="rvTog" aria-expanded="${op}">${head}<span class="car">▾</span></button><div class="rvb">${body}</div></div>`;
+}
+function rvTop(all){
+  const nf = new Set(all.map(r => r.src || '')).size, ns = new Set(all.map(r => r.sid)).size, ng = new Set(all.filter(r => r.giv).map(r => r.sid + '|' + r.iid)).size;
+  const V = [['fold', '📁 폴더'], ['stu', '👤 학생별'], ['tbl', '📊 누적 표']];
+  return `<div class="card"><div class="rvbar">${V.map(([v, t]) => `<button class="chip${RV.view === v ? ' on' : ''}" data-a="rvView" data-v="${v}">${t}</button>`).join('')}
+    <span style="flex:1"></span>${RV.view === 'tbl' ? '' : '<button class="btn sm sub" data-a="rvAll" data-v="1">모두 펼치기</button><button class="btn sm sub" data-a="rvAll" data-v="0">모두 접기</button>'}</div>
+    <div class="rvsum">선생님이 올린 자료만 모았어요 · 파일 ${nf}개 · 활동 ${new Set(all.map(r => r.iid)).size}개 · 학생 ${ns}명 · 📝 교사 제공 문구 ${ng}건 <span class="hint">(학생이 쓴 기록은 👤 학생별·📋 항목별에서 봐요)</span></div>`;
+}
+function rvFilters(){
+  const cats = [...new Set(rvGroups().map(g => g.it.cat))].sort((a, b) => rvCatOrd(a) - rvCatOrd(b));
+  if (RV.cat !== 'all' && !cats.includes(RV.cat)) RV.cat = 'all';
+  return `<div class="rvbar" style="margin-top:10px"><button class="chip${RV.cat === 'all' ? ' on' : ''}" data-a="rvCat" data-v="all">전체</button>${cats.map(c => `<button class="chip${RV.cat === c ? ' on' : ''}" data-a="rvCat" data-v="${esc(c)}">${esc(rvCE(c))}</button>`).join('')}<button class="chip${RV.giv ? ' on' : ''}" data-a="rvGiv">📝 문구 있는 것만</button></div>`;
+}
+/* 📁 폴더 (B): 분류 폴더 → 활동 → 학생 */
+function rvActBody(g){
+  const rows = RV.giv ? g.rows.filter(r => r.giv) : g.rows, ng = g.rows.filter(r => r.giv).length;
+  const fm = new Map(); g.rows.forEach(r => { const k = r.src || '(파일 이름 없음)'; if (!fm.has(k)) fm.set(k, { n:0, at:'' }); const o = fm.get(k); o.n++; if (r.at && r.at > o.at) o.at = r.at; });
+  const multi = fm.size > 1;
+  return `<div class="rvfl"><b>📄 들어온 파일</b>${[...fm.entries()].map(([f, o]) => `<div><span>${esc(f)}</span><small>${o.at ? esc(o.at) + ' 등록 · ' : ''}${o.n}건</small></div>`).join('')}</div>
+    <table class="rvt"><thead><tr><th>학번</th><th>이름</th><th>명단 내용</th><th>교사 제공 문구</th></tr></thead><tbody>${rows.map(r => `<tr><td data-l="학번">${esc(r.sid)}</td><td data-l="이름">${esc(rvName(r))}${r.giv ? ' <span title="교사 제공 문구 있음">📝</span>' : ''}</td><td data-l="명단 내용"${r.txt ? '' : ' class="e"'}>${r.txt ? esc(r.txt) : '—'}${multi ? `<br><span class="rvf">📄 ${esc(r.src || '')}</span>` : ''}</td><td data-l="📝 교사 제공 문구 (학생이 쓴 글 아님)"${r.giv ? ' class="g"' : ' class="e"'}>${r.giv ? esc(r.giv) : '—'}</td></tr>`).join('')}</tbody></table>
+    ${ng ? `<div class="row"><button class="btn sm sub" data-a="rvCopyAct" data-iid="${esc(g.it.id)}">📋 문구 전체 복사 (${ng}명)</button></div>` : ''}`;
+}
+function rvFoldView(all){
+  const gs = rvShownGroups();
+  let h = rvTop(all) + rvFilters() + '</div>';
+  if (!gs.length) return h + '<div class="card hint" style="text-align:center">조건에 맞는 자료가 없어요.</div>';
+  const byCat = new Map(); gs.forEach(g => { if (!byCat.has(g.it.cat)) byCat.set(g.it.cat, []); byCat.get(g.it.cat).push(g); });
+  return h + [...byCat.entries()].sort((a, b) => rvCatOrd(a[0]) - rvCatOrd(b[0])).map(([c, list]) => {
+    const head = `${rvCat(c)}<b>📁 ${esc(c)}</b><small>활동 ${list.length}개 · 학생 ${new Set(list.flatMap(g => g.rows.map(r => r.sid))).size}명</small>`;
+    const body = list.map(g => {
+      const ng = g.rows.filter(r => r.giv).length, nf = new Set(g.rows.map(r => r.src || '')).size;
+      const sh = `<b>${esc(g.it.title)}</b><small>학생 ${new Set(g.rows.map(r => r.sid)).size}명${ng ? ' · 📝 문구 ' + ng : ''} · 파일 ${nf}개</small>`;
+      return rvCard('a:' + g.it.id, false, sh, rvActBody(g), true);
+    }).join('');
+    return rvCard('f:' + c, true, head, body);
+  }).join('');
+}
+/* 👤 학생별 (C) */
+function rvStuList(){
+  const m = new Map();
+  rvRows().forEach(r => { const k = String(r.sid); if (!m.has(k)) m.set(k, { sid:k, name:rvName(r), n:0, g:0 }); const o = m.get(k); o.n++; if (r.giv) o.g++; });
+  return [...m.values()].sort((a, b) => a.sid.localeCompare(b.sid));
+}
+function rvStuView(all){
+  const list = rvStuList();
+  if (!list.some(s => s.sid === RV.sid)) RV.sid = list.length ? list[0].sid : '';
+  const k = list.findIndex(s => s.sid === RV.sid), s = list[k];
+  let h = rvTop(all) + `<div class="rvstu">${list.map(x => `<button class="chip${x.sid === RV.sid ? ' on' : ''}" data-a="rvStu" data-v="${esc(x.sid)}">${esc(x.sid)} ${esc(x.name)}${x.g ? ' 📝' : ''}</button>`).join('')}</div>`;
+  if (!s) return h + '</div>';
+  const rows = rvRows().filter(r => String(r.sid) === s.sid), ng = rows.filter(r => r.giv).length;
+  h += `<div class="rvnav"><button class="btn sm sub" data-a="rvStep" data-v="-1" ${k > 0 ? '' : 'disabled'}>◀ 이전</button><b style="font-size:16px">${esc(s.sid)} ${esc(s.name)}</b><span class="hint" style="margin:0">활동 ${new Set(rows.map(r => r.iid)).size}개 · 📝 문구 ${ng}건</span><button class="btn sm sub" data-a="rvStep" data-v="1" ${k < list.length - 1 ? '' : 'disabled'}>다음 ▶</button><span style="flex:1"></span>${ng ? '<button class="btn sm sub" data-a="rvCopyStu">📋 이 학생 문구 복사</button>' : ''}</div></div>`;
+  const byIt = new Map(); rows.forEach(r => { if (!byIt.has(r.iid)) byIt.set(r.iid, []); byIt.get(r.iid).push(r); });
+  return h + [...byIt.entries()].map(([iid, rs]) => ({ it:rvItem(iid), rs })).sort((a, b) => rvOrd(a.it) - rvOrd(b.it)).map(({ it, rs }) => {
+    const head = `${rvCat(it.cat)}<b>${esc(it.title)}</b>${rs.some(r => r.giv) ? '<small>📝 문구 있음</small>' : ''}`;
+    return rvCard('s:' + it.id, true, head, rvDetail(rs));
+  }).join('');
+}
+function rvDetail(rs){
+  return rs.map(r => `<div style="margin-top:8px"><span class="rvf">📄 ${esc(r.src || '(파일 이름 없음)')}</span>${r.at ? `<span class="rvf">${esc(r.at)} 등록</span>` : ''}</div>
+      <div class="rvx"><span class="lb">📋 명단 내용</span>${r.txt ? esc(r.txt) : '<span style="color:var(--tx3)">명단에 이름만 있어요</span>'}</div>
+      ${r.giv ? `<div class="rvx g"><span class="lb">📝 교사 제공 문구 (학생이 쓴 글 아님)</span>${esc(r.giv)}</div>` : ''}`).join('');
+}
+/* 📊 누적 표 (D): 학생 줄 × 활동 칸 */
+function rvTblView(all){
+  const gs = rvShownGroups();
+  let h = rvTop(all) + rvFilters() + '</div>';
+  if (!gs.length) return h + '<div class="card hint" style="text-align:center">조건에 맞는 자료가 없어요.</div>';
+  const sm = new Map();
+  (DATA.students || []).forEach(s => sm.set(String(s.sid), s.name || ''));
+  rvRows().forEach(r => { if (!sm.has(String(r.sid))) sm.set(String(r.sid), rvName(r)); });
+  const studs = [...sm.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  const at = {}; gs.forEach(g => g.rows.forEach(r => { const k = r.sid + '|' + g.it.id; (at[k] = at[k] || []).push(r); }));
+  const head = `<tr><th class="st">학번 이름</th>${gs.map(g => `<th title="${esc(g.it.cat + ' · ' + g.it.title)}">${esc(CATE[g.it.cat] || '')}<br>${esc(g.it.title.length > 8 ? g.it.title.slice(0, 8) + '…' : g.it.title)}</th>`).join('')}<th>합계</th></tr>`;
+  const body = studs.map(([sid, name]) => {
+    let n = 0;
+    const tds = gs.map(g => {
+      const rs = at[sid + '|' + g.it.id], on = RV.cell && RV.cell.sid === sid && RV.cell.iid === g.it.id;
+      if (!rs) return `<td><button type="button" data-a="rvCell" data-sid="${esc(sid)}" data-iid="${esc(g.it.id)}" class="${on ? 'on' : ''}" aria-label="${esc(name + ' ' + g.it.title + ' 없음')}">·</button></td>`;
+      n++; const gv = rs.some(r => r.giv);
+      return `<td><button type="button" data-a="rvCell" data-sid="${esc(sid)}" data-iid="${esc(g.it.id)}" class="y${gv ? ' g' : ''}${on ? ' on' : ''}" aria-label="${esc(name + ' ' + g.it.title)}">${gv ? '📝' : '📋'}</button></td>`;
+    }).join('');
+    return `<tr><td class="st">${esc(sid)} ${esc(name)}</td>${tds}<td class="tot">${n}</td></tr>`;
+  }).join('');
+  h += `<div class="card"><div class="rvlg"><span>📋 명단에 있음</span><span>📝 명단 + 교사 제공 문구</span><span>· 없음</span><span class="hint" style="margin:0">칸을 누르면 아래에 내용이 나와요</span></div><div class="rvmx"><table class="rvm"><thead>${head}</thead><tbody>${body}</tbody></table></div></div>`;
+  if (RV.cell){
+    const it = rvItem(RV.cell.iid), rs = at[RV.cell.sid + '|' + RV.cell.iid] || [], nm = sm.get(RV.cell.sid) || '';
+    h += `<div class="card" id="rvCellCard"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${rvCat(it.cat)}<b>${esc(it.title)}</b><span>· ${esc(RV.cell.sid)} ${esc(nm)}</span><span style="flex:1"></span><button class="btn sm sub" data-a="rvCellX">닫기</button></div>
+      ${rs.length ? rvDetail(rs) : '<p class="hint">이 활동 명단에는 이 학생이 없어요.</p>'}</div>`;
+  }
+  return h;
+}
+function recvBoard(body){
+  const all = rvRows();
+  if (!all.length){ body.innerHTML = '<div class="card hint" style="text-align:center;line-height:1.8">아직 선생님이 올린 자료가 없어요.<br>📋 항목 탭 → <b>참여 명단</b> 카드 → <b>[📋 명단 올리기]</b>로 부서에서 받은 엑셀을 올리면 여기에 쌓여요.</div>'; return; }
+  body.innerHTML = RV.view === 'stu' ? rvStuView(all) : RV.view === 'tbl' ? rvTblView(all) : rvFoldView(all);
+}
+
+/* renderStat 감싸기: '받은 자료'일 때만 새 화면, 나머지는 원래 그대로 */
+const rvRender0 = renderStat;
+renderStat = function(){
+  rvBadge();
+  if (statMode !== 'recv') return rvRender0.apply(this, arguments);
+  ['stuFilt', 'viewSel', 'statQ', 'itemSel', 'ordBox'].forEach(id => { const el = $(id); if (el) el.classList.add('hide'); });
+  document.querySelectorAll('[data-a="statMode"]').forEach(b => b.classList.toggle('on', b.dataset.m === statMode));
+  try{ memoBadge(); }catch(e){}
+  recvBoard($('statBody'));
+};
+
+const rvCopy = (lines, m) => lines.length ? copyText(lines.join('\n\n'), m) : toast('복사할 문구가 없어요.');
+Object.assign(ACT, {
+  rvView: el => { RV.view = el.dataset.v; renderStat(); },
+  rvCat: el => { RV.cat = el.dataset.v; RV.cell = null; renderStat(); },
+  rvGiv: () => { RV.giv = !RV.giv; RV.cell = null; renderStat(); },
+  rvStu: el => { RV.sid = el.dataset.v; renderStat(); },
+  rvStep: el => { const l = rvStuList(), k = l.findIndex(s => s.sid === RV.sid) + Number(el.dataset.v); if (l[k]){ RV.sid = l[k].sid; renderStat(); } },
+  rvCell: el => { RV.cell = { sid:el.dataset.sid, iid:el.dataset.iid }; const x = window.scrollX, y = window.scrollY, sc = el.closest('.rvmx'), sl = sc ? sc.scrollLeft : 0; renderStat(); window.scrollTo(x, y); const sc2 = document.querySelector('#statBody .rvmx'); if (sc2) sc2.scrollLeft = sl; const cc = $('rvCellCard'); if (cc) cc.scrollIntoView({ block:'nearest', behavior:'smooth' }); },
+  rvCellX: () => { RV.cell = null; renderStat(); },
+  rvTog: el => { const c = el.closest('.rvc'); if (!c) return; const op = !c.classList.contains('open'); c.classList.toggle('open', op); el.setAttribute('aria-expanded', op); rvOpen[c.dataset.k] = op; rvSave(); },
+  rvAll: el => { const op = el.dataset.v === '1'; document.querySelectorAll('#statBody .rvc').forEach(c => { c.classList.toggle('open', op); const h = c.querySelector(':scope>.rvh'); if (h) h.setAttribute('aria-expanded', op); rvOpen[c.dataset.k] = op; }); rvSave(); },
+  rvCopyAct: el => { const iid = el.dataset.iid; rvCopy(rvRows().filter(r => r.iid === iid && r.giv).map(r => `${r.sid} ${rvName(r)}: ${r.giv}`), '문구를 복사했어요 📋'); },
+  rvCopyStu: () => { rvCopy(rvRows().filter(r => String(r.sid) === RV.sid && r.giv).map(r => `[${rvItem(r.iid).title}] ${r.giv}`), '이 학생 문구를 복사했어요 📋'); }
+});
+rvBadge();
+}
+</script>
 </body>
 </html>
