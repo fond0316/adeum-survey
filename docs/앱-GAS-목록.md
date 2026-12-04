@@ -26,7 +26,7 @@
 | 레이스 크루 | `Cheon-R-race-crew.html` | Cheon-R-race-crew | ❌ | | | 없음 | 높음 | .gs 없음 |
 | 학생상담 | `Cheon-R-student-consult-2026.html` | Cheon_R_2026학년도_학생상담(1-4) | ❌ | | | 없음 | 보통 | .gs 없음 |
 | 생기부 AI | `Cheon-R-saengibu-ai-2026.html` (+share) | 이름이 맞는 시트 없음 | ❌ | | | `AKfycbxCB1e5…` | 모름 | 확인 필요: 짝 시트·계정 |
-| 학년부 시상 | `Cheon-R-grade-office-awards.html` | 짝 시트 없음 | ❌ | | | 등록부 주소만 | 모름 | 자체 GAS가 없을 수도 있음 |
+| 상장메이커 (학년부 기획 상장 메이커) | `Cheon-R-grade-office-awards.html` | 짝 시트 없음 (자체 GAS 없음 · 엑셀은 기기 안에서만 처리) | ❌ 필요 없음 | | | 등록부 주소만 (app=`awards`) | 높음 | 확인 필요: 공용 등록부 GAS의 APPS에 `awards`가 들어 있는지 |
 | 성적 계산기 | `Cheon-R-exam-grade-calculator.html` | 짝 시트 없음 | ❌ | | | 등록부 주소만 | 모름 | 자체 GAS가 없을 수도 있음 |
 
 ## 참고: 단독 스크립트 (`clasp list`에 나오는 것)

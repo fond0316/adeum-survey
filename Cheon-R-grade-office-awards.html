@@ -12,6 +12,7 @@
 <meta name="twitter:image" content="https://fond0316.github.io/adeum-survey/Cheon-R-og2.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>/* 엑셀 도구가 학교망 등에서 막히면 다른 주소(jsdelivr)에서 한 번 더 불러와요 */window.XLSX||document.write('<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"><\/script>')</script>
 <style>
 :root{
   --main:#9B8EC4; --main-d:#7C6FA8; --main-l:#E9E5F5; --bg:#F4F2FA; --card:#fff;
@@ -560,7 +561,7 @@ input[type=password]{border:1.5px solid var(--line);border-radius:10px;padding:1
     <input type="text" id="rgName" maxlength="20" autocomplete="off" placeholder="예) 수학샘, mathT">
     <div id="rgTeacher"><span class="rglab">학교 지역 · 학교급 <small>(학교 이름은 받지 않아요)</small></span>
       <div class="rgtwo"><select id="rgRegion" aria-label="지역"></select><select id="rgLevel" aria-label="학교급"></select></div></div>
-    <span class="rglab">사용 목적 <small>(1개 선택)</small></span><div class="rgchips" id="rgPurposes"></div>
+    <span class="rglab">사용 목적 <small>(여러 개 고를 수 있어요)</small></span><div class="rgchips" id="rgPurposes"></div>
     <label class="rgagree"><input type="checkbox" id="rgAgree"><span>[필수] 개인정보 수집·이용에 동의해요</span></label>
     <details class="acc" style="margin-top:8px"><summary>수집·이용 안내 보기</summary><div class="in" style="font-size:13.5px;line-height:1.65"><ul style="margin:0;padding-left:20px">
       <li><b>받는 정보</b>: 구분, 아이디, 사용 목적, (교사) 학교의 지역·학교급, 접속한 날짜·횟수, 동의한 시각</li>
@@ -2899,11 +2900,11 @@ const POS_KEYS=[['no','상장번호'],['title','상 장'],['affil','반(소속)'
 const DEF_TPL={no:'제{번호}호',title:'상   장',affil:'{학년}학년 {반}반',name:'성명 {이름}',award:'교과우수상({교과})',body:'위 학생은 한 학기동안 위의 교과에서 우수한 성적을 거두었으므로 이 상장을 줌',date:'{날짜}',issuer:'{발급자}'};
 function defSettings(){
   return {
-    year:2026,grade:1,term:'2',awardDate:'',issuer:'해성여자고등학교장 정희전',numDigits:5,
+    year:2026,grade:1,term:'2',awardDate:'',issuer:'',numDigits:5,
     tpl:Object.assign({},DEF_TPL),font:'gungseo',border:'0',
     seal:{show:'1',x:0,y:0,size:22.8,img:''},
     pos:{no:[0,0],title:[0,0],affil:[0,0],name:[0,0],award:[0,0],body:[0,0],date:[0,0],issuer:[0,0]},
-    minutes:{date:'',start:'12:00',end:'12:10',place:'회의실',attendees:'김현아, 송재혁, 문현필, 천아름, 서지석, 강바다, 이시아, 조효빈',recorder:'천아름',topic:'',remark:'',pct:5,reflect:'반영'},
+    minutes:{date:'',start:'12:00',end:'12:10',place:'회의실',attendees:'',recorder:'',topic:'',remark:'',pct:5,reflect:'반영'},
     mode:'subject',att:defAtt()
   };
 }
@@ -3400,10 +3401,10 @@ const A_PH=['{번호}','{학년}','{반}','{출석번호}','{이름}','{날짜}'
 function defAttTpl(){return {no:'제{번호}호',title:'상    장',affil:'제 {학년}학년 {반}반',name:'{이름}',award:'1년 개근상',body:'위 학생은 1년 동안 개근하였으므로 이 상장을 수여함',date:'{날짜}',issuer:'{발급자}'}}
 function defAtt(){
   return {
-    year:2026,grade:1,awardDate:'',issuer:'해성여자고등학교장 정희전',numDigits:5,
+    year:2026,grade:1,awardDate:'',issuer:'',numDigits:5,
     tpl:defAttTpl(),font:'gungseo',border:'0',seal:{show:'1',x:0,y:0,size:22.8},
     pos:{no:[0,0],title:[0,0],award:[0,0],affil:[0,0],name:[0,0],body:[0,0],date:[0,0],issuer:[0,0]},
-    minutes:{date:'',start:'',end:'',place:'회의실',attendees:'김현아, 송재혁, 문현필, 천아름, 서지석, 강바다, 이시아, 조효빈',recorder:'천아름',topic:'',remark:'',reflect:'반영',label:'1년개근상'}
+    minutes:{date:'',start:'',end:'',place:'회의실',attendees:'',recorder:'',topic:'',remark:'',reflect:'반영',label:'1년개근상'}
   };
 }
 function afmtNum(v){const s=String(v==null?'':v).trim();if(!s)return '';return /^\d+$/.test(s)?pad(s,S.att.numDigits):s}
@@ -3784,18 +3785,19 @@ function rgShowGate(){
 }
 function rgRenderGate(){
   rg$('rgKinds').innerHTML=RG_KINDS.map((k,i)=>rgChip(k,RGS.kind===k,`rgPickK(${i})`)).join('');
-  rg$('rgPurposes').innerHTML=RG_PURPOSES.map((p,i)=>rgChip(p,RGS.purpose===p,`rgPickP(${i})`)).join('');
+  rg$('rgPurposes').innerHTML=RG_PURPOSES.map((p,i)=>rgChip(p,rgPList().indexOf(p)>=0,`rgPickP(${i})`)).join('');
   rg$('rgTeacher').classList.toggle('rghide',RGS.kind!=='교사');
 }
 function rgPickK(i){RGS.kind=RG_KINDS[i];rgRenderGate()}
-function rgPickP(i){RGS.purpose=RG_PURPOSES[i];rgRenderGate()}
+function rgPList(){return String(RGS.purpose||'').split(/\s*,\s*/).filter(x=>RG_PURPOSES.indexOf(x)>=0)}   // 사용 목적은 여러 개를 쉼표로 이어 보내요 (등록부 awPurposes_와 같은 방식)
+function rgPickP(i){const t=RG_PURPOSES[i],a=rgPList(),k=a.indexOf(t);k>=0?a.splice(k,1):a.push(t);RGS.purpose=RG_PURPOSES.filter(x=>a.indexOf(x)>=0).join(', ');rgRenderGate()}
 function rgRegParams(reg){return{action:'register',app:RG_APP,id:RGS.iid,name:reg.name,kind:reg.kind,region:reg.region,level:reg.level,purpose:reg.purpose,agree:'1',from:reg.from||''}}
 async function rgSubmitReg(){
   const name=rg$('rgName').value.trim();
   RGS.region=rg$('rgRegion').value;RGS.level=rg$('rgLevel').value;
   if(!name){rgMsg('rgRegMsg','아이디를 적어 주세요. (실명 대신 아이디를 권해요)');return}
   if(RGS.kind==='교사'&&(!RGS.region||!RGS.level)){rgMsg('rgRegMsg','지역과 학교급을 골라 주세요.');return}
-  if(!RGS.purpose){rgMsg('rgRegMsg','사용 목적을 1개 골라 주세요.');return}
+  if(!RGS.purpose){rgMsg('rgRegMsg','사용 목적을 1개 이상 골라 주세요.');return}
   if(!rg$('rgAgree').checked){rgMsg('rgRegMsg','개인정보 수집·이용에 동의해야 등록할 수 있어요.');return}
   const old=rgGet(RG_K.reg,null);
   const reg={kind:RGS.kind,name,region:RGS.kind==='교사'?RGS.region:'',level:RGS.kind==='교사'?RGS.level:'',purpose:RGS.purpose,agreeAt:(old&&old.agreeAt)||rgKstNow(),from:rgGet(RG_K.from,''),sent:false};
@@ -3875,10 +3877,10 @@ function rgPriv(){
 /* ----- 💬 후기 · 별점 · 개선점 ----- */
 function rgOkList(){
   const k=(rgGet(RG_K.reg,null)||{}).kind;
-  return k==='교사'?[['name','이름 공개'],['anon','이름 없이'],['no','쓰지 말아주세요']]:[['anon','이름 없이'],['no','쓰지 말아주세요']];
+  return k==='교사'?[['name','아이디 공개해도 돼요'],['anon','아이디 없이 써도 돼요'],['no','쓰지 말아주세요']]:[['anon','아이디 없이 써도 돼요'],['no','쓰지 말아주세요']];
 }
 function rgOpenReview(){
-  RGS.rv={rate:0,pick:[],other:false,low:[],lowOther:false,kind:'',ok:'no',busy:false};
+  RGS.rv={rate:0,pick:[],other:false,low:[],lowOther:false,kind:'',ok:'anon',busy:false};
   rg$('rgBanner').classList.add('rghide');
   rg$('rgOv').innerHTML=`<div class="rgov"><div class="rgbox">
     <h3>💬 후기·별점·개선점</h3><p class="rghint" style="margin:0 0 6px">써 주신 의견은 앱을 더 좋게 만드는 데 쓰여요. 1분이면 충분해요 🙂</p>
@@ -3888,7 +3890,7 @@ function rgOpenReview(){
     <label class="rglab" for="rgOne">한줄 후기 <small>(선택 · 80자)</small></label><textarea id="rgOne" maxlength="80" rows="2" placeholder="한 줄로 소감을 남겨 주세요"></textarea>
     <span class="rglab">이런 점이 개선되면 좋겠어요 <small>(선택 · 200자)</small></span><div class="rgchips" id="rgRKinds"></div><textarea id="rgImp" maxlength="200" rows="3" style="margin-top:8px" placeholder="불편했던 점, 있었으면 하는 기능 등을 편하게 적어 주세요"></textarea>
     <span class="rglab">소개 자료에 써도 될까요?</span><div class="rgchips" id="rgOkChips"></div>
-    <p class="rghint" style="margin:6px 0 0">기본은 <b>쓰지 말아주세요</b>예요. 허락해 주신 경우에만 포트폴리오·소개 자료에 인용해요.</p>
+    <p class="rghint" style="margin:6px 0 0">기본은 <b>아이디 없이 써도 돼요</b>예요. 바꾸고 싶으면 다른 걸 눌러 주세요. 허락해 주신 경우에만 포트폴리오·소개 자료에 인용해요.</p>
     <div class="rgrow" style="margin-top:12px"><button class="btn pri" id="rgRvSend" onclick="rgSendReview()">보내기</button><button class="btn" onclick="rgCloseOv()">닫기</button></div><div class="rgmsg" id="rgRvMsg"></div></div></div>`;
   rgRenderRv();
 }
@@ -3939,7 +3941,8 @@ function rgLoginOrGo(){
     <div class="rgrow" style="margin-top:12px"><button class="btn pri" id="rgLoginBtn" onclick="rgDoLogin()">들어가기</button><button class="btn" onclick="rgCloseOv()">닫기</button></div>
     <div class="rgmsg" id="rgLoginMsg"></div>
     <p class="rghint">처음 사용하는 비밀번호는 앱 이름(영문 소문자, 띄어쓰기 없이 <b>${RG_INIT_PW}</b>)이에요. 처음 들어가면 바로 바꾸게 돼요.</p>
-    <p class="rghint" style="margin-top:6px">비밀번호를 잊었다면 브라우저의 이 사이트 데이터를 지우면 처음 비밀번호로 돌아가요. (이 기기에 저장된 설정도 함께 지워져요)</p></div></div>`;
+    <p class="rghint" style="margin-top:6px">비밀번호를 잊었다면 브라우저의 이 사이트 데이터를 지우면 처음 비밀번호로 돌아가요. (이 기기에 저장된 설정도 함께 지워져요)</p>
+    <p class="rghint" style="margin-top:6px;color:var(--warn)">⚠️ 이 앱은 비밀번호를 서버에 따로 보관하지 않아서 개발자도 찾아 드릴 수 없어요. 사이트 데이터를 지우면 사용자 등록과 이 기기에 저장된 설정(학교장 이름·상장 문구·인쇄 위치·직인 등)도 모두 지워져요.</p></div></div>`;
   setTimeout(()=>{const i=rg$('rgPwIn');i&&i.focus()},50);
 }
 async function rgDoLogin(){
@@ -3954,6 +3957,7 @@ function rgGoAfter(){if(RGS.after==='own'){RGS.after='';rgOwnShow()}else rgAdmSh
 function rgNewPwBox(){
   rg$('rgOv').innerHTML=`<div class="rgov"><div class="rgbox"><h3>새 비밀번호 정하기</h3>
     <p class="rghint" style="margin:0 0 8px">처음 비밀번호는 누구나 알 수 있어요. 나만 아는 비밀번호로 바꿔 주세요. (4자 이상)</p>
+    <p class="rghint" style="margin:0 0 8px;color:var(--warn)">⚠️ 비밀번호는 이 기기에만 저장되고 서버에는 없어요. 잊으면 찾을 방법이 없으니 꼭 메모해 두세요.</p>
     <span class="rglab">새 비밀번호</span><input type="password" id="rgNp1" autocomplete="off">
     <span class="rglab">새 비밀번호 확인</span><input type="password" id="rgNp2" autocomplete="off" onkeydown="if(event.key==='Enter')rgSaveFirstPw()">
     <div class="rgrow" style="margin-top:12px"><button class="btn pri" onclick="rgSaveFirstPw()">변경하고 시작하기</button><button class="btn" onclick="rgSessSet(RG_K.adm,'');rgCloseOv()">나가기</button></div><div class="rgmsg" id="rgNpMsg"></div></div></div>`;
@@ -4102,6 +4106,13 @@ function rgOwnPng(){
   c.toBlob(b=>rgDownload(b,'학년부기획상장메이커_이용현황.png'));
 }
 
+/* ----- 엑셀 도구(XLSX)를 끝내 못 불러왔을 때 안내 (두 주소 모두 막힌 경우) ----- */
+window.addEventListener('load',()=>{
+  if(window.XLSX)return;
+  const d=document.createElement('div');d.className='rgbanner';d.setAttribute('role','alert');
+  d.innerHTML='<span>⚠️ 엑셀 도구를 불러오지 못해서 지금은 명단 엑셀을 올릴 수 없어요. 학교 인터넷에서 막혔을 수 있어요. 새로고침하거나 다른 인터넷(휴대폰 핫스팟 등)으로 다시 열어 주세요.</span><span class="rgrow"><button class="btn pri" onclick="location.reload()">새로고침</button></span>';
+  const h=document.querySelector('header.top');h?h.after(d):document.body.prepend(d);
+});
 init();
 initAttend();
 initVerify();

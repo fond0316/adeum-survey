@@ -7,6 +7,7 @@
  * 사용법 (저장소 루트에서)
  *   node tools/launcher-apps.mjs key '<런처 🔐 Claude 열쇠에서 복사한 글>'
  *   node tools/launcher-apps.mjs add '{"url":"https://fond0316.github.io/adeum-survey/…html","name":"앱 이름","icon":"📝","type":"개인용","exec":"https://script.google.com/…/exec","memo":""}'
+ *   이름 바꾸기: add 에 "renameFrom":"지금 시트에 있는 이름" 을 함께 넣어요 (띄어쓰기는 무시하고 비교)
  *   node tools/launcher-apps.mjs del 'https://fond0316.github.io/adeum-survey/…html'
  *   node tools/launcher-apps.mjs info
  */
@@ -56,7 +57,7 @@ if (cmd === 'key') {
     if (!x || !/^https?:\/\/\S+$/i.test(x.url || '')) die('url 은 http(s):// 로 시작해야 해요.');
     if (!x.name) die('name 이 필요해요.');
     if (x.exec && !GAS_RE.test(x.exec)) die('exec 는 https://script.google.com/…/exec 형태여야 해요.');
-    x = { url: x.url, name: x.name, icon: x.icon || '📱', type: x.type === '배포용' ? '배포용' : '개인용', exec: x.exec || '', memo: x.memo || '' };
+    x = { url: x.url, name: x.name, icon: x.icon || '📱', type: x.type === '배포용' ? '배포용' : '개인용', exec: x.exec || '', memo: x.memo || '', renameFrom: x.renameFrom || '' };   // renameFrom: 시트 앱 이름이 이 이름일 때만 name 으로 바꿔요 (런처가 한 번 시트에 저장)
   } else {
     if (!/^https?:\/\/\S+$/i.test(arg || '')) die('del 뒤에는 앱 링크를 넣어 주세요.');
     x = { url: arg, del: true };

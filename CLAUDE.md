@@ -162,10 +162,12 @@
   2) 학부모상담예약 — app 값 `consult` · 후기 탭 `후기_상담예약` · 일별 탭 `일별_상담예약`
   3) ACTIVITY CHECK — app 값 `activity` · 후기 탭 `후기_활동점검` · 일별 탭 `일별_활동점검` · 학생 후기 탭 `학생후기_활동점검` · 학생 접속 탭 `학생접속_활동점검`
   4) KCSAT 감독 호출 보드 — app 값 `kcsat` · 후기 탭 `후기_KCSAT` · 일별 탭 `일별_KCSAT` · 사용 규모 탭 `사용규모_KCSAT`
+  5) 학년부 기획 상장 메이커(상장메이커) — app 값 `awards` · 후기 탭 `후기_상장메이커` · 일별 탭 `일별_상장메이커` · 사용목적은 여러 개를 쉼표로 받음
 - 등록부 구조: 사용자 탭 맨 끝 `앱이름` 열 / 앱마다 후기 탭·일별 탭 분리 / 후기 받기 스위치는 앱별(`후기받기`, `후기받기_consult`…) / `관리자설치ID`는 앱마다의 설치ID를 쉼표로 이어 적음
 - 새 앱을 만들 때: ① GAS의 `APPS`에 항목 추가 ② 새 앱 HTML이 등록부로 보내는 모든 요청에 `app` 값 포함 ③ GAS 맨 위 '사용 앱 목록' 한 줄 추가 ④ 이 지침의 위 목록 한 줄 추가 ⑤ "수정 배포"
 - 등록부 GAS를 고칠 때는 항상 **최신 `Cheon-R-registry-GAS.gs`에서 시작**. 클래스보드 등 특정 앱만 보고 옛 파일에서 고치면 다른 앱 기능이 사라지므로 금지. 앱 작업 중 등록부 수정이 필요하면 먼저 알리기.
 - 등록부 코드 교체 전에는 등록부 스프레드시트 사본 백업, 교체 직후 기존 앱(클래스보드) 로그인 확인.
+  - 백업은 Claude가 함: 등록부 GAS 맨 위 `BACKUP_TAG`를 바꿔 배포하면, 새 코드가 처음 실행될 때 시트를 고치기 전에 `[백업] 시트이름 날짜 (태그)` 사본을 아듬샘 드라이브에 자동으로 만듦. 확인은 `?action=backupInfo` (설정 탭 백업태그·백업시각·백업오류). "백업해줘"도 태그만 바꿔 배포하면 됨.
 - 앱 쪽 필수: 등록부 `REGISTRY_URL`은 앱 HTML에 두고, `app` 값은 앱마다 고정(예: `consult`). 설치ID는 앱의 GAS에서 만든 값 사용.
 
 ### 3. 개인정보 수집·이용 동의
@@ -230,6 +232,7 @@
 | 앱 | HTML | GAS 폴더 | 스크립트 ID | 웹앱 배포 ID (수정 배포용) |
 |---|---|---|---|---|
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` (@7 기준) |
+| 사용자 등록부 (공용) | 여러 앱 (`Cheon-R-registry-GAS.gs`) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
 
 ## 📌 Claude가 먼저 알려줄 것 (아듬샘은 기억 안 해도 됨)
 - 앱 GAS 작업을 시작할 때 docs/앱-GAS-목록.md에 스크립트 ID가 비어 있으면: "그 앱 시트 → 확장 프로그램 → Apps Script → 편집기 주소창을 통째로 복사해서 붙여 주세요"라고 안내하고, 주소에서 ID를 뽑아 표를 채운다.
@@ -237,6 +240,7 @@
 - 새 PC에서 node·git·clasp 로그인이 없으면 두 번째 PC 세팅 절차(Node.js 설치 → git 설치 → clasp login + 깃허브 로그인)를 먼저 안내하고 순서대로 진행.
 - 0413이 남은 파일을 수정할 때는 0413 정리도 같이 할지 먼저 묻는다.
 - 확인 질문이 보류된 앱(등록부·ACTIVITY·KCSAT·생기부 AI·섬 탈출·수학탐구실·학생상담)을 작업할 때는 그 앱의 보류 질문부터 꺼낸다.
+- clasp 세팅을 이어서 할 때는 `docs/clasp-인수인계.md`를 먼저 읽고, 남은 앱 순서대로 진행한다. 한 앱 끝날 때마다 그 파일도 갱신.
 
 ---
 
@@ -260,7 +264,7 @@
 | 9 | 수능감독 | `Cheon-R-KCSAT-call-board.html` (+`.gs`) | KCSAT 감독 호출 보드 |
 | 10 | 학급활동기록 | `Cheon-R-class-study.html` (+`-GAS.gs`) | 🌟 아듬's 학급활동기록 2026 (시트 이름은 '자율스터디') |
 | 11 | 경력노트 | `Cheon-R-career.html` (+`_gas.gs`) | 경력 노트 |
-| 12 | 상장메이커 | `Cheon-R-grade-office-awards.html` | 🌟 아듬's 학년부 기획 상장 메이커 |
+| 12 | 상장메이커 (런처 카드: 학년부기획(상장메이커)) | `Cheon-R-grade-office-awards.html` | 🌟 아듬's 학년부 기획 상장 메이커 |
 | 13 | 등급계산기 | `Cheon-R-exam-grade-calculator.html` | 🌟 등급계산기 |
 | 14 | 수학탐구실 | `Cheon-R-MATH-EXPLORER-v1.html` | 🌟 아듬's 수학탐구실 |
 | 15 | 섬탈출 | `Cheon-R-island-escape.html` | 🏝️ 섬탈출원정대 |
@@ -273,7 +277,7 @@
 | 22 | 릴스편집기 | `Cheon-R-reels-editor.html` | 릴스 편집 스튜디오 |
 | 23 | 삿포로여행 | `Cheon-R-sapporo-trip.html` | 삿포로 5박 6일 여행 플랜 |
 | 24 | 삿포로쇼핑 | `Cheon-R-sapporo-shopping.html` | 삿포로 쇼핑리스트 |
-| 25 | 등록부 | `Cheon-R-registry-GAS.gs` (공용 원본, 저장소엔 옛 이름 `Cheon-R-class-board-registry-GAS.gs`만 있음 → 2-1 참조) | 사용자 등록부 GAS |
+| 25 | 등록부 | `Cheon-R-registry-GAS.gs` (공용 원본 · clasp 폴더 `gas/registry/` → 2-1 참조) | 사용자 등록부 GAS |
 
 ---
 
@@ -281,5 +285,6 @@
 - 런처(`Cheon-R-Apps-launcher.html`)는 시트 목록 + 저장소의 `Cheon-R-launcher-apps.json`을 합쳐 보여줌. **아듬샘 목록(시트)이 항상 우선**, 파일은 시트에 없는 앱 추가 + 시트 앱의 빈 GAS 주소·메모 채우기만.
 - 파일은 공개 저장소지만 항목은 암호화돼 있음(런처 비번으로만 열림). Claude는 비번 없이 `node tools/launcher-apps.mjs add '{"url":…,"name":…,"icon":…,"type":"개인용","exec":"…/exec"}'` 로 덧붙이기만 함. 내용은 다시 못 읽으니 무엇을 넣었는지는 커밋 메시지에 앱 이름만 적기(GAS 주소는 적지 않기).
 - 같은 링크로 다시 add 하면 마지막 항목이 이김(수정 시 모든 칸 다시 적기). 숨김은 `del '<링크>'`.
+- 이름 바꾸기: add 에 `"renameFrom":"지금 시트에 있는 이름"`을 함께 넣으면, 시트 앱 이름이 그 이름일 때만(띄어쓰기 무시) 새 이름으로 바뀌고 관리 모드에서 시트에도 한 번 저장됨. 아듬샘이 이미 다른 이름으로 바꿨으면 건드리지 않음.
 - 열쇠: 아듬샘이 런처 관리 모드 → 🔐 Claude 열쇠 → 복사한 글을 주면 `node tools/launcher-apps.mjs key '<글>'`. 런처 비번을 바꾸면 새로 잠근 열쇠 글을 다시 받아 같은 명령으로 등록.
 - 켜기/끄기: 런처 🔐 Claude 관리 창의 스위치. 꺼짐은 아듬샘 시트에 🤖 스위치 줄(📦보관)로 저장돼서 Claude가 바꿀 수 없음. 꺼져 있으면 런처가 파일을 반영하지 않으니, 앱을 넣어도 안 보인다고 먼저 알릴 것.

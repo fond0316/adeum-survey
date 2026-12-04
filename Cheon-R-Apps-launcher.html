@@ -1557,5 +1557,35 @@ write = function(params){
   $('keyBtn').addEventListener('click', async () => { paintSw(); await fileLoad(); paintSw(); });
 })();
 </script>
+<script>
+/* ===== [추가] 🤖 Claude 이름 바꾸기 (renameFrom) =====
+ * Claude 목록 파일 항목에 renameFrom(지금 이름)이 있으면, 시트에 있는 같은 링크 앱의 이름이 그 이름과 같을 때만 새 이름으로 바꿔요.
+ * 관리 모드에서는 ✏️ 수정 → 저장과 똑같은 길로 시트에도 한 번 저장해요. 아듬샘이 이미 다른 이름으로 바꿨으면 건드리지 않아요.
+ * 🔐 Claude 관리가 꺼져 있으면 아무것도 안 해요. 기존 코드는 고치지 않고 fileMerge만 한 겹 더 감싸요. */
+const clRnDone = new Set();
+function clNz(t){ return String(t || '').replace(/\s+/g, ''); }
+const _fileMerge2 = fileMerge;
+fileMerge = function(){
+  _fileMerge2();
+  if (clOffRow || !fileItems || !fileItems.length) return;
+  const todo = [];
+  for (const x of fileItems) {
+    if (!x || !x.renameFrom || !x.name) continue;
+    const a = apps.find(y => y && !y._file && fBase(y.url) === fBase(x.url));
+    if (a && clNz(a.name) === clNz(x.renameFrom) && clNz(a.name) !== clNz(x.name)) { a.name = x.name; todo.push(a); }
+  }
+  if (todo.length && admin) setTimeout(() => clRnSave(todo), 300);
+};
+async function clRnSave(list){
+  for (const a of list) {
+    const k = fBase(a.url); if (clRnDone.has(k)) continue; clRnDone.add(k);
+    if (busy || !$('ovForm').classList.contains('hide')) return;   // 다른 작업 중이면 이번엔 화면에만 바꿔 둬요
+    openForm(a); $('fName').value = a.name;
+    await $('fSave').onclick();
+    if (!$('ovForm').classList.contains('hide')) { closeForm(); toast('이름 바꾸기를 시트에 저장하지 못했어요. ✏️ 수정에서 직접 저장해 주세요'); return; }
+    toast('🤖 Claude가 “' + a.name + '”(으)로 이름을 바꿨어요');
+  }
+}
+</script>
 </body>
 </html>
