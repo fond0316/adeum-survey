@@ -16774,6 +16774,72 @@ window.fetch=function(url,opt){
 })();
 </script>
 <script>
+/* ══ [동아리 소감 문장 모양] (추가 모듈 · 기존 코드 수정 없음 · 동아리 결과 안정화 모듈보다 안쪽)
+   - 학생 소감 한 문장을 '(계기 장면)을 통해 (자신의 ~이 ~된 것) 같아 (감정)을 느꼈음을 밝힘.' 모양으로
+     예: '친구들이 창의수학 문제를 해결하는 모습을 통해 자신의 의도와 창의성이 잘 전달된 것 같아 뿌듯함을 느꼈음을 밝힘.'
+   - '~했음을 느꼈음을 밝힘'처럼 사실을 느낌으로 감싼 어색한 꼴 금지
+   - 학생 입장 문장('소중한 경험이 됨')은 '소중한 경험이 되었음을 밝힘'처럼 '~음을 밝힘'으로 (글 전체 최대 2번, 결과 코드 보정 포함)
+   - 이 소감 문장 안의 '자신의'·'뿌듯함' 등은 허용 (자체점검 '학생 시점' 경고에서도 제외) ══ */
+(function(){
+"use strict";
+var CPRE="당신은 한국 고등학교 생활기록부 작성 전문 장학사입니다.\n정규교육과정 내 동아리활동";
+var RPRE="당신은 고등학교 생활기록부 동아리활동 특기사항 점검관입니다.";
+var FORM="소감 문장은 '(학생이 본 계기 장면)을 통해/보며 (자신의 ~이 ~된 것) 같아 (뿌듯함·보람·즐거움 등)을 느꼈음을 밝힘.'처럼 계기 + 학생의 생각 + 감정을 한 문장으로 이음. 예: '친구들이 창의수학 문제를 해결하는 모습을 통해 자신의 의도와 창의성이 잘 전달된 것 같아 뿌듯함을 느꼈음을 밝힘.' 이 소감 문장 안에서만 '자신의'와 감정어를 쓸 수 있음. '문제의 의도를 잘 전달했음을 느꼈음을 밝힘'처럼 사실을 느낌으로 감싼 어색한 꼴은 금지. 학생 입장의 문장(학생의 생각·깨달음·의미 부여: '소중한 경험이 됨', '~이 향상됨을 깨달음')은 사실처럼 끝내지 말고 반드시 '소중한 경험이 되었음을 밝힘', '~을 깨달았음을 밝힘'처럼 '~음을 밝힘'으로 끝냄. 이런 '밝힘' 문장은 글 전체에서 최대 2번";
+var G=[
+ ["③ 학생 소감: 입력 자료에 있을 때만, 한 번 '~을 느꼈음을 밝힘'.","③ 학생 소감: 입력 자료에 있을 때만, 한 번. "+FORM+"."],
+ ["주어·이름 생략('학생의', '자신이', '그는' 금지).","주어·이름 생략('학생의', '자신이', '그는' 금지. 단, 소감 문장 안의 '자신의 ~'는 허용)."],
+ ["(나) 학생 소감은 글 전체에서 딱 한 번, 학생이 밝힌 말로: '~을 느꼈음을 밝힘' 또는 '~을 깨달았음을 언급함'","(나) 학생 입장의 소감·깨달음은 학생이 밝힌 말로, 글 전체에서 최대 2번: '~을 느꼈음을 밝힘', '~되었음을 밝힘', '~을 깨달았음을 언급함'"],
+ ["1. 학생이 쓴 생각을 사실처럼 옮긴 문장이 없는가, 소감은 한 번인가","1. 학생 입장 문장('소중한 경험이 됨' 등)이 사실처럼 끝나지 않고 '~음을 밝힘'으로 끝나는가, '밝힘' 문장은 2번 이하인가"]
+];
+var R4=["이 2번 이상 → 가장 중요한 1번만 '~을 느꼈음을 밝힘' 형태로 남김.","이 3번 이상이면 가장 중요한 2번까지만 '~을 느꼈음을 밝힘/~되었음을 밝힘' 형태로 남김. '소중한 경험이 됨', '~을 깨달음'처럼 학생 입장인데 사실처럼 끝난 문장은 '~되었음을 밝힘', '~깨달았음을 밝힘'으로 바꿈."];
+var RADD="12) 학생 소감 문장 모양 → "+FORM+". '밝힘' 문장이 3개 이상이면 중요한 2개만 남기고 나머지는 지우거나 교사가 본 행동으로 바꿈\n";
+var RKEEP="- '~느꼈음을 밝힘'으로 끝나는 소감 문장 한 개 안의 '자신의', '뿌듯함·보람·즐거움'은 학생이 밝힌 말이므로 셀프 생기부로 보지 말고 그대로 둠\n";
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  try{
+    if(String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("동아리활동")>=0){
+      var x=JSON.parse(opt.body),s=x.messages&&x.messages[0],ch=false;
+      if(s&&s.role==="system"&&typeof s.content==="string"){
+        if(s.content.indexOf(CPRE)===0){G.forEach(function(p){if(s.content.indexOf(p[0])>=0){s.content=s.content.split(p[0]).join(p[1]);ch=true;}});}
+        else if(s.content.indexOf(RPRE)===0&&s.content.indexOf("12) 학생 소감 문장 모양")<0&&s.content.indexOf("\n## 지킬 것\n")>=0){
+          s.content=s.content.split(R4[0]).join(R4[1]);
+          s.content=s.content.replace("\n## 지킬 것\n",RADD+"\n## 지킬 것\n"+RKEEP);ch=true;
+        }
+      }
+      if(ch)opt=Object.assign({},opt,{body:JSON.stringify(x)});
+    }
+  }catch(e){}
+  var isC=false;try{isC=String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("동아리활동")>=0&&/"content":"당신은 (한국 고등학교 생활기록부 작성 전문 장학사입니다.\\n정규교육과정 내 동아리활동|고등학교 생활기록부 동아리활동 특기사항 점검관|생활기록부 동아리활동 특기사항의 분량만)/.test(opt.body);}catch(e){}
+  if(!isC)return _f.call(this,url,opt);
+  return _f.call(this,url,opt).then(async function(res){
+    try{
+      if(!res.ok)return res;
+      var data=await res.clone().json(),m=data&&data.choices&&data.choices[0]&&data.choices[0].message;
+      if(!m||typeof m.content!=="string")return res;
+      var nc=m.content.replace(/((?:소중한|값진|의미 있는|뜻깊은|특별한)\s*경험이\s*)됨(?=\s*(\.|\\?\"|$))/g,"$1되었음을 밝힘");
+      if(nc===m.content)return res;
+      m.content=nc;
+      return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:{"Content-Type":"application/json"}});
+    }catch(e){return res;}
+  });
+};
+/* 자체점검: '~느꼈음을 밝힘' 소감 문장 안의 감정어만 있으면 '학생 시점 서술' 경고를 빼줌 */
+var BAD=/깨달|느꼈|느끼|뿌듯|자부심|보람|생각이 (들|듦)/;
+var _sc=window.scCheck;
+if(typeof _sc==="function")window.scCheck=function(text){
+  var r=_sc.apply(this,arguments);
+  try{
+    if(Array.isArray(r)&&r.some(function(n){return String(n).indexOf("학생 시점 서술")===0;})){
+      var t=String(text||"").replace(/\*\*/g,"");
+      var rest=t.split(/(?<=[.。])\s*/).filter(function(sn){return !/(느꼈|깨달았|되었)음을\s*(밝힘|언급함)/.test(sn);}).join(" ");
+      if(!BAD.test(rest))r=r.filter(function(n){return String(n).indexOf("학생 시점 서술")!==0;});
+    }
+  }catch(e){}
+  return r;
+};
+})();
+</script>
+<script>
 /* ══ [동아리 결과 안정화] (추가 모듈 · 기존 코드 수정 없음 · 동아리 정리본·자동점검보다 안쪽에 있어야 함)
    ① 같은 학생을 다시 돌려도 결과가 크게 흔들리지 않게 동아리 생성 온도 0.7 → 0.4, 자동점검 0.2
    ② 자동점검 체크리스트 보강: 따옴표만 빠진 학생 말, '그들의', '인상적임' 문장 누락, 끝에서 역량 반복, '~다.' 끝맺음 금지
