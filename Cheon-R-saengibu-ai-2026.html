@@ -17318,7 +17318,8 @@ if(typeof _o==="function")window.cHwOpen=function(){var r=_o.apply(this,argument
 <script>
 /* ══ [활동지 자료 내용 보기 + 강조 체크] (추가 모듈 · 기존 코드 수정 없음)
    - 활동지 한번에 올리기(엑셀·PDF)로 들어간 자료는 학생 📎 자료 칸 아래에 읽은 내용을 칸별로 보여줌
-   - 칸마다 ⭐ 강조 체크 → 체크한 칸은 세특 생성 때 '교사 강조' 표시가 붙어 꼭 구체적으로 반영됨 ══ */
+   - 칸마다 ⭐ 강조 체크 → 체크한 칸은 세특 생성 때 '교사 강조' 표시가 붙어 꼭 구체적으로 반영됨
+   - 칸마다 ✏️ 고치기 → 잘못 읽힌 글자를 바로 고치면 세특 생성 자료에도 그대로 반영됨 ══ */
 (function(){
 "use strict";
 var TAG="[⭐ 교사 강조 — 이 칸의 내용은 세특에 꼭 구체적으로 살려 쓸 것]";
@@ -17355,14 +17356,20 @@ function _paint(){
       +'<b>'+(open?'▼':'▶')+' 읽은 내용 보기</b><span style="color:#9ca3af;">'+esc(f.name)+'</span>'
       +'<span id="c-hwv-cnt-'+fi+'" style="margin-left:auto;color:#b45309;font-weight:700;">'+(n?"⭐ "+n+"칸 강조":"")+'</span></div>';
     if(open){
-      h+='<div style="padding:0 10px 8px;"><div style="font-size:10.5px;color:#6b7280;margin-bottom:6px;">⭐ 체크한 칸은 세특에 꼭 구체적으로 들어가요. 체크 안 한 칸도 자료로는 쓰여요.</div>'
+      h+='<div style="padding:0 10px 8px;"><div style="font-size:10.5px;color:#6b7280;margin-bottom:6px;">⭐ 체크한 칸은 세특에 꼭 구체적으로 들어가요. 체크 안 한 칸도 자료로는 쓰여요. 잘못 읽힌 글자는 ✏️ 고치기로 바로 고칠 수 있어요.</div>'
         +'<div style="max-height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;">'
         +p.secs.map(function(sec,i){
           var m=sec.match(/^\[([^\]\n]+)\]\n([\s\S]*)$/),title=m?m[1]:"내용",body=m?m[2]:sec,on=!!em[i];
-          return '<label id="c-hwv-'+fi+'-'+i+'" style="display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid '+(on?'#fcd34d':'#e5e7eb')+';border-radius:7px;background:'+(on?'#fffbeb':'#fff')+';cursor:pointer;">'
-            +'<input type="checkbox" '+(on?'checked':'')+' onchange="cHwEmph('+fi+','+i+',this.checked)" style="margin-top:2px;width:16px;height:16px;flex-shrink:0;accent-color:#f59e0b;"/>'
-            +'<div style="min-width:0;"><div style="font-size:11px;font-weight:700;color:#111;margin-bottom:2px;">'+esc(title)+(on?' ⭐':'')+'</div>'
-            +'<div style="font-size:11px;color:#374151;line-height:1.6;white-space:pre-wrap;word-break:break-all;">'+esc(body)+'</div></div></label>';
+          var ed=f.hwEdit===i;
+          return '<div id="c-hwv-'+fi+'-'+i+'" style="display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid '+(on?'#fcd34d':'#e5e7eb')+';border-radius:7px;background:'+(on?'#fffbeb':'#fff')+';">'
+            +'<input type="checkbox" title="강조" '+(on?'checked':'')+' onchange="cHwEmph('+fi+','+i+',this.checked)" style="margin-top:2px;width:16px;height:16px;flex-shrink:0;accent-color:#f59e0b;cursor:pointer;"/>'
+            +'<div style="min-width:0;flex:1;"><div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;"><span style="font-size:11px;font-weight:700;color:#111;">'+esc(title)+(on?' ⭐':'')+'</span>'
+            +(ed?'':'<button type="button" onclick="cHwEditOpen('+fi+','+i+')" style="margin-left:auto;border:1px solid #e5e7eb;background:#fff;border-radius:6px;padding:3px 8px;font-size:10.5px;color:#6b7280;cursor:pointer;font-family:inherit;">✏️ 고치기</button>')+'</div>'
+            +(ed?'<textarea id="c-hwv-ta-'+fi+'-'+i+'" rows="5" style="width:100%;box-sizing:border-box;border:1px solid #93c5fd;border-radius:6px;padding:6px 8px;font-size:11.5px;line-height:1.6;font-family:inherit;resize:vertical;">'+esc(body)+'</textarea>'
+              +'<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:4px;"><button type="button" onclick="cHwEditCancel('+fi+')" style="border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:6px 12px;min-height:32px;font-size:11px;cursor:pointer;font-family:inherit;">취소</button>'
+              +'<button type="button" onclick="cHwEditSave('+fi+','+i+')" style="border:none;background:#2563eb;color:#fff;border-radius:6px;padding:6px 12px;min-height:32px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;">저장</button></div>'
+              :'<div style="font-size:11px;color:#374151;line-height:1.6;white-space:pre-wrap;word-break:break-all;">'+esc(body)+'</div>')
+            +'</div></div>';
         }).join("")+'</div></div>';
     }
     h+='</div>';
@@ -17372,6 +17379,15 @@ function _paint(){
 }
 var _r=window.cRenderStuFiles;
 if(typeof _r==="function")window.cRenderStuFiles=function(){var r=_r.apply(this,arguments);try{_paint();}catch(e){}return r;};
+window.cHwEditOpen=function(fi,i){var s=stu();if(!s||!s.files||!s.files[fi])return;s.files[fi].hwEdit=i;_paint();var t=document.getElementById("c-hwv-ta-"+fi+"-"+i);if(t)t.focus();};
+window.cHwEditCancel=function(fi){var s=stu();if(!s||!s.files||!s.files[fi])return;delete s.files[fi].hwEdit;_paint();};
+window.cHwEditSave=function(fi,i){
+  var s=stu();if(!s||!s.files||!s.files[fi])return;var f=s.files[fi],t=document.getElementById("c-hwv-ta-"+fi+"-"+i);if(!t)return;
+  var p=parse(f),sec=p.secs[i]||"",mm=sec.match(/^\[([^\]\n]+)\]\n/),v=String(t.value||"").trim();
+  p.secs[i]=(mm?"["+mm[1]+"]\n":"")+v;
+  f.hwBase=(p.head?p.head+"\n":"")+p.secs.filter(function(x){return String(x).trim();}).join("\n\n");
+  delete f.hwEdit;rebuild(f);try{cSaveData();}catch(e){}_paint();
+};
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
