@@ -18008,6 +18008,64 @@ window.fetch=async function(url,opt){
 };
 })();
 </script>
+<script>
+/* ══ [동아리·담임 결과 직접 수정] (추가 모듈 · 기존 코드 수정 없음)
+   - 결과 수정 팝업의 본문을 눌러 직접 고칠 수 있게 함 (교과 팝업과 같은 방식)
+   - 고치는 대로 바이트가 바로 바뀌고, 📋 복사는 고친 글을 복사, ✓ 저장은 고친 글을 저장(이력에도 남음)
+   - '수정 비교 표시'로 색칠된 화면에서는 굵게 표시가 빠져 있어 고칠 수 없음 → 비교 표시를 끄면 고칠 수 있다고 안내 ══ */
+(function(){
+"use strict";
+function toText(el){
+  var h=el.innerHTML
+    .replace(/<strong[^>]*>([\s\S]*?)<\/strong>/gi,"**$1**").replace(/<b>([\s\S]*?)<\/b>/gi,"**$1**")
+    .replace(/<div[^>]*><br\s*\/?><\/div>/gi,"\n").replace(/<div[^>]*>/gi,"\n").replace(/<\/div>/gi,"")
+    .replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"")
+    .replace(/&nbsp;/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+  return h.replace(/\*\*\*\*/g,"");
+}
+function bytesOf(s){s=String(s||"").replace(/\*\*/g,"");var b=0;for(var i=0;i<s.length;i++)b+=s.charCodeAt(i)>127?3:1;return b;}
+function byteUI(p,txt,range){
+  try{
+    var bytes=bytesOf(txt),mn=range[0],mx=range[1],ok=bytes>=mn&&bytes<=mx,over=bytes>mx;
+    var info=document.getElementById(p+"-rp-byte-info"),bar=document.getElementById(p+"-rp-byte-bar");
+    if(info){info.textContent=bytes+"B "+(ok?"✓ 적정":over?"⚠ 초과":"⚠ 부족");info.style.color=ok?"#16a34a":over?"#d97706":"#dc2626";}
+    if(bar){bar.style.width=Math.min(100,(bytes/mx)*100)+"%";bar.style.background=ok?"#16a34a":over?"#f59e0b":"#dc2626";}
+  }catch(e){}
+}
+function hint(p,editable){
+  var c=document.getElementById(p+"-rp-content");if(!c)return;
+  var h=document.getElementById(p+"-rp-edit-hint");
+  if(!h){h=document.createElement("div");h.id=p+"-rp-edit-hint";h.style.cssText="font-size:11px;font-weight:600;margin-bottom:8px;padding:6px 10px;border-radius:7px;";c.parentElement.insertBefore(h,c);}
+  if(editable){h.style.background="#f5f3ff";h.style.color="#7c3aed";h.textContent="✏️ 글을 눌러 직접 고칠 수 있어요. 다 고친 뒤 📋 복사 또는 ✓ 저장을 눌러 주세요.";}
+  else{h.style.background="#fffbeb";h.style.color="#92400e";h.textContent="✏️ 직접 고치려면 위의 '수정 비교 표시'를 꺼 주세요.";}
+}
+function setup(p,getDiff,getRange,setText){
+  var c=document.getElementById(p+"-rp-content");if(!c)return;
+  var diff=getDiff();
+  hint(p,!diff);
+  if(diff){c.removeAttribute("contenteditable");c.style.outline="none";c.oninput=null;return;}
+  c.setAttribute("contenteditable","true");c.setAttribute("spellcheck","false");
+  c.style.outline="1px dashed #c4b5fd";c.style.outlineOffset="4px";c.style.borderRadius="4px";c.style.cursor="text";
+  c.oninput=function(){var t=toText(c);setText(t);byteUI(p,t,getRange());};
+}
+/* 동아리 */
+var _cr=window.cRenderResultPopup;
+if(typeof _cr==="function")window.cRenderResultPopup=function(){
+  var r=_cr.apply(this,arguments);
+  try{setup("c",function(){var t=document.getElementById("c-rp-diff-toggle");return !!(t&&t.checked&&typeof cPopupPrevResult!=="undefined"&&cPopupPrevResult);},
+    function(){return cGetByteRange();},function(t){cResult=t;});}catch(e){}
+  return r;
+};
+/* 담임 */
+var _dr=window.dRenderResultPopup;
+if(typeof _dr==="function")window.dRenderResultPopup=function(){
+  var r=_dr.apply(this,arguments);
+  try{setup("d",function(){var t=document.getElementById("d-rp-diff-toggle");return !!(t&&t.checked&&typeof dPopupPrevResult!=="undefined"&&dPopupPrevResult);},
+    function(){return dGetByteRange();},function(t){dResult=t;});}catch(e){}
+  return r;
+};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
