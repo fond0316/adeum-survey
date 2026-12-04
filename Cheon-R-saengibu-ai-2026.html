@@ -16948,6 +16948,12 @@ var OLD_U="※ 첫 문장은 동아리명·동아리 소개로 시작하지 말�
 var NEW_U="※ 첫 문장은 동아리명으로 시작하지 말고, 이 학생이 키운 핵심 역량 1개를 그 근거가 된 활동과 함께 쓸 것 (시스템 지시의 '동아리 첫 문장·흐름' 규칙을 따름). 활동 장면·역할은 두 번째 문장부터";
 var OLD_S="- 학생이 한 활동 또는 맡은 역할의 구체적인 장면으로 시작할 것 (주어 생략)";
 var NEW_S="- 아래 '⛔ 동아리 첫 문장·흐름' 규칙대로 키운 핵심 역량 1개 + 그 근거 활동으로 시작할 것 (주어 생략)";
+var CLUB_FIX="\n## ⛔ 동아리 소감·마무리·군더더기 [최우선 — 위 규칙과 부딪히면 이 규칙을 따름]\n"
++"- 학생 소감은 글 전체에서 한 번만, 학생이 밝힌 말로 쓸 것: '~을 느꼈음을 밝힘', '~을 깨달았음을 언급함'. '뿌듯함을 느꼈고', '~느끼며', '깨닫는 계기가 됨', '~이 가능하다는 점을 느낌'처럼 교사가 학생의 감정·깨달음을 직접 단정하는 문장은 금지\n"
++"- 마지막은 ① 교사의 평가 문장(예: '~하는 모습이 인상적임', '~하는 태도가 돋보임') + ② 이 학생에게서 관찰된 구체 강점과 이어지는 기대 1문장으로 끝낼 것. 기대는 '협력적 의사소통 능력'처럼 앞에서 쓴 이 학생의 역량을 다시 짚어 쓸 것\n"
++"- [금지 마무리] '앞으로도 이러한 태도와 능력은 학업과 진로에 큰 도움이 될 것으로 기대됨', '~에 큰 도움이 될 것으로 기대됨'처럼 어느 학생에게나 붙는 문장, 학업·진로를 끌어오는 기대\n"
++"- 분량을 채우려고 '~하는 시간을 가짐', '~의 중요성을 알게 됨', '특히,' 같은 군더더기를 넣거나 같은 대상('방문한 학생들')·같은 역량 이름을 되풀이하지 말 것. 분량은 입력 자료의 구체 행동·장면을 풀어 써서 채울 것\n"
++"- 같은 역량을 끝에서 다시 '~이 향상됨'으로 나열하지 말 것 (첫 문장 역량과 교사 평가에서 한 번씩만)\n";
 function bytes(s){s=String(s||"").replace(/\*\*/g,"");var b=0;for(var i=0;i<s.length;i++)b+=s.charCodeAt(i)>127?3:1;return b;}
 function chars(g){return Math.round(g/2.65);}
 function lastText(m){
@@ -16974,6 +16980,7 @@ window.fetch=async function(url,opt){
           if(txt.indexOf("축제")>=0)txt+="\n※ 축제에서 한 활동은 '행사'로 바꿔 부르지 말고 그냥 '축제'로 쓸 것 ('학교 축제', '교내 축제', '학교 행사' X → '축제' O)";
           t.set(txt);
           s.content=s.content.split(OLD_S).join(NEW_S);
+          s.content+=CLUB_FIX;
           b=x;opt=Object.assign({},opt,{body:JSON.stringify(x)});
         }
       }
@@ -17004,6 +17011,38 @@ window.fetch=async function(url,opt){
     if(usage)data.usage=usage;
     return new Response(JSON.stringify(data),{status:200,headers:{"Content-Type":"application/json"}});
   }catch(e){return res;}
+};
+})();
+</script>
+<script>
+/* ══ [동아리 바이트 표시 위치 + 소감 표현 점검 보완] (추가 모듈 · 기존 코드 수정 없음)
+   ① 동아리 바이트 배지(예: 1473B ✓ 적정)를 상단 이름 옆 → '생성 결과' 제목 옆으로 옮김 (같은 요소를 옮기므로 계산·색은 그대로)
+   ② 자체점검의 '학생 시점 서술' 경고에서 허용 표현('~느꼈음을 밝힘', '~깨달았음을 언급함/밝힘')만 있으면 경고를 빼줌 ══ */
+(function(){
+"use strict";
+function moveBadge(){
+  try{
+    var badge=document.getElementById("c-byte-badge"),empty=document.getElementById("c-result-empty");
+    if(!badge||!empty)return;
+    var title=empty.previousElementSibling;
+    if(!title||title.textContent.trim().indexOf("생성 결과")!==0||title.contains(badge))return;
+    title.style.display="flex";title.style.alignItems="center";title.style.gap="8px";title.style.flexWrap="wrap";
+    title.appendChild(badge);
+  }catch(e){}
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",moveBadge);else moveBadge();
+var OK=/(느꼈|깨달았)음을\s*(밝힘|언급함|밝혔|언급하)/g;
+var BAD=/깨달|느꼈|느끼|뿌듯|자부심|보람|생각이 (들|듦)/;
+var _sc=window.scCheck;
+if(typeof _sc==="function")window.scCheck=function(text){
+  var r=_sc.apply(this,arguments);
+  try{
+    if(Array.isArray(r)){
+      var rest=stripBold(String(text||"")).replace(OK,"");
+      if(!BAD.test(rest))r=r.filter(function(n){return String(n).indexOf("학생 시점 서술")!==0;});
+    }
+  }catch(e){}
+  return r;
 };
 })();
 </script>
