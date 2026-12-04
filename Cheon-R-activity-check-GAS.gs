@@ -5,7 +5,7 @@
  */
 
 /** GAS 코드 버전 — 코드를 고칠 때마다 1씩 올려요. 관리 화면이 이 번호로 업데이트가 필요한지 알려줘요. */
-var GAS_VER = 17;
+var GAS_VER = 19;
 var MAX_Q = 100;     // 학생이 선생님께 남기는 질문 최대 글자수
 var MAX_SUM = 1000;   // 학생 활동 요약 최대 글자수
 
@@ -25,7 +25,7 @@ var SHEETS = {
   settings: { name: '설정', headers: ['항목', '값'] },
   students: { name: '학생명단', headers: ['학번', '이름', 'PIN', '진로희망', 'PIN설정시각', '동아리'] },
   items: { name: '항목', headers: ['ID', '분류', '항목명', '작성유의사항', '보고서종류', '기본링크', '담임제공', '순서', '사용', '교사용기재유의', '문구제공', '학기', '보낼곳', '확인필요', '마감일', '추가한학생'] },
-  records: { name: '기록', headers: ['학번', '항목ID', '번호', '참여', '보고서', '링크', '주제', '진로연결', '요약', '수정시각', '교사확인', '교사메모', '활동유형', '학기', '자료', '대표', '심화', '반영한한마디', '반영시각', '학생질문', '질문시각', '질문확인', '한마디시각', '읽음시각'] },
+  records: { name: '기록', headers: ['학번', '항목ID', '번호', '참여', '보고서', '링크', '주제', '진로연결', '요약', '수정시각', '교사확인', '교사메모', '활동유형', '학기', '자료', '대표', '심화', '반영한한마디', '반영시각', '학생질문', '질문시각', '질문확인', '한마디시각', '읽음시각', '눈여겨봄'] },
   roster: { name: '참여명단', headers: ['항목ID', '학번', '이름', '출처', '내용', '등록일', '제공문구'] },
   rchk: { name: '명단확인', headers: ['항목ID', '학번', '확인', '메모', '일시'] },
   ralias: { name: '명단별칭', headers: ['키', '항목ID', '횟수', '일시'] },
@@ -90,6 +90,7 @@ function route_(p) {
     case 'resetPin': return resetPin_(p);
     case 'saveSettings': return saveSettings_(p);
     case 'tReview': return tReview_(p);
+    case 'tPri': return tPri_(p);
     case 'yearReset': return yearReset_(p);
     case 'adminExportForSaengibu':   // 생기부AI 연동 (아듬샘 시트에만 '생기부연동' 파일이 있어요 — 없으면 안내만 나가요)
     case 'saengibuSaveMap': return (typeof sgbRoute_ === 'function') ? sgbRoute_(p) : { ok: false, error: '생기부AI 연동 코드가 이 시트에는 설치되어 있지 않아요.' };
@@ -231,6 +232,7 @@ function auth_(pw) {
 }
 function need_(p) {
   if (auth_(p.pw) !== 'admin') throw new Error('권한이 없어요. 비밀번호를 확인해 주세요.');
+  if (String(p.pw) === DEFAULT_PW && p.action !== 'saveSettings') throw new Error('초기 비밀번호로는 쓸 수 없어요. 먼저 내 비밀번호로 바꿔 주세요.');   // 화면뿐 아니라 서버에서도 초기 비번은 비번 바꾸기만 허용
 }
 function login_(p) {
   var role = auth_(p.pw);
@@ -264,7 +266,7 @@ function sortItems_(list) {
   return list.sort(function (a, b) { return (CATS.indexOf(a.cat) - CATS.indexOf(b.cat)) || (a.order - b.order); });
 }
 function recObj_(r) {
-  return { sid: r[0], iid: r[1], n: Number(r[2]) || 1, part: r[3], report: r[4], link: r[5], topic: r[6], career: r[7], summary: r[8], at: r[9], tchk: r[10] === 'Y', tmemo: r[11], atype: r[12] || '', rterm: r[13] || '', ref: r[14] || '', star: r[15] === '1' || r[15] === '2' ? r[15] : '', deep: r[16] || '', ack: r[17] || '', ackAt: r[18] || '', q: r[19] || '', qAt: r[20] || '', qDone: r[21] || '', memoAt: r[22] || '', readAt: r[23] || '' };
+  return { sid: r[0], iid: r[1], n: Number(r[2]) || 1, part: r[3], report: r[4], link: r[5], topic: r[6], career: r[7], summary: r[8], at: r[9], tchk: r[10] === 'Y', tmemo: r[11], atype: r[12] || '', rterm: r[13] || '', ref: r[14] || '', star: r[15] === '1' || r[15] === '2' ? r[15] : '', deep: r[16] || '', ack: r[17] || '', ackAt: r[18] || '', q: r[19] || '', qAt: r[20] || '', qDone: r[21] || '', memoAt: r[22] || '', readAt: r[23] || '', pri: r[24] === 'Y' };
 }
 function findRec_(data, sid, iid, n) {
   for (var i = 0; i < data.length; i++) if (data[i][0] === sid && data[i][1] === iid && data[i][2] === String(n)) return i;
@@ -363,9 +365,10 @@ function sSave_(p) {
     var star = idx >= 0 && part === 'yes' ? str_(sh.getRange(idx + 2, 16).getValue()) : '';   // ⭐ 표시는 그대로 지켜요 (참여 안 함으로 바꾸면 풀려요)
     if (star !== '1' && star !== '2') star = '';
     var at = now_();
-    var ex = idx >= 0 ? sh.getRange(idx + 2, 18, 1, 7).getValues()[0].map(str_) : ['', '', '', '', '', '', ''];   // 반영·질문 칸은 그대로 지켜요 (writeRow_가 1~17칸만 쓰기 때문)
-    writeRow_(sh, idx >= 0 ? idx + 2 : sh.getLastRow() + 1, [sid, item.id, String(n), part, report, link, topic, career, summary, at, '', memo, atype, rterm, ref, star, part === 'yes' ? deep : '']);   // 학생이 고치면 교사확인은 풀려요
-    return { ok: true, rec: { sid: sid, iid: item.id, n: n, part: part, report: report, link: link, topic: topic, career: career, summary: summary, at: at, tchk: false, tmemo: memo, atype: atype, rterm: rterm, ref: ref, star: star, deep: part === 'yes' ? deep : '', ack: ex[0], ackAt: ex[1], q: ex[2], qAt: ex[3], qDone: ex[4], memoAt: ex[5], readAt: ex[6] } };
+    var ex = idx >= 0 ? sh.getRange(idx + 2, 18, 1, 8).getValues()[0].map(str_) : ['', '', '', '', '', '', '', ''];   // 반영·질문 칸은 그대로 지켜요 (writeRow_가 1~17칸만 쓰기 때문)
+    writeRow_(sh, idx >= 0 ? idx + 2 : sh.getLastRow() + 1, [sid, item.id, String(n), part, report, link, topic, career, summary, at, '', memo, atype, rterm, ref, star, part === 'yes' ? deep : '']);   // 학생이 고치면 교사확인은 풀려요 (📌 눈여겨봄 칸은 writeRow_가 1~17칸만 써서 그대로 지켜져요)
+    if (idx >= 0 && part !== 'yes' && ex[7] === 'Y') { sh.getRange(idx + 2, 25).setNumberFormat('@').setValue(''); ex[7] = ''; }   // 참여 안 함으로 바꾸면 📌도 풀려요
+    return { ok: true, rec: { sid: sid, iid: item.id, n: n, part: part, report: report, link: link, topic: topic, career: career, summary: summary, at: at, tchk: false, tmemo: memo, atype: atype, rterm: rterm, ref: ref, star: star, deep: part === 'yes' ? deep : '', ack: ex[0], ackAt: ex[1], q: ex[2], qAt: ex[3], qDone: ex[4], memoAt: ex[5], readAt: ex[6], pri: ex[7] === 'Y' } };
   });
 }
 /** 진로와 연결하기 좋은 활동 표시 — level '0' 없음 / '1' ⭐ / '2' 🌟 대표 (분류별로 ⭐ 최대 3개, 대표는 1개) */
@@ -898,7 +901,7 @@ function sAck_(p) {
   return lock_(function () {
     var sh = sh_('records'), idx = recIdx_(sh, sid, iid, n);
     if (idx < 0) throw new Error('기록을 찾지 못했어요. 먼저 저장하거나 화면을 새로고침해 주세요.');
-    var row = idx + 2, cur = sh.getRange(row, 1, 1, 24).getValues()[0].map(str_), at = now_(), ch = false;
+    var row = idx + 2, cur = sh.getRange(row, 1, 1, 25).getValues()[0].map(str_), at = now_(), ch = false;
     if (ack){ if (!cur[11]) throw new Error('선생님 한마디가 아직 없어요.'); cur[17] = cur[11]; cur[18] = at; ch = true; }
     if ((ack || seen) && cur[11] && !cur[23]){ cur[23] = at; ch = true; }   // 처음 열어 본 시각 (새 한마디가 오면 다시 비워져요)
     if (q){ cur[19] = q; cur[20] = at; ch = true; }
@@ -909,7 +912,7 @@ function sAck_(p) {
 function tReview_(p) {
   need_(p);
   var sid = String(p.sid || '').trim(), iid = String(p.iid || ''), n = String(parseInt(p.n, 10) || 1);
-  var chk = p.chk === '1' ? 'Y' : '', memo = cut_(p.memo, 200);
+  var chk = p.chk === '1' ? 'Y' : '', memo = cut_(p.memo, 200), hasPri = p.pri !== undefined, pri = p.pri === '1' ? 'Y' : '';   // pri를 안 보내면 📌은 건드리지 않아요
   if (!stuRow_(sid)) throw new Error('학생을 찾지 못했어요.');
   return lock_(function () {
     var sh = sh_('records'), data = rows_('records'), idx = findRec_(data, sid, iid, n), at = now_();
@@ -919,11 +922,30 @@ function tReview_(p) {
     } else {
       var prev = str_(sh.getRange(idx + 2, 12).getValue());
       sh.getRange(idx + 2, 11, 1, 2).setNumberFormat('@').setValues([[chk, memo]]);
+      if (hasPri) sh.getRange(idx + 2, 25).setNumberFormat('@').setValue(str_(sh.getRange(idx + 2, 4).getValue()) === 'yes' ? pri : '');   // 학생이 참여한 기록에만 📌
       var qa = str_(sh.getRange(idx + 2, 21).getValue());   // 선생님이 저장하면 학생 질문은 '확인함'으로 처리
       if (qa) sh.getRange(idx + 2, 22).setNumberFormat('@').setValue(qa);
       if (memo !== prev) sh.getRange(idx + 2, 23, 1, 2).setNumberFormat('@').setValues([[memo ? at : '', '']]);   // 새 한마디: 보낸 시각 기록, 읽음은 처음부터
     }
     return { ok: true };
+  });
+}
+/** 📌 선생님이 눈여겨본 활동 — 여러 기록에 한 번에 켜거나 꺼요. list = [[학번, 항목ID, 번호, '1'|'']...] (참여한 기록에만, 한마디·확인은 그대로) */
+function tPri_(p) {
+  need_(p);
+  var list; try { list = JSON.parse(String(p.list || '[]')); } catch (e) { throw new Error('요청이 올바르지 않아요.'); }
+  if (!list.length) throw new Error('표시할 기록이 없어요.');
+  if (list.length > 100) throw new Error('한 번에 100개까지만 바꿀 수 있어요.');
+  return lock_(function () {
+    var sh = sh_('records'), data = rows_('records'), n = 0;
+    list.forEach(function (x) {
+      var idx = findRec_(data, String(x[0]), String(x[1]), String(parseInt(x[2], 10) || 1));
+      if (idx < 0 || data[idx][3] !== 'yes') return;
+      var v = x[3] === '1' ? 'Y' : '';
+      if ((data[idx][24] || '') === v) return;
+      sh.getRange(idx + 2, 25).setNumberFormat('@').setValue(v); data[idx][24] = v; n++;
+    });
+    return { ok: true, n: n };
   });
 }
 /** 학년도 초기화: 학생 기록만 지워요 (항목·명단은 그대로, 지우기 전에 백업 탭을 만들어요) */
