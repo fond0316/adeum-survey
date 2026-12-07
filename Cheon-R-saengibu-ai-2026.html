@@ -18137,6 +18137,101 @@ if(typeof _dr==="function")window.dRenderResultPopup=function(){
 };
 })();
 </script>
+<script>
+/* ══ [동아리 최종 확정 표시] (추가 모듈 · 기존 코드 수정 없음)
+   - 현황 표: 각 학생 세특 아래 💾 저장 옆 '최종 확정' 체크 → 상태 칸 '🔒 확정' + 줄 연보라
+   - 위쪽 요약 줄에 '🔒 확정 n/전체' 칩 (누르면 확정 안 된 학생만 보기 ↔ 전체 보기)
+   - 확정 뒤 세특을 고쳐 저장하면 확정이 풀림 (다시 확인 후 체크)
+   - 확정된 학생을 다시 생성하면 확인창 / 일괄 생성은 확정된 학생을 건너뛸지 물어봄
+   - 내려받기(CSV)에 '최종 확정' 칸 추가 ══ */
+(function(){
+"use strict";
+var onlyOpen=false;
+function club(){try{return cClubs[cSelClub];}catch(e){return null;}}
+function save(){try{cSaveData();}catch(e){}}
+function rerender(){try{cRenderStatusTable();}catch(e){}}
+function decorate(){
+  var cl=club(),tb=document.getElementById("c-status-tbody");if(!cl||!tb)return;
+  var rows=Array.prototype.filter.call(tb.querySelectorAll("tr"),function(tr){return !tr.getAttribute("data-adum");});
+  rows.forEach(function(tr){
+    var m=/cGoToWrite\((\d+)\)/.exec(tr.innerHTML);if(!m)return;
+    var i=Number(m[1]),s=cl.students[i];if(!s)return;
+    if(s.final&&!s.result)s.final=false;
+    if(s.final){
+      tr.style.background="#F5F3FF";
+      var st=tr.children[3];if(st)st.innerHTML='<span style="font-size:11px;background:#EDE9FE;color:#6D28D9;border:1px solid #C4B5FD;border-radius:12px;padding:2px 8px;font-weight:700;white-space:nowrap;">🔒 확정</span>';
+      var ta=tr.querySelector(".adum-ta");if(ta)ta.style.background="#FBFAFF";
+    }
+    if(onlyOpen&&s.final)tr.style.display="none";
+    var bar=tr.querySelector(".adum-ed-bar");
+    if(bar&&!bar.querySelector(".c-final-lab")){
+      var lab=document.createElement("label");lab.className="c-final-lab";
+      lab.style.cssText="display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid "+(s.final?"#8B5CF6":"#E4E0F0")+";background:"+(s.final?"#EDE9FE":"#fff")+";color:#6D28D9;font-weight:700;font-size:12px;cursor:pointer;";
+      lab.title="이 세특을 나이스에 올릴 최종본으로 표시해요. 고쳐서 저장하면 확정이 풀려요.";
+      lab.innerHTML='<input type="checkbox" '+(s.final?"checked":"")+' style="width:15px;height:15px;accent-color:#7c3aed;"/> 최종 확정';
+      lab.querySelector("input").onchange=function(){s.final=this.checked;if(this.checked)s.finalAt=new Date().toLocaleString();save();rerender();};
+      var sv=bar.querySelector("button.save");
+      if(sv){bar.insertBefore(lab,sv.nextSibling);
+        sv.addEventListener("click",function(){if(s.final){s.final=false;}},true);}
+      else bar.appendChild(lab);
+    }
+  });
+  /* 요약 칩 */
+  var tbar=document.querySelector("#c-view-status>div:first-child"),strip=tbar&&tbar.querySelector(".adum-strip");
+  var host=strip||tbar;if(!host)return;
+  var all=cl.students.slice(0,cl.count),done=all.filter(function(s){return s&&s.result;}).length,fin=all.filter(function(s){return s&&s.final&&s.result;}).length;
+  var chip=host.querySelector(".c-final-chip");
+  if(!chip){chip=document.createElement("span");chip.className="adum-chip c-final-chip";chip.style.cssText="cursor:pointer;background:#F5F3FF;border-color:#C4B5FD;color:#5B21B6;";
+    chip.title="누르면 확정 안 된 학생만 보기 ↔ 전체 보기";
+    chip.onclick=function(){onlyOpen=!onlyOpen;rerender();};
+    host.appendChild(chip);}
+  chip.innerHTML="🔒 확정 <b>"+fin+"</b>/"+all.length+"명"+(done>fin?" · 남은 "+(all.length-fin)+"명":"")+(onlyOpen?" <span style=\"margin-left:4px;font-weight:700;\">▶ 미확정만 보는 중</span>":"");
+}
+var _r=window.cRenderStatusTable;
+if(typeof _r==="function")window.cRenderStatusTable=function(){var r=_r.apply(this,arguments);try{decorate();}catch(e){}return r;};
+/* 확정 학생 다시 생성 확인 */
+var _g=window.cHandleGenerate;
+if(typeof _g==="function")window.cHandleGenerate=function(){
+  try{var cl=club(),s=cl&&cl.students[cSelStu];
+    if(s&&s.final){if(!confirm("🔒 "+(s.name||(cSelStu+1)+"번")+" 학생은 최종 확정된 세특이 있어요.\n다시 생성하면 확정이 풀려요. 계속할까요?"))return;s.final=false;save();}}catch(e){}
+  return _g.apply(this,arguments);
+};
+var _b=window.cHandleBulkGenerate;
+if(typeof _b==="function")window.cHandleBulkGenerate=async function(){
+  var restore=false,prev=null;
+  try{
+    var cl=club();
+    if(cl){
+      var tg=(typeof _cBulkTargets!=="undefined"&&_cBulkTargets)?_cBulkTargets.slice():null;
+      var idx=[];for(var i=0;i<cl.count;i++){if(!tg||tg.indexOf(i)>=0)idx.push(i);}
+      var fins=idx.filter(function(i){var s=cl.students[i];return s&&s.final&&s.result;});
+      if(fins.length){
+        var skip=confirm("🔒 최종 확정된 학생이 "+fins.length+"명 있어요.\n\n[확인] 확정된 학생은 건너뛰고 생성\n[취소] 확정된 학생도 다시 생성 (확정이 풀려요)");
+        if(skip){var left=idx.filter(function(i){return fins.indexOf(i)<0;});
+          if(!left.length){alert("생성할 학생이 없어요. 모두 확정된 학생이에요.");return;}
+          if(!tg&&!confirm(left.length+"명을 일괄 생성할까요? (확정 "+fins.length+"명 제외)"))return;
+          prev=tg;_cBulkTargets=left;restore=true;}
+        else{fins.forEach(function(i){cl.students[i].final=false;});save();}
+      }
+    }
+  }catch(e){}
+  try{return await _b.apply(this,arguments);}finally{if(restore){try{_cBulkTargets=prev;}catch(e){}}}
+};
+/* 수정 팝업에서 저장하면 확정 풀림 */
+var _sp=window.cSavePopupResult;
+if(typeof _sp==="function")window.cSavePopupResult=function(){try{var cl=club(),s=cl&&cl.students[cSelStu];if(s&&s.final&&s.result!==cResult)s.final=false;}catch(e){}return _sp.apply(this,arguments);};
+/* CSV에 '최종 확정' 칸 */
+if(typeof window.cExportCSV==="function")window.cExportCSV=function(){
+  var cl=club();if(!cl)return;
+  var rows=[["번호","이름","역할","동아리 세특","최종 확정"]];
+  cl.students.slice(0,cl.count).forEach(function(s,i){rows.push([i+1,s.name||"",s.role||"",s.result||"",(s.final&&s.result)?"O":""]);});
+  var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n");
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"}));
+  a.download="동아리세특_"+cl.name+".csv";a.click();URL.revokeObjectURL(a.href);
+};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
