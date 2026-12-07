@@ -1338,6 +1338,31 @@
       </div>
     </div>
 
+    <!-- 생기부 PDF 분석 카드 (세특 주제 → 연결성 → 다음 학년 로드맵) -->
+    <div class="card" id="sgbCard" style="display:none;">
+      <div class="card-header">
+        <div class="card-header-icon">📄</div>
+        <div class="card-title">생기부 PDF 분석</div>
+        <div style="margin-left:auto;display:flex;gap:6px;">
+          <button onclick="sgbPrint()" id="sgbPrintBtn" style="display:none;padding:4px 10px;border-radius:6px;border:1.5px solid var(--border);background:white;color:var(--text2);font-size:11px;font-weight:600;cursor:pointer;">🖨️ 출력</button>
+          <button onclick="sgbClear()" id="sgbClearBtn" style="display:none;padding:4px 10px;border-radius:6px;border:1.5px solid var(--border);background:white;color:var(--text2);font-size:11px;font-weight:600;cursor:pointer;">🗑 지우기</button>
+        </div>
+      </div>
+      <div style="padding:14px 16px;">
+        <label style="display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:2px dashed var(--border);border-radius:10px;cursor:pointer;font-size:12px;font-weight:700;color:var(--primary-dark);background:var(--primary-bg);">
+          📎 이 학생 생기부 PDF 올리기
+          <input type="file" id="sgbFile" accept="application/pdf,.pdf" style="display:none;" onchange="sgbOnFile(this)">
+        </label>
+        <div style="font-size:10px;color:var(--text3);line-height:1.6;margin-top:6px;">🔒 PDF 글자는 이 기기 안에서만 읽어요. AI에는 이름·주민번호·학교명·연락처를 가린 글만 보내고, 원문은 저장하지 않아요.</div>
+        <div id="sgbPrep" style="display:none;margin-top:10px;"></div>
+        <div id="sgbLoading" style="display:none;padding:20px;text-align:center;">
+          <div class="loading-spinner" style="margin:0 auto 8px;"></div>
+          <div id="sgbLoadingMsg" style="font-size:12px;color:var(--text2);">읽는 중...</div>
+        </div>
+        <div id="sgbResult" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
     <!-- 상담 메모 카드 -->
     <div class="card" id="memoCard" style="display:none;">
       <div class="card-header">
@@ -10855,6 +10880,7 @@ async function startAISetuk() {
 【성적 데이터 (업로드된 파일 기준)】
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${gradeText}
+${typeof sgbSetukAddon === 'function' ? sgbSetukAddon() : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 【작성 전 분석 지시】
@@ -12227,6 +12253,356 @@ renderGradePreview = function () {
     }
   } catch (er) {}
 };
+</script>
+<script>
+// ==================== 생기부 PDF 분석 (세특 주제 → 연결성 → 다음 학년 로드맵 → 3년 로드맵 한 장) ====================
+// 1) PDF 글자를 이 기기 안에서 읽음 (pdf.js, 처음 쓸 때만 불러옴)
+// 2) 이름·주민번호·학교명·연락처·주소를 가린 뒤, 선생님이 확인하고 AI로 보냄
+// 3) 결과(주제·연결·로드맵)만 학생별로 저장 — PDF 원문은 저장하지 않음
+const SGB_KEY_PREFIX = 'sgbpdf_v1_';
+const SGB_PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+const SGB_MAX_CHARS = 60000;
+let sgbMasked = '';      // 가린 글 (화면에만, 저장 안 함)
+let sgbMeta = null;      // { pages, chars, stats, pdfName }
+
+function sgbKey() { return selectedStudent ? SGB_KEY_PREFIX + stuKeySuffix(selectedStudent.num) : null; }
+function sgbLoad() { const k = sgbKey(); if (!k) return null; try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+
+function sgbLoadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = SGB_PDFJS + 'pdf.min.js';
+    s.onload = () => { try { pdfjsLib.GlobalWorkerOptions.workerSrc = SGB_PDFJS + 'pdf.worker.min.js'; } catch (e) {} res(); };
+    s.onerror = () => rej(new Error('PDF 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인해주세요.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function sgbExtractText(file) {
+  await sgbLoadPdfJs();
+  const buf = await file.arrayBuffer();
+  const task = pdfjsLib.getDocument({ data: new Uint8Array(buf) });
+  task.onPassword = (update, reason) => {
+    const pw = window.prompt(reason === 2 ? '비밀번호가 틀렸어요. 다시 입력해주세요.' : '이 PDF는 비밀번호가 걸려 있어요. 비밀번호를 입력해주세요.');
+    if (pw === null) { task.destroy(); return; }
+    update(pw);
+  };
+  const pdf = await task.promise;
+  let out = '';
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const tc = await page.getTextContent();
+    let line = '';
+    tc.items.forEach(it => {
+      line += it.str || '';
+      if (it.hasEOL) { out += line.trim() + '\n'; line = ''; } else if (it.str && !/\s$/.test(it.str)) line += ' ';
+    });
+    if (line.trim()) out += line.trim() + '\n';
+    out += '\n';
+  }
+  return { text: out.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n'), pages: pdf.numPages };
+}
+
+// 개인정보 가리기 — 반환: { text, stats, pdfName }
+function sgbMask(text, extraWords) {
+  const stats = {};
+  const add = (k, n) => { if (n) stats[k] = (stats[k] || 0) + n; };
+  let t = text;
+  const rep = (re, to, label) => { let n = 0; t = t.replace(re, (...a) => { n++; return typeof to === 'function' ? to(...a) : to; }); add(label, n); };
+  // PDF 안의 성명 찾기 (선택 학생과 다른지 확인용)
+  const m = t.match(/성\s*명\s*[:：]?\s*([가-힣]{2,4})(?![가-힣])/);
+  const pdfName = m ? m[1] : '';
+  const names = new Set();
+  if (selectedStudent && selectedStudent.name) names.add(String(selectedStudent.name).trim());
+  if (pdfName) names.add(pdfName);
+  rep(/\d{6}\s*-\s*[1-8]\d{6}/g, '[주민번호]', '주민번호');
+  rep(/\d{6}\s*-\s*[1-8][\*xX]{6}/g, '[주민번호]', '주민번호');
+  rep(/0\d{1,2}\s*-\s*\d{3,4}\s*-\s*\d{4}/g, '[전화]', '전화번호');
+  rep(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[메일]', '메일');
+  rep(/(주\s*소)\s*[:：]?[^\n]*/g, '$1 [가림]', '주소');
+  rep(/((?:부|모|보호자|담\s*임|교\s*사|교\s*장)\s*(?:성\s*명)?\s*[:：]\s*)[가-힣]{2,4}/g, (a, p1) => p1 + '[이름]', '이름');
+  rep(/(성\s*명\s*[:：]?\s*)[가-힣]{2,4}(?![가-힣])/g, (a, p1) => p1 + '[학생]', '이름');
+  names.forEach(nm => { if (nm.length >= 2) rep(new RegExp(nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '[학생]', '이름'); });
+  rep(/[가-힣]{1,15}(?:고등학교|중학교|초등학교)/g, '[학교]', '학교명');
+  rep(/\d+\s*반\s*\d+\s*번/g, '[반·번호]', '반·번호');
+  rep(/(학\s*번\s*[:：]?\s*)\d{3,10}/g, '$1[학번]', '학번');
+  (extraWords || []).forEach(w => { w = w.trim(); if (w.length >= 2) rep(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '[가림]', '추가 단어'); });
+  return { text: t, stats, pdfName };
+}
+
+async function sgbOnFile(input) {
+  const file = input.files && input.files[0];
+  input.value = '';
+  if (!file) return;
+  if (!selectedStudent) { showToast('학생을 먼저 선택해주세요', 'error'); return; }
+  const prep = document.getElementById('sgbPrep');
+  const ld = document.getElementById('sgbLoading');
+  document.getElementById('sgbLoadingMsg').textContent = 'PDF 글자를 이 기기 안에서 읽는 중...';
+  ld.style.display = 'block'; prep.style.display = 'none';
+  try {
+    const { text, pages } = await sgbExtractText(file);
+    if (text.replace(/\s/g, '').length < 200) {
+      ld.style.display = 'none';
+      showToast('글자를 거의 못 읽었어요. 사진으로 스캔한 PDF는 읽을 수 없어요 — 나이스에서 PDF로 다시 저장해주세요.', 'error');
+      return;
+    }
+    sgbMeta = { pages, raw: text };
+    sgbRenderPrep();
+  } catch (e) {
+    console.error('생기부 PDF 읽기 오류', e);
+    showToast('PDF를 읽지 못했어요: ' + (e && e.message ? e.message : e), 'error');
+  } finally { ld.style.display = 'none'; }
+}
+
+function sgbRenderPrep() {
+  if (!sgbMeta) return;
+  const extra = (document.getElementById('sgbExtra')?.value || '').split(',');
+  const r = sgbMask(sgbMeta.raw, extra);
+  sgbMasked = r.text;
+  const e = escapeHTML;
+  const statTxt = Object.entries(r.stats).map(([k, v]) => `${k} ${v}곳`).join(' · ') || '가린 곳 없음';
+  const nameWarn = (r.pdfName && selectedStudent && r.pdfName !== String(selectedStudent.name || '').trim())
+    ? `<div style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#fff4e5;color:#b45309;font-size:11px;font-weight:700;">⚠️ PDF 속 이름(${e(r.pdfName)})이 선택한 학생(${e(selectedStudent.name)})과 달라요. 맞는 파일인지 확인해주세요.</div>` : '';
+  const long = sgbMasked.length > SGB_MAX_CHARS ? `<div style="font-size:11px;color:#b45309;margin-top:4px;">글이 길어서 앞쪽 ${SGB_MAX_CHARS.toLocaleString()}자만 보내요.</div>` : '';
+  const prep = document.getElementById('sgbPrep');
+  prep.style.display = 'block';
+  prep.innerHTML = `
+    <div style="padding:10px 12px;border-radius:10px;background:#f0faf7;border:1.5px solid #48b89f55;font-size:12px;color:#048a6c;line-height:1.6;">
+      ✅ ${sgbMeta.pages}쪽 · 글자 ${sgbMasked.length.toLocaleString()}자 읽음<br>
+      <span style="font-size:11px;color:var(--text2);">🔒 가린 곳: ${e(statTxt)}</span>
+    </div>
+    ${nameWarn}${long}
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;">
+      <input id="sgbExtra" placeholder="더 가릴 단어 (쉼표로 구분, 예: 친구 이름)" value="${e(extra.join(',').replace(/^,+|,+$/g, ''))}" style="flex:1;min-height:36px;padding:6px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;">
+      <button onclick="sgbRenderPrep()" style="min-height:36px;padding:0 12px;border-radius:8px;border:1.5px solid var(--border);background:white;font-size:11px;font-weight:700;cursor:pointer;">다시 가리기</button>
+    </div>
+    <details style="margin-top:8px;">
+      <summary style="font-size:11px;color:var(--text2);cursor:pointer;">👀 AI에 보낼 글 미리보기 (가린 뒤)</summary>
+      <pre style="white-space:pre-wrap;max-height:220px;overflow:auto;background:#fafafa;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:10px;line-height:1.5;font-family:inherit;">${e(sgbMasked.slice(0, 6000))}${sgbMasked.length > 6000 ? '\n…(이하 생략)' : ''}</pre>
+    </details>
+    <button onclick="sgbAnalyze()" style="width:100%;min-height:44px;margin-top:8px;border:none;border-radius:10px;background:linear-gradient(135deg,var(--primary),var(--primary-dark));color:white;font-size:13px;font-weight:800;cursor:pointer;">✨ 세특 주제·연결성·로드맵 분석</button>`;
+}
+
+function sgbBuildPrompt(text) {
+  let track = ''; try { track = getSetukTrack(); } catch (e) {}
+  const plan = (typeof SUBJ_PLAN !== 'undefined' && SUBJ_PLAN[track]) || null;
+  const career = document.getElementById('career')?.value?.trim() || '';
+  const planTxt = plan ? `2학년 계획 과목: ${[...(plan.g2.일반 || []), ...(plan.g2.진로 || [])].join(', ')}\n3학년 계획 과목: ${[...(plan.g3.진로 || []), ...(plan.g3.융합 || [])].join(', ')}` : '계획 과목 정보 없음';
+  return `당신은 대한민국 고등학교 담임교사이자 학생부종합전형 평가 경험이 많은 입학사정관입니다.
+아래는 한 학생의 학교생활기록부(개인정보를 가린 글)입니다. 2022 개정 교육과정, 2028학년도 대입(내신 5등급제, 수능 공통과목) 기준으로 분석하세요.
+
+[학생 정보]
+- 희망 진로: ${career || '미입력'}
+- 계열: ${plan ? plan.label : (track || '미정')}
+- ${planTxt}
+
+[지켜야 할 것]
+1. topics는 생기부 원문에 실제로 있는 활동만 적으세요. 없는 활동을 만들지 마세요. quote에는 그 근거가 되는 원문 구절을 40자 이내로 그대로 옮기세요.
+2. 교과 세특뿐 아니라 자율·동아리·진로활동, 행동특성도 area로 구분해 넣으세요.
+3. links는 서로 다른 활동·과목 사이에서 같은 관심사가 이어지는 곳만 적으세요 (학년 안 횡적 연결, 학년 간 종적 연결 모두).
+4. gaps는 진로와 연결이 약하거나 탐구가 한 번으로 끊긴 곳, 앞으로 보완할 점을 구체적으로 적으세요.
+5. roadmap은 아직 기록이 없는 다음 학년(들)에서, 이미 한 탐구를 이어 갈 수 있는 과목별 세특 주제를 4~8개 제안하세요. 과목명은 2022 개정 과목명을 쓰고, 위 계획 과목을 우선 활용하세요. why에는 어느 활동에서 이어지는지 적으세요.
+6. [학생], [학교] 같은 가림 표시는 그대로 두세요.
+
+[출력] 설명 없이 아래 JSON 하나만 출력하세요.
+{
+  "current_grade": 생기부에 기록이 있는 마지막 학년(숫자),
+  "topics": [{"grade":1,"area":"교과|자율|동아리|진로|행특","subject":"과목명 또는 활동명","topic":"탐구 주제 한 줄","keywords":["핵심어","핵심어"],"quote":"원문 근거"}],
+  "links": [{"from":"1학년 과목/활동: 주제","to":"1학년 과목/활동: 주제","keyword":"이어지는 핵심어","type":"횡적|종적"}],
+  "consistency": {"score": 0~100 숫자, "summary": "진로 일관성 한두 문장"},
+  "gaps": ["보완할 점"],
+  "roadmap": [{"grade":2,"subject":"과목명","topic":"이어 갈 세특 주제","why":"연결 근거","activity":"연계 비교과 활동 제안"}],
+  "story": "입학사정관에게 보여줄 1~3학년 탐구 흐름 3~4문장"
+}
+
+[생기부]
+${text.slice(0, SGB_MAX_CHARS)}`;
+}
+
+async function sgbCallAI(prompt, maxTokens) {
+  if (selectedModel === 'claude') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: AI_MODELS.claude, max_tokens: maxTokens, thinking: { type: 'between_tools' }, messages: [{ role: 'user', content: prompt }] })
+    });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error?.message || 'Claude 오류'); }
+    const d = await r.json();
+    return d.content.map(b => b.text || '').join('');
+  }
+  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+    body: JSON.stringify({ model: AI_MODELS.openai, max_completion_tokens: maxTokens, reasoning_effort: 'none', response_format: { type: 'json_object' }, messages: [{ role: 'user', content: prompt }] })
+  });
+  if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error?.message || 'GPT 오류'); }
+  const d = await r.json();
+  return d.choices[0].message.content;
+}
+
+function sgbParseJSON(txt) {
+  const s = String(txt || '');
+  const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('AI 답을 표로 바꾸지 못했어요. 다시 시도해주세요.');
+  const o = JSON.parse(s.slice(a, b + 1));
+  ['topics', 'links', 'gaps', 'roadmap'].forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
+  if (!o.consistency || typeof o.consistency !== 'object') o.consistency = { score: null, summary: '' };
+  return o;
+}
+
+async function sgbAnalyze() {
+  if (!apiKey) { showToast('API 키를 먼저 설정해주세요 🔑', 'error'); document.getElementById('apiPanel')?.classList.add('open'); return; }
+  if (!selectedStudent || !sgbMasked) { showToast('생기부 PDF를 먼저 올려주세요', 'error'); return; }
+  const ld = document.getElementById('sgbLoading');
+  document.getElementById('sgbLoadingMsg').textContent = 'AI가 세특 주제와 연결 고리를 찾는 중... (30초~1분)';
+  ld.style.display = 'block';
+  try {
+    const txt = await sgbCallAI(sgbBuildPrompt(sgbMasked), 8000);
+    const result = sgbParseJSON(txt);
+    const saved = { result, savedAt: new Date().toLocaleString('ko-KR'), pages: sgbMeta?.pages || 0, model: selectedModel };
+    localStorage.setItem(sgbKey(), JSON.stringify(saved));
+    document.getElementById('sgbPrep').style.display = 'none';
+    sgbMasked = ''; if (sgbMeta) sgbMeta.raw = '';
+    sgbRender(saved);
+    showToast('생기부 분석 완료! 학생별로 저장했어요 💾', 'success');
+  } catch (e) {
+    console.error('생기부 분석 오류', e);
+    showToast('분석 실패: ' + (e && e.message ? e.message : e), 'error');
+  } finally { ld.style.display = 'none'; }
+}
+
+// 3년 이수 로드맵 한 장 — 학년별 [이수 과목 · 세특 주제(실제/제안) · 핵심어]
+function sgbThreeYearRows(res) {
+  let track = ''; try { track = getSetukTrack(); } catch (e) {}
+  const plan = (typeof SUBJ_PLAN !== 'undefined' && SUBJ_PLAN[track]) || null;
+  const cur = parseInt(res.current_grade) || Math.max(1, ...res.topics.map(t => parseInt(t.grade) || 1));
+  const subjOf = g => g === 1 ? ['공통국어', '공통수학', '공통영어', '한국사', '통합사회', '통합과학', '과학탐구실험']
+    : plan ? (g === 2 ? [...(plan.g2.일반 || []), ...(plan.g2.진로 || [])] : [...(plan.g3.진로 || []), ...(plan.g3.융합 || [])]) : [];
+  return [1, 2, 3].map(g => {
+    const done = g <= cur;
+    const items = done
+      ? res.topics.filter(t => parseInt(t.grade) === g).map(t => ({ s: t.subject, t: t.topic, k: t.keywords || [] }))
+      : res.roadmap.filter(t => parseInt(t.grade) === g).map(t => ({ s: t.subject, t: t.topic, k: [] }));
+    // 실제 기록이 있는 학년은 실제 들은 과목, 없는 학년은 계획 과목
+    let subs = done ? [...new Set(res.topics.filter(t => parseInt(t.grade) === g && t.area === '교과').map(t => t.subject))] : [];
+    if (!subs.length) subs = subjOf(g);
+    const kw = [...new Set(items.flatMap(i => i.k))].slice(0, 6);
+    return { g, done, subs, items, kw };
+  });
+}
+
+function sgbRender(saved) {
+  const box = document.getElementById('sgbResult');
+  const pb = document.getElementById('sgbPrintBtn'), cb = document.getElementById('sgbClearBtn');
+  if (!box) return;
+  if (!saved || !saved.result) { box.innerHTML = ''; if (pb) pb.style.display = 'none'; if (cb) cb.style.display = 'none'; return; }
+  if (pb) pb.style.display = ''; if (cb) cb.style.display = '';
+  box.innerHTML = sgbResultHTML(saved, false);
+}
+
+function sgbResultHTML(saved, forPrint) {
+  const e = escapeHTML, res = saved.result;
+  const th = 'padding:6px 8px;border:1px solid #e4def2;background:#f3effa;font-size:11px;text-align:left;white-space:nowrap;';
+  const td = 'padding:6px 8px;border:1px solid #eee;font-size:11px;line-height:1.55;vertical-align:top;';
+  const areaCol = { 교과: '#7c5cbf', 자율: '#048a6c', 동아리: '#b45309', 진로: '#2563eb', 행특: '#9e8fb8' };
+  const sec = (title, body, open) => forPrint
+    ? `<h3 style="font-size:13px;color:#5e40a6;margin:16px 0 6px;">${title}</h3>${body}`
+    : `<details ${open ? 'open' : ''} style="margin-bottom:10px;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;"><summary style="padding:10px 12px;font-size:12px;font-weight:800;color:var(--text);cursor:pointer;background:#fbfaff;">${title}</summary><div style="padding:10px 12px;overflow-x:auto;">${body}</div></details>`;
+  const sc = res.consistency && res.consistency.score;
+  const scCol = sc >= 75 ? '#048a6c' : sc >= 50 ? '#b45309' : '#c0392b';
+  // ① 세특 주제
+  const topics = res.topics.slice().sort((a, b) => (a.grade - b.grade));
+  const tTable = topics.length ? `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">학년</th><th style="${th}">구분</th><th style="${th}">과목·활동</th><th style="${th}">탐구 주제</th><th style="${th}">핵심어</th></tr></thead><tbody>${
+    topics.map(t => `<tr><td style="${td}">${e(t.grade)}</td><td style="${td}"><span style="color:${areaCol[t.area] || '#666'};font-weight:700;">${e(t.area || '')}</span></td><td style="${td}font-weight:700;">${e(t.subject)}</td><td style="${td}">${e(t.topic)}${t.quote ? `<div style="font-size:10px;color:#9e8fb8;margin-top:2px;">“${e(t.quote)}”</div>` : ''}</td><td style="${td}">${(t.keywords || []).map(k => e(k)).join(', ')}</td></tr>`).join('')
+  }</tbody></table>` : '<div style="font-size:12px;color:var(--text3);">찾은 주제가 없어요.</div>';
+  // ② 연결성
+  const lBody = `
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      <div style="font-size:22px;font-weight:900;color:${scCol};">${sc === null || sc === undefined ? '-' : e(sc)}<span style="font-size:11px;">점</span></div>
+      <div style="font-size:12px;color:#4a3d6b;line-height:1.6;">${e(res.consistency?.summary || '')}</div>
+    </div>
+    ${res.links.length ? `<div style="font-size:11px;font-weight:800;color:#048a6c;margin:6px 0 4px;">🔗 이어지는 고리</div>${res.links.map(l => `<div style="font-size:11px;line-height:1.6;padding:4px 0;border-bottom:1px dashed #eee;"><span style="color:#9e8fb8;">[${e(l.type || '')}]</span> ${e(l.from)} <b style="color:#7c5cbf;">→</b> ${e(l.to)} <span style="background:#f3effa;color:#5e40a6;border-radius:6px;padding:0 6px;font-weight:700;">${e(l.keyword || '')}</span></div>`).join('')}` : ''}
+    ${res.gaps.length ? `<div style="font-size:11px;font-weight:800;color:#c0392b;margin:10px 0 4px;">🧩 끊긴 곳·보완할 점</div>${res.gaps.map(g => `<div style="font-size:11px;line-height:1.6;">• ${e(g)}</div>`).join('')}` : ''}`;
+  // ③ 다음 학년 로드맵
+  const rTable = res.roadmap.length ? `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">학년</th><th style="${th}">과목</th><th style="${th}">이어 갈 세특 주제</th><th style="${th}">어디서 이어지나</th><th style="${th}">연계 활동</th></tr></thead><tbody>${
+    res.roadmap.map(t => `<tr><td style="${td}">${e(t.grade)}</td><td style="${td}font-weight:700;">${e(t.subject)}</td><td style="${td}">${e(t.topic)}</td><td style="${td}color:#5e40a6;">${e(t.why || '')}</td><td style="${td}">${e(t.activity || '')}</td></tr>`).join('')
+  }</tbody></table>` : '<div style="font-size:12px;color:var(--text3);">제안이 없어요.</div>';
+  // ④ 3년 로드맵 한 장
+  const rows = sgbThreeYearRows(res);
+  const yTable = `<table style="width:100%;border-collapse:collapse;"><thead><tr><th style="${th}">학년</th><th style="${th}">이수 과목</th><th style="${th}">세특 주제</th><th style="${th}">핵심어 흐름</th></tr></thead><tbody>${
+    rows.map(r => `<tr><td style="${td}font-weight:800;white-space:nowrap;">${r.g}학년<div style="font-size:10px;font-weight:700;color:${r.done ? '#048a6c' : '#7c5cbf'};">${r.done ? '✔ 실제 기록' : '➡ 제안'}</div></td><td style="${td}">${r.subs.map(s => e(s)).join(', ') || '-'}</td><td style="${td}">${r.items.slice(0, 6).map(i => `• <b>${e(i.s)}</b> ${e(i.t)}`).join('<br>') || '-'}</td><td style="${td}">${r.kw.map(k => e(k)).join(' · ') || '-'}</td></tr>`).join('')
+  }</tbody></table><div style="font-size:10px;color:#9e8fb8;margin-top:4px;">이수 과목: 기록이 있는 학년은 생기부의 과목, 없는 학년은 계열별 계획 과목(학년별 선택과목 제안)이에요.</div>`;
+  const story = res.story ? `<div style="background:#f3effa;border-left:3px solid #7c5cbf;border-radius:0 8px 8px 0;padding:8px 12px;font-size:12px;line-height:1.7;color:#4a3d6b;margin-bottom:10px;">📖 ${e(res.story)}</div>` : '';
+  return `${story}
+    ${sec('🗺️ 3년 이수 로드맵 한 장', yTable, true)}
+    ${sec(`📚 세특 주제 (${topics.length}개)`, tTable, false)}
+    ${sec('🔗 연결성 점검', lBody, false)}
+    ${sec('➡️ 다음 학년 로드맵', rTable, false)}
+    <div style="font-size:10px;color:#9e8fb8;text-align:right;">🤖 AI 분석 · ${e(saved.savedAt || '')} · 참고용이에요. 지도는 선생님 판단을 우선해주세요.</div>`;
+}
+
+function sgbPrint() {
+  const saved = sgbLoad();
+  if (!saved) { showToast('저장된 분석이 없어요', 'error'); return; }
+  const num = selectedStudent?.num || '', name = selectedStudent?.name || '';
+  const win = window.open('', '_blank');
+  if (!win) { showToast('팝업이 막혀 있어요. 팝업 허용 후 다시 눌러주세요.', 'error'); return; }
+  win.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>생기부 분석 — ${escapeHTML(num)}번 ${escapeHTML(name)}</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+    <style>*{-webkit-print-color-adjust:exact;print-color-adjust:exact;} body{font-family:Pretendard,'Malgun Gothic',sans-serif;padding:24px 32px;color:#2d2540;} table{page-break-inside:auto;} tr{page-break-inside:avoid;}</style>
+    </head><body>
+    <div style="background:linear-gradient(135deg,#5e40a6,#7c5cbf);padding:12px 18px;border-radius:10px;margin-bottom:14px;color:#fff;font-weight:800;">🌟 아듬's 담임상담 AI <span style="font-size:10px;opacity:.75;font-weight:600;">· Made by Cheon_R</span></div>
+    <h1 style="font-size:16px;color:#5e40a6;margin:0 0 4px;">📄 생기부 분석 · 세특 로드맵</h1>
+    <div style="font-size:12px;color:#9e8fb8;margin-bottom:12px;">${escapeHTML(num)}번 ${escapeHTML(name)}</div>
+    ${sgbResultHTML(saved, true)}
+  </body></html>`);
+  win.document.close();
+  setTimeout(() => { win.focus(); win.print(); }, 500);
+}
+
+function sgbClear() {
+  const k = sgbKey(); if (!k) return;
+  if (!confirm('이 학생의 생기부 분석 결과를 지울까요?')) return;
+  localStorage.removeItem(k);
+  sgbRender(null);
+  showToast('지웠어요', 'success');
+}
+
+function sgbInitCard() {
+  const card = document.getElementById('sgbCard');
+  if (!card) return;
+  if (!selectedStudent) { card.style.display = 'none'; return; }
+  card.style.display = 'block';
+  sgbMasked = ''; sgbMeta = null;
+  const prep = document.getElementById('sgbPrep'); if (prep) { prep.style.display = 'none'; prep.innerHTML = ''; }
+  sgbRender(sgbLoad());
+}
+
+// 세특 로드맵 ✨AI에 붙일 '실제 생기부 분석' 내용 (분석 결과가 없으면 빈 글자 → 예전과 똑같이 동작)
+function sgbSetukAddon() {
+  const saved = sgbLoad();
+  if (!saved || !saved.result) return '';
+  const r = saved.result;
+  const cur = parseInt(r.current_grade) || 1;
+  const tp = r.topics.map(t => `- ${t.grade}학년 [${t.area || ''}] ${t.subject}: ${t.topic}${(t.keywords || []).length ? ' (핵심어: ' + t.keywords.join(', ') + ')' : ''}`).join('\n');
+  const gp = r.gaps.map(g => `- ${g}`).join('\n');
+  return `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+【실제 생기부 분석 (PDF, ${cur}학년까지 기록)】
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${tp}
+${gp ? '보완할 점:\n' + gp : ''}
+※ ${cur}학년까지는 위 실제 기록을 바탕으로 정리하고 새로 지어내지 마세요. ${cur + 1}학년부터는 위 핵심어에서 이어지는 주제를 제안하세요.
+`;
+}
+
+// 세특 로드맵 카드가 열릴 때(학생 선택 시) 같이 열기 — 기존 함수는 그대로 두고 뒤에 이어 붙임
+(function () {
+  if (typeof initSetukCard !== 'function') return;
+  const _orig = initSetukCard;
+  initSetukCard = function () { const r = _orig.apply(this, arguments); try { sgbInitCard(); } catch (e) { console.warn('생기부 카드 초기화 실패', e); } return r; };
+})();
 </script>
 </body>
 </html>
