@@ -18566,5 +18566,61 @@ if(typeof window.cExportCSV==="function")window.cExportCSV=function(){
 })();
 </script>
 
+<!-- ===== [추가] 액티비티체크 연동: 💬 학생이 직접 쓴 소감(svs, 액티비티체크 v20) 받아오기 =====
+     가져올 때 학생별 소감을 따로 보관하고(store.svs), 담임 화면 '📝 활동 자체점검 자료'에 학생 글처럼 카드로 보여 줘요.
+     학생 글과 같은 규칙(학생이 쓴 원문 → 생기부 문체로 다듬기)으로 프롬프트에 들어가요. 교사 제공 문구(givs)와는 섞지 않아요.
+     원래 함수(acJsonp·acSave·acFetch·acItemsForCurrent)는 그대로 두고 감싸기만 해요. -->
+<script>
+(function () {
+  if (typeof acJsonp !== 'function' || typeof acSave !== 'function' || typeof acItemsForCurrent !== 'function') return;
+  var acSvLast = null;   // 마지막으로 받은 학생별 소감 { '번호|이름': [{iid,cat,dest,title,sv}] }
+  var acJsonp0 = acJsonp;
+  acJsonp = function (params) {
+    return acJsonp0.apply(this, arguments).then(function (d) {
+      try {
+        if (d && Array.isArray(d.students)) {
+          var m = {};
+          d.students.forEach(function (s) { if (s && s.name && s.svs && s.svs.length) m[csKey(s.num, s.name)] = s.svs; });
+          acSvLast = m;
+        }
+      } catch (e) {}
+      return d;
+    });
+  };
+  var acSave0 = acSave;
+  acSave = function (d) {
+    try { if (d && acSvLast && !d.svs) d.svs = acSvLast; } catch (e) {}
+    return acSave0.apply(this, arguments);
+  };
+  if (typeof acFetch === 'function') {
+    var acFetch0 = acFetch;
+    acFetch = async function () {
+      acSvLast = null;
+      var r = await acFetch0.apply(this, arguments);
+      try {
+        var sv = acLoad().svs || {}, k = Object.keys(sv), n = 0;
+        k.forEach(function (x) { n += sv[x].length; });
+        var el = document.getElementById('ac-status-msg');
+        if (k.length && el && /가져왔어요/.test(el.textContent)) acSetMsg(el.textContent + '\n💬 학생 소감 ' + k.length + '명 · ' + n + '건 가져옴');
+      } catch (e) {}
+      acSvLast = null;
+      return r;
+    };
+  }
+  var acItems0 = acItemsForCurrent;
+  acItemsForCurrent = function () {
+    var out = acItems0.apply(this, arguments);
+    try {
+      var stu = dStudents[dSelStu]; if (!stu || !stu.name) return out;
+      ((acLoad().svs || {})[csKey(dSelStu + 1, stu.name)] || []).forEach(function (e) {
+        if (acDestOf(e) !== dActiveTab) return;
+        var text = String(e.sv || '').trim(); if (!text) return;
+        out.push({ key: 'acv_' + e.iid, name: (e.cat ? e.cat + ' · ' : '') + e.title + ' (💬 학생 소감)', text: '활동 소감(학생 작성): ' + text });
+      });
+    } catch (e) {}
+    return out;
+  };
+})();
+</script>
 </body>
 </html>

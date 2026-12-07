@@ -5,7 +5,7 @@
  */
 
 /** GAS 코드 버전 — 코드를 고칠 때마다 1씩 올려요. 관리 화면이 이 번호로 업데이트가 필요한지 알려줘요. */
-var GAS_VER = 19;
+var GAS_VER = 20;
 var MAX_Q = 100;     // 학생이 선생님께 남기는 질문 최대 글자수
 var MAX_SUM = 1000;   // 학생 활동 요약 최대 글자수
 
@@ -26,10 +26,10 @@ var SHEETS = {
   students: { name: '학생명단', headers: ['학번', '이름', 'PIN', '진로희망', 'PIN설정시각', '동아리'] },
   items: { name: '항목', headers: ['ID', '분류', '항목명', '작성유의사항', '보고서종류', '기본링크', '담임제공', '순서', '사용', '교사용기재유의', '문구제공', '학기', '보낼곳', '확인필요', '마감일', '추가한학생'] },
   records: { name: '기록', headers: ['학번', '항목ID', '번호', '참여', '보고서', '링크', '주제', '진로연결', '요약', '수정시각', '교사확인', '교사메모', '활동유형', '학기', '자료', '대표', '심화', '반영한한마디', '반영시각', '학생질문', '질문시각', '질문확인', '한마디시각', '읽음시각', '눈여겨봄'] },
-  roster: { name: '참여명단', headers: ['항목ID', '학번', '이름', '출처', '내용', '등록일', '제공문구'] },
+  roster: { name: '참여명단', headers: ['항목ID', '학번', '이름', '출처', '내용', '등록일', '제공문구', '학생소감'] },
   rchk: { name: '명단확인', headers: ['항목ID', '학번', '확인', '메모', '일시'] },
   ralias: { name: '명단별칭', headers: ['키', '항목ID', '횟수', '일시'] },
-  rexc: { name: '명단제외', headers: ['항목ID', '학번', '이름', '이유', '메모', '일시', '출처', '내용', '제공문구'] },
+  rexc: { name: '명단제외', headers: ['항목ID', '학번', '이름', '이유', '메모', '일시', '출처', '내용', '제공문구', '학생소감'] },
 };
 var DEFAULT_SETTINGS = [['학년도', String(new Date().getFullYear())], ['학급명', '우리 반'], ['관리자비번', DEFAULT_PW]];
 
@@ -83,6 +83,7 @@ function route_(p) {
     case 'rosterExc': return rosterExc_(p);
     case 'rosterExcBack': return rosterExcBack_(p);
     case 'rosterExcDel': return rosterExcDel_(p);
+    case 'rosterSv': return rosterSv_(p);
     case 'syncGet': return syncGet_(p);
     case 'syncSave': return syncSave_(p);
     case 'reorderItems': return reorderItems_(p);
@@ -511,7 +512,7 @@ function saveImpLog_(p) {
 }
 /** 부서에서 받은 '참여 명단'(엑셀) — 항목별로 학번·이름·내용을 보관해요. 학생 기록과는 따로 저장돼요 */
 function roster_() {
-  return rows_('roster').filter(function (r) { return r[0] && r[1]; }).map(function (r) { return { iid: r[0], sid: r[1], name: r[2], src: r[3], txt: r[4], at: r[5], giv: r[6] || '' }; });
+  return rows_('roster').filter(function (r) { return r[0] && r[1]; }).map(function (r) { return { iid: r[0], sid: r[1], name: r[2], src: r[3], txt: r[4], at: r[5], giv: r[6] || '', sv: r[7] || '' }; });
 }
 function rosterWrite_(keep) {
   var sh = sh_('roster'), last = sh.getLastRow(), n = SHEETS.roster.headers.length;
@@ -530,7 +531,7 @@ function rosterSave_(p) {
   var d = JSON.parse(dataStr_(p)), iid = cut_(d.iid, 30), src = cut_(d.src, 80), at = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   if (!iid) throw new Error('항목이 없어요.');
   var allow = {}; (Array.isArray(d.allow) ? d.allow : []).forEach(function (x) { allow[cut_(x, 12)] = 1; });
-  var add = (Array.isArray(d.rows) ? d.rows : []).slice(0, 400).map(function (r) { return [iid, cut_(r[0], 12), cut_(r[1], 20), src, cut_(r[2], 160), at, cut_(r[3], 3000)]; }).filter(function (r) { return r[1]; });
+  var add = (Array.isArray(d.rows) ? d.rows : []).slice(0, 400).map(function (r) { return [iid, cut_(r[0], 12), cut_(r[1], 20), src, cut_(r[2], 160), at, cut_(r[3], 3000), cut_(r[4], 3000)]; }).filter(function (r) { return r[1]; });
   return lock_(function () {
     var ex = rows_('rexc').filter(function (r) { return r[0] && r[1]; }), exSet = {}, skipped = [], freed = {};
     ex.forEach(function (r) { if (r[0] === iid) exSet[r[1]] = 1; });
@@ -565,6 +566,19 @@ function rchkWrite_(keep) {
   var sh = sh_('rchk'), last = sh.getLastRow(), n = SHEETS.rchk.headers.length;
   if (last >= 2) sh.getRange(2, 1, last - 1, n).clearContent();
   if (keep.length) { ensureRows_(sh, keep.length + 1); sh.getRange(2, 1, keep.length, n).setNumberFormat('@').setValues(keep); }
+}
+/** data = {iid, src, rows:[[학번, 학생 소감],…]} — 학생이 직접 쓴 소감(소감문·느낀 점)을 그 명단 줄에 붙여요. 교사 제공 문구와는 따로 보관해요 (v20) */
+function rosterSv_(p) {
+  need_(p);
+  var d = JSON.parse(dataStr_(p)), iid = cut_(d.iid, 30), src = cut_(d.src, 80), more = !!d.more, m = {}, n = 0;   // more: 긴 소감은 몇 번에 나눠 와서 뒤에 이어 붙여요
+  if (!iid) throw new Error('항목이 없어요.');
+  (Array.isArray(d.rows) ? d.rows : []).slice(0, 400).forEach(function (r) { var k = cut_(r[0], 12); if (k) m[k] = String(r[1] === null || r[1] === undefined ? '' : r[1]).replace(/\r\n?/g, '\n').substring(0, 3000); });
+  return lock_(function () {
+    var all = rows_('roster').filter(function (r) { return r[0]; });
+    all.forEach(function (r) { if (r[0] === iid && r[3] === src && m.hasOwnProperty(r[1])) { r[7] = more ? String(r[7] || '') + m[r[1]] : m[r[1]]; r[7] = String(r[7]).substring(0, 3000); n++; } });
+    rosterWrite_(all);
+    return { ok: true, count: n };
+  });
 }
 /** data = {iid, sid, chk:true/false, memo} — 확인 표시와 메모를 학생·활동별로 저장해요 (둘 다 비면 지워요) */
 function rosterChk_(p) {
@@ -602,7 +616,7 @@ function rosterAlias_(p) {
 }
 /** 명단에서 뺀 학생 — 이유와 함께 '명단제외' 탭에 남겨 둬요 (명단 파일을 다시 올려도 다시 들어오지 않게). 내용·제공 문구도 같이 보관해서 되돌릴 수 있어요 */
 function rexc_() {
-  return rows_('rexc').filter(function (r) { return r[0] && r[1]; }).map(function (r) { return { iid: r[0], sid: r[1], name: r[2], why: r[3], memo: r[4], at: r[5], src: r[6], txt: r[7] }; });
+  return rows_('rexc').filter(function (r) { return r[0] && r[1]; }).map(function (r) { return { iid: r[0], sid: r[1], name: r[2], why: r[3], memo: r[4], at: r[5], src: r[6], txt: r[7], sv: r[9] || '' }; });
 }
 function rexcWrite_(keep) {
   var sh = sh_('rexc'), last = sh.getLastRow(), n = SHEETS.rexc.headers.length;
@@ -621,10 +635,10 @@ function rosterExc_(p) {
       var sid = cut_(q.sid, 12); if (!sid) return;
       var hit = all.filter(function (r) { return r[0] === iid && r[1] === sid; });
       if (!hit.length) return;
-      var srcs = [], txt = '', giv = '';
-      hit.forEach(function (r) { if (srcs.indexOf(r[3]) < 0) srcs.push(r[3]); if (!txt) txt = r[4]; if (!giv) giv = r[6]; });
+      var srcs = [], txt = '', giv = '', sv = '';
+      hit.forEach(function (r) { if (srcs.indexOf(r[3]) < 0) srcs.push(r[3]); if (!txt) txt = r[4]; if (!giv) giv = r[6]; if (!sv) sv = r[7]; });
       ex = ex.filter(function (r) { return !(r[0] === iid && r[1] === sid); });
-      ex.push([iid, sid, hit[0][2], cut_(q.why, 20), cut_(q.memo, 100), at, cut_(srcs.join(', '), 160), txt, giv]);
+      ex.push([iid, sid, hit[0][2], cut_(q.why, 20), cut_(q.memo, 100), at, cut_(srcs.join(', '), 160), txt, giv, sv]);
       gone[sid] = 1; done++;
     });
     if (!done) throw new Error('명단에서 해당 학생을 찾지 못했어요. 화면을 새로고침해 주세요.');
@@ -642,7 +656,7 @@ function rosterExcBack_(p) {
     var ex = rows_('rexc').filter(function (r) { return r[0] && r[1]; }), all = rows_('roster').filter(function (r) { return r[0]; });
     var at = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), back = [], left = [];
     ex.forEach(function (r) {
-      if (r[0] === iid && sids.indexOf(r[1]) >= 0) { if (!all.some(function (a) { return a[0] === iid && a[1] === r[1]; })) back.push([iid, r[1], r[2], r[6].split(', ')[0] || '', r[7], at, r[8]]); }
+      if (r[0] === iid && sids.indexOf(r[1]) >= 0) { if (!all.some(function (a) { return a[0] === iid && a[1] === r[1]; })) back.push([iid, r[1], r[2], r[6].split(', ')[0] || '', r[7], at, r[8], r[9] || '']); }
       else left.push(r);
     });
     rosterWrite_(all.concat(back));
