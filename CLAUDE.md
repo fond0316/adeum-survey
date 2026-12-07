@@ -234,7 +234,7 @@
 |---|---|---|---|---|
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` (@7 기준) |
 | 사용자 등록부 (공용) | 여러 앱 (`Cheon-R-registry-GAS.gs`) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
-| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@21 기준) |
+| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@22 기준) |
 | 학년부보드 | `Cheon-R-grade-board.html` | `gas/grade-board/` | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` (@1 기준) |
 
 ## 📌 Claude가 먼저 알려줄 것 (아듬샘은 기억 안 해도 됨)
