@@ -6964,5 +6964,278 @@ Object.assign(ACT, {
 });
 }
 </script>
+<!-- ===== [추가] 📗 읽기 쉬운 엑셀 (A 학생별 정리 + C 한눈에 표 + 전체 원본) · 👤 학생 상세에 💬 학생 소감 =====
+     · 📥 저장 ▾ 맨 위에 버튼 하나를 덧붙여요. 기존 '전체 학생 엑셀'·'항목별 전체 엑셀'은 그대로예요.
+     · 색·칸 안 줄바꿈을 넣으려고 ExcelJS를 버튼 누를 때만 불러와요 (못 불러오면 안내만 하고 아무것도 바꾸지 않아요).
+     · 학생 상세 창(현황 → 학생 이름 클릭)의 활동 카드에 '💬 학생 소감'을 접었다 펴는 상자로 덧붙여요. -->
+<style>
+.rssv{margin-top:8px;border-radius:10px;background:#EAF6FD;border:1px solid #BFE3F7;padding:6px 10px}
+.rssv summary{cursor:pointer;color:#0B5A82;font-size:13.5px}
+.rssv .rsgt{white-space:pre-line;margin-top:6px;font-size:13.5px;line-height:1.6}
+</style>
+<script>
+{
+/* ---------- 📗 읽기 쉬운 엑셀 ---------- */
+const EZ_URL = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+let ezLoading = null;
+const ezLoad = () => window.ExcelJS ? Promise.resolve(window.ExcelJS) : (ezLoading = ezLoading || new Promise((ok, no) => {
+  const s = document.createElement('script'); s.src = EZ_URL; s.onload = () => window.ExcelJS ? ok(window.ExcelJS) : no(new Error('x')); s.onerror = () => { ezLoading = null; no(new Error('x')); }; document.head.appendChild(s);
+}));
+const EZ_F = 'Pretendard', EZ_P = 'FF9B8EC4', EZ_PD = 'FF5B4F8C', EZ_G = 'FFFFF8E1', EZ_V = 'FFEAF6FD', EZ_BAND = 'FFFAF9FD';
+const ezFill = c => ({ type:'pattern', pattern:'solid', fgColor:{ argb:c } });
+const ezSvOf = (sid, iid) => [...new Set((DATA.roster || []).filter(r => r.iid === iid && String(r.sid) === String(sid) && r.sv).map(r => r.sv))].join('\n\n');
+const ezGivOf = (sid, iid) => [...new Set((rsOf(sid, iid) || []).map(r => r.giv).filter(Boolean))].join('\n\n');
+const ezH = (vals, wch) => {   // 칸 안 줄바꿈으로 늘어날 줄 높이 어림 (한글은 영문 2칸쯤)
+  let L = 1; vals.forEach((v, i) => { const t = String(v == null ? '' : v); if (!t) return; const per = Math.max(4, Math.floor((wch[i] || 10) / 1.9)); const n = t.split('\n').reduce((a, ln) => a + Math.max(1, Math.ceil(ln.length / per)), 0); if (n > L) L = n; });
+  return Math.min(409, Math.max(20, 17 * L + 6));
+};
+function ezRowsA(){
+  const items = DATA.items.filter(i => i.on), out = [];
+  DATA.students.slice().sort((a, b) => String(a.sid).localeCompare(String(b.sid), 'en', { numeric:true })).forEach(s => {
+    itemsFor(s, items).forEach(it => {
+      const rs = recsOf(s.sid, it.id), ro = rsOf(s.sid, it.id) || [], giv = ezGivOf(s.sid, it.id), sv = ezSvOf(s.sid, it.id), st = statusOfRecs(rs);
+      const yes = rs.filter(r => r.part === 'yes' || r.summary);
+      if (!yes.length && !ro.length && !giv && !sv) return;   // 참여 안 함·미점검이고 받은 자료도 없으면 빼요
+      const lb = { done:'참여·요약', sum:'참여·요약 아직', no:'참여 안 함', none:'미점검' };
+      const stLb = yes.length ? lb[st] : (ro.length ? '명단에만 있음' + (st === 'no' ? ' (학생: 참여 안 함)' : '') : lb[st]);
+      const chk = typeof rsLbl === 'function' ? rsLbl(s.sid, it) : '';
+      const mk = r => {
+        const w = [];
+        if (r){ if (r.topic) w.push('주제: ' + r.topic); if (r.career) w.push('진로 연결: ' + r.career); if (r.summary) w.push(r.summary); if (r.deep) w.push('더 해 보고 싶은 점: ' + r.deep); }
+        const mark = r ? [(r.star === '2' ? '🌟대표' : r.star === '1' ? '⭐' : ''), r.pri ? '📌' : '', r.tchk ? '✅확인' : ''].filter(Boolean).join(' ') : '';
+        const memo = [mark, r && r.tmemo ? r.tmemo : '', /⚠️|기록 안 함/.test(chk) ? chk : ''].filter(Boolean).join('\n');
+        return { s, it, title:it.title + (r && (r.n || 1) > 1 ? ' (' + r.n + '회차)' : ''), st:stLb, txt:w.join('\n'), giv, sv, memo };
+      };
+      if (yes.length) yes.forEach(r => out.push(mk(r))); else out.push(mk(null));
+    });
+  });
+  return out;
+}
+function ezSheetA(wb, rows){
+  const ws = wb.addWorksheet('학생별 정리', { views:[{ state:'frozen', xSplit:2, ySplit:1 }], properties:{ defaultRowHeight:20 } });
+  let cols = [['학번', 8, r => r.s.sid], ['이름', 9, r => r.s.name], ['분류', 6, r => r.it.cat], ['항목', 22, r => r.title], ['상태', 12, r => r.st],
+    ['학생이 쓴 기록', 48, r => r.txt], ['📝 교사 제공 문구', 46, r => r.giv], ['💬 학생 소감 (학생이 쓴 글)', 46, r => r.sv], ['⭐📌 · 메모', 18, r => r.memo]];
+  cols = cols.filter((c, i) => i < 5 || rows.some(r => c[2](r)));   // 다 비어 있는 칸은 빼요
+  ws.columns = cols.map(c => ({ header:c[0], width:c[1] }));
+  const wch = cols.map(c => c[1]), gi = cols.findIndex(c => /교사 제공/.test(c[0])), vi = cols.findIndex(c => /학생 소감/.test(c[0]));
+  const hr = ws.getRow(1); hr.height = 26;
+  hr.eachCell(c => { c.font = { name:EZ_F, bold:true, color:{ argb:'FFFFFFFF' }, size:11 }; c.fill = ezFill(EZ_P); c.alignment = { vertical:'middle', horizontal:'center', wrapText:true }; });
+  let prev = null, band = false;
+  rows.forEach(r => {
+    const vals = cols.map(c => c[2](r) || ''), row = ws.addRow(vals), first = prev !== r.s.sid; if (first){ band = prev !== null ? !band : false; prev = r.s.sid; }
+    row.height = ezH(vals, wch);
+    row.eachCell({ includeEmpty:true }, (c, k) => {
+      c.font = { name:EZ_F, size:10.5, bold:k <= 2 };
+      c.alignment = { vertical:'top', wrapText:true };
+      c.border = { top:first ? { style:'medium', color:{ argb:EZ_P } } : { style:'thin', color:{ argb:'FFE3E0EE' } }, bottom:{ style:'thin', color:{ argb:'FFE3E0EE' } }, left:{ style:'thin', color:{ argb:'FFE3E0EE' } }, right:{ style:'thin', color:{ argb:'FFE3E0EE' } } };
+      if (k - 1 === gi) c.fill = ezFill(EZ_G); else if (k - 1 === vi) c.fill = ezFill(EZ_V); else if (band) c.fill = ezFill(EZ_BAND);
+    });
+  });
+  ws.autoFilter = { from:{ row:1, column:1 }, to:{ row:1, column:cols.length } };
+  ws.pageSetup = { orientation:'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, margins:{ left:0.3, right:0.3, top:0.4, bottom:0.4, header:0.2, footer:0.2 }, printTitlesRow:'1:1' };
+}
+function ezSheetC(wb, rows){
+  const ws = wb.addWorksheet('한눈에 표', { views:[{ state:'frozen', xSplit:1, ySplit:1 }] });
+  const ids = new Set(rows.map(r => r.it.id)), items = DATA.items.filter(i => i.on && ids.has(i.id));
+  const studs = DATA.students.slice().sort((a, b) => String(a.sid).localeCompare(String(b.sid), 'en', { numeric:true }));
+  ws.columns = [{ header:'학번 이름', width:15 }].concat(items.map(it => ({ header:it.cat + '\n' + it.title, width:11 }))).concat([{ header:'참여 합계', width:8 }]);
+  const hr = ws.getRow(1); hr.height = 66;
+  hr.eachCell((c, k) => { c.font = { name:EZ_F, bold:true, color:{ argb:'FFFFFFFF' }, size:9.5 }; c.fill = ezFill(k === 1 ? EZ_PD : EZ_P); c.alignment = { vertical:'middle', horizontal:'center', wrapText:true }; });
+  const tot = items.map(() => 0);
+  studs.forEach((s, si) => {
+    let n = 0;
+    const vals = [s.sid + ' ' + s.name].concat(items.map((it, j) => {
+      const st = statusOfRecs(recsOf(s.sid, it.id)), inR = !!rsOf(s.sid, it.id), g = !!ezGivOf(s.sid, it.id), v = !!ezSvOf(s.sid, it.id);
+      let m = st === 'done' ? '✅' : st === 'sum' ? '🟡' : inR ? '📋' : st === 'no' ? '–' : '';
+      if (st === 'done' || st === 'sum'){ n++; tot[j]++; }
+      return m + (g ? '📝' : '') + (v ? '💬' : '');
+    })).concat([n]);
+    const row = ws.addRow(vals); row.height = 20;
+    row.eachCell({ includeEmpty:true }, (c, k) => { c.font = { name:EZ_F, size:10.5, bold:k === 1 }; c.alignment = { vertical:'middle', horizontal:k === 1 ? 'left' : 'center' }; c.border = { bottom:{ style:'thin', color:{ argb:'FFE3E0EE' } }, right:{ style:'thin', color:{ argb:'FFE3E0EE' } } }; if (si % 2) c.fill = ezFill(EZ_BAND); });
+  });
+  const fr = ws.addRow(['참여한 학생 수'].concat(tot).concat([''])); fr.eachCell(c => { c.font = { name:EZ_F, bold:true, size:10.5, color:{ argb:EZ_PD } }; c.alignment = { horizontal:'center' }; c.border = { top:{ style:'medium', color:{ argb:EZ_P } } }; });
+  ws.addRow([]);
+  const lg = ws.addRow(['✅ 참여·요약 작성 · 🟡 참여·요약 아직 · 📋 명단에만 있음 · – 참여 안 함 · 빈칸 미점검 · 📝 교사 제공 문구 · 💬 학생 소감']); lg.getCell(1).font = { name:EZ_F, size:10, color:{ argb:'FF6B6585' } };
+  ws.pageSetup = { orientation:'landscape', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, printTitlesRow:'1:1' };
+}
+function ezSheetsStu(wb, rows){   // 학생 1명 = 시트 1장 · 활동마다 제목 줄 + 학생 기록 / 📝 교사 문구 / 💬 학생 소감 · A4 세로 한 장 폭
+  const by = new Map(); rows.forEach(r => { const k = String(r.s.sid); if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+  const used = new Set();
+  by.forEach(list => {
+    const s = list[0].s; let nm = (s.sid + ' ' + s.name).replace(/[\\\/\?\*\[\]:]/g, ' ').substring(0, 28).trim() || 'sheet'; while (used.has(nm)) nm += '_'; used.add(nm);
+    const ws = wb.addWorksheet(nm, { views:[{ showGridLines:false }] });
+    ws.columns = [{ width:16 }, { width:78 }];
+    const t = ws.addRow([s.sid + ' ' + s.name]); ws.mergeCells(t.number, 1, t.number, 2); t.height = 30;
+    t.getCell(1).font = { name:EZ_F, size:16, bold:true, color:{ argb:'FFFFFFFF' } }; t.getCell(1).fill = ezFill(EZ_PD); t.getCell(1).alignment = { vertical:'middle', indent:1 };
+    const nAct = new Set(list.filter(r => /참여/.test(r.st) && !/안 함/.test(r.st)).map(r => r.it.id)).size, nG = list.filter(r => r.giv).length, nV = list.filter(r => r.sv).length;
+    const i2 = ws.addRow([`희망 진로: ${s.career || '—'}   ·   참여 ${nAct}개   ·   📝 교사 문구 ${nG}   ·   💬 학생 소감 ${nV}`]); ws.mergeCells(i2.number, 1, i2.number, 2); i2.height = 22;
+    i2.getCell(1).font = { name:EZ_F, size:10.5, color:{ argb:EZ_PD } }; i2.getCell(1).fill = ezFill('FFF1EEFA'); i2.getCell(1).alignment = { vertical:'middle', indent:1 };
+    list.forEach(r => {
+      ws.addRow([]);
+      const h = ws.addRow([`[${r.it.cat}] ${r.title}  ·  ${r.st}`]); ws.mergeCells(h.number, 1, h.number, 2); h.height = 22;
+      h.getCell(1).font = { name:EZ_F, size:11.5, bold:true, color:{ argb:'FFFFFFFF' } }; h.getCell(1).fill = ezFill(EZ_P); h.getCell(1).alignment = { vertical:'middle', indent:1, wrapText:true };
+      [['학생이 쓴 기록', r.txt, null], ['📝 교사 제공 문구', r.giv, EZ_G], ['💬 학생 소감', r.sv, EZ_V], ['⭐📌 · 메모', r.memo, null]].forEach(([lb, v, fc]) => {
+        if (!v) return;
+        const row = ws.addRow([lb, v]); row.height = ezH(['', v], [16, 78]);
+        row.getCell(1).font = { name:EZ_F, size:10, bold:true, color:{ argb:EZ_PD } }; row.getCell(1).alignment = { vertical:'top', wrapText:true };
+        row.getCell(2).font = { name:EZ_F, size:10.5 }; row.getCell(2).alignment = { vertical:'top', wrapText:true };
+        [1, 2].forEach(k => { const c = row.getCell(k); c.border = { bottom:{ style:'thin', color:{ argb:'FFE3E0EE' } } }; if (fc) c.fill = ezFill(fc); });
+      });
+    });
+    ws.pageSetup = { orientation:'portrait', paperSize:9, fitToPage:true, fitToWidth:1, fitToHeight:0, margins:{ left:0.4, right:0.4, top:0.5, bottom:0.5, header:0.2, footer:0.2 } };
+  });
+}
+function ezRawRows(){   // 기존 '전체 학생 엑셀'과 똑같은 내용 (파일로 내려받지 않고 줄만 가져와요)
+  let rows = null; const W0 = XLSX.writeFile;
+  XLSX.writeFile = wb => { rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, defval:'' }); };
+  try{ exportXlsx(); } finally { XLSX.writeFile = W0; }
+  return rows || [];
+}
+function ezSheetRaw(wb, rows){
+  const ws = wb.addWorksheet('전체 원본', { views:[{ state:'frozen', xSplit:2, ySplit:1 }] });
+  rows.forEach(r => ws.addRow(r));
+  ws.columns.forEach((c, i) => { const h = String((rows[0] || [])[i] || ''); c.width = /요약|문구|소감|더 깊이|메모|진로연결|링크/.test(h) ? 30 : Math.max(8, Math.min(20, h.length * 2 + 2)); });
+  ws.getRow(1).eachCell(c => { c.font = { name:EZ_F, bold:true, color:{ argb:'FFFFFFFF' } }; c.fill = ezFill('FFB7AED6'); c.alignment = { vertical:'middle', wrapText:true }; });
+  ws.eachRow((row, i) => { if (i > 1) row.eachCell(c => { c.font = { name:EZ_F, size:10 }; }); });
+  if (rows.length) ws.autoFilter = { from:{ row:1, column:1 }, to:{ row:1, column:rows[0].length } };
+}
+async function exportEasyXlsx(){
+  if (!DATA.students.length){ toast('명단을 먼저 저장해 주세요'); return; }
+  if (typeof XLSX === 'undefined'){ toast('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+  toast('📗 읽기 쉬운 엑셀을 만드는 중이에요…');
+  let EJ; try{ EJ = await ezLoad(); }catch(e){ toast('색·줄바꿈 도구(ExcelJS)를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요. (기존 엑셀 버튼은 그대로 쓸 수 있어요)'); return; }
+  try{
+    const rows = ezRowsA();
+    if (!rows.length){ toast('참여했거나 받은 자료가 있는 기록이 아직 없어요'); return; }
+    const wb = new EJ.Workbook(); wb.creator = 'ACTIVITY CHECK · Made by Cheon_R'; wb.created = new Date();
+    ezSheetA(wb, rows); ezSheetC(wb, rows); ezSheetsStu(wb, rows); ezSheetRaw(wb, ezRawRows());
+    const buf = await wb.xlsx.writeBuffer();
+    const name = `ACTIVITY_CHECK_${DATA.year || ''}_${(DATA.className || '').replace(/\s+/g, '')}_읽기쉬운엑셀.xlsx`;
+    dl(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+    toast(`📗 저장했어요 · 학생별 정리 ${rows.length}줄 + 한눈에 표 + 학생별 시트 ${new Set(rows.map(r => r.s.sid)).size}장 + 전체 원본`);
+  }catch(e){ toast('엑셀을 만들지 못했어요: ' + (e && e.message || e)); }
+}
+const ezMenu = document.getElementById('dlMenu');
+if (ezMenu && !ezMenu.querySelector('[data-a="exportEasyXlsx"]')){
+  const b = document.createElement('button'); b.type = 'button'; b.dataset.a = 'exportEasyXlsx'; b.innerHTML = '📗 읽기 쉬운 엑셀 <small>(학생별 정리 + 한눈에 표 + 학생별 시트)</small>'; ezMenu.insertBefore(b, ezMenu.firstChild);
+}
+Object.assign(ACT, { exportEasyXlsx: () => exportEasyXlsx() });
+
+/* ---------- 👤 학생 상세 창: 활동 카드에 💬 학생 소감 ---------- */
+const sdDrawSv0 = sdDraw;
+sdDraw = function(){
+  const r = sdDrawSv0.apply(this, arguments);
+  try{
+    const body = $('sdBody'); if (!body || !sdSid) return r;
+    body.querySelectorAll('[data-iid]').forEach(card => {
+      if (card.querySelector(':scope .rssv')) return;
+      const sv = ezSvOf(sdSid, card.dataset.iid); if (!sv) return;
+      const at = card.querySelector('.rsgv') || card.querySelector('.rsbox'); if (!at) return;
+      at.insertAdjacentHTML('afterend', `<details class="rssv"><summary>💬 <b>학생이 쓴 소감</b> <small>(교사 제공 문구 아님 · ${sv.length}자)</small></summary><div class="rsgt">${esc(sv)}</div></details>`);
+    });
+  }catch(e){}
+  return r;
+};
+}
+</script>
+<!-- [추가] 📊 현황판 학생별 표 다듬기: 📎 교사 자료 열(C안) · 범례 위로 · '–' 흐리게 · 비슷한 항목 이름 줄이기 · 분류 묶음 접기 -->
+<style>
+.mx td.c.n{background:#F7F9FC;color:#C9D2DE;font-weight:600}
+.mxlg i.n{background:#F7F9FC;color:#C9D2DE}
+.mx .mxt{min-width:112px;padding:0 8px;text-align:left;white-space:nowrap;font-size:12px;font-weight:700;color:var(--tx2);cursor:pointer;border-right:2px solid var(--line)}
+.mx thead th.mxt{background:#F1EEFA;color:#5B4F8C;text-align:center}
+.mx td.mxt span{display:inline-block;margin-right:5px}
+.mx td.mxt.no{color:#C9D2DE;font-weight:600}
+.mx thead tr.r1 th[data-a="mxFold"]{cursor:pointer;user-select:none}
+.mx thead tr.r1 th[data-a="mxFold"]:hover{filter:brightness(.96)}
+.mx th.mxf{background:#F7F5FC!important}
+.mx th.mxf div{color:var(--tx3)!important;font-weight:700!important}
+.mx td.c.mxfc{background:#FAF9FD;color:#5B4F8C;font-size:12px;min-width:44px;cursor:pointer}
+.mxlg{margin:2px 2px 8px}
+</style>
+<script>
+{
+const MXF_KEY = 'ac_mxfold_v1';
+const mxFoldGet = () => { try{ return new Set(JSON.parse(localStorage.getItem(MXF_KEY) || '[]')); }catch(e){ return new Set(); } };
+const mxFoldSet = s => { try{ localStorage.setItem(MXF_KEY, JSON.stringify([...s])); }catch(e){} };
+/* 학생 1명의 교사 자료 개수: 명단에 있는 활동 / 📝 교사 제공 문구 / 💬 학생 소감 */
+function mxTeachOf(sid){
+  const on = new Set(DATA.items.filter(i => i.on).map(i => i.id)), rs = new Set(), gv = new Set(), sv = new Set();
+  (DATA.roster || []).forEach(r => { if (String(r.sid) !== String(sid) || !on.has(r.iid)) return; rs.add(r.iid); if (r.giv) gv.add(r.iid); if (r.sv) sv.add(r.iid); });
+  return { rs:rs.size, gv:gv.size, sv:sv.size };
+}
+/* 비슷한 항목 이름(앞부분이 같은 것)은 뒷부분이 보이게 줄여요 — 전체 이름은 마우스를 올리면 보여요 */
+function mxShort(titles){
+  return titles.map((t, i) => {
+    let best = 0;
+    titles.forEach((u, j) => { if (i === j) return; let k = 0; while (k < t.length && k < u.length && t[k] === u[k]) k++; if (k > best) best = k; });
+    if (best < 5 || best >= t.length - 1) return t;
+    const rest = t.slice(best).replace(/^[\s(\-·_]+/, '').replace(/\)$/, t.slice(best).includes('(') ? ')' : '');
+    return rest ? t.slice(0, 4).trim() + '…' + rest : t;
+  });
+}
+const _mxHtml0 = mxHtml;
+mxHtml = function(shown, items){
+  const html = _mxHtml0.apply(this, arguments);
+  try{
+    const box = document.createElement('div'); box.innerHTML = html;
+    const tb = box.querySelector('table.mx'); if (!tb) return html;
+    const groups = CATS.map(c => ({ c, l:items.filter(i => i.cat === c) })).filter(g => g.l.length);
+    const F = mxFoldGet(), r1 = tb.querySelector('thead tr.r1'), r2 = tb.querySelector('thead tr.r2');
+    /* (나) 항목 이름 줄이기 */
+    const hs = [...r2.querySelectorAll('th.mxh div')], sh = mxShort(hs.map(d => d.textContent));
+    hs.forEach((d, i) => { d.textContent = sh[i]; });
+    /* (다) 분류 묶음 접기 — 뒤 묶음부터 처리해서 칸 번호가 안 밀리게 */
+    const gth = [...r1.children].slice(2, 2 + groups.length);
+    let offs = [], o = 0; groups.forEach(g => { offs.push(o); o += g.l.length; });
+    for (let gi = groups.length - 1; gi >= 0; gi--){
+      const g = groups[gi], th = gth[gi], a = offs[gi], n = g.l.length, fold = F.has(g.c);
+      if (!th) continue;
+      th.dataset.a = 'mxFold'; th.dataset.c = g.c;
+      th.title = fold ? '눌러서 ' + g.c + ' 항목 펼치기' : '눌러서 ' + g.c + ' 항목 접기 (학생별 참여 수만 보여요)';
+      th.insertAdjacentText('afterbegin', fold ? '▸ ' : '▾ ');
+      if (!fold) continue;
+      th.colSpan = 1;
+      const hc = [...r2.children].slice(a, a + n);
+      const nth = document.createElement('th'); nth.className = 'mxh mxf'; nth.title = g.c + ' 항목 ' + n + '개를 접었어요 · 위 제목을 누르면 펼쳐져요'; nth.innerHTML = '<div>참여 수 (접힘)</div>';
+      hc[0].before(nth); hc.forEach(x => x.remove());
+      tb.querySelectorAll('tbody tr').forEach(tr => {
+        const cs = [...tr.children].slice(2 + a, 2 + a + n); if (!cs.length) return;
+        const k = cs.filter(x => x.classList.contains('d') || x.classList.contains('s')).length, all = cs.filter(x => !x.classList.contains('na')).length;
+        const sid = (tr.querySelector('td.mxn') || {}).dataset ? tr.querySelector('td.mxn').dataset.sid : '';
+        const td = document.createElement('td'); td.className = 'c mxfc'; td.dataset.a = 'sdOpen'; td.dataset.sid = sid || ''; td.title = g.c + ' ' + all + '개 중 ' + k + '개 참여 · 누르면 학생 상세'; td.textContent = k + '/' + all;
+        cs[0].before(td); cs.forEach(x => x.remove());
+      });
+      tb.querySelectorAll('tfoot tr').forEach(tr => {
+        const cs = [...tr.children].slice(2 + a, 2 + a + n); if (!cs.length) return;
+        const td = document.createElement('td'); cs[0].before(td); cs.forEach(x => x.remove());
+      });
+    }
+    /* (C안) 📎 교사 자료 열 — 진로 희망 바로 오른쪽 (올려 둔 명단이 있을 때만) */
+    if ((DATA.roster || []).length){
+      const c1 = r1.children[1]; const th = document.createElement('th'); th.className = 'mxt'; th.rowSpan = 2;
+      th.title = '선생님이 올린 엑셀 자료예요 · 📋 참여 명단에 있는 활동 수 · 📝 교사 제공 문구 수 · 💬 학생 소감 수';
+      th.innerHTML = '📎 교사 자료<br><small style="font-weight:600;color:var(--tx3)">📋명단 📝문구 💬소감</small>'; c1.after(th);
+      tb.querySelectorAll('tbody tr').forEach(tr => {
+        const n0 = tr.querySelector('td.mxn'); if (!n0) return; const sid = n0.dataset.sid, t = mxTeachOf(sid);
+        const td = document.createElement('td'); td.dataset.a = 'sdOpen'; td.dataset.sid = sid;
+        const any = t.rs || t.gv || t.sv; td.className = 'mxt' + (any ? '' : ' no');
+        td.title = any ? `참여 명단에 있는 활동 ${t.rs}개 · 📝 교사 제공 문구 ${t.gv}개 · 💬 학생 소감 ${t.sv}개 — 누르면 학생 상세` : '선생님이 올린 자료에 이 학생이 없어요';
+        td.innerHTML = any ? `<span>📋${t.rs}</span><span>📝${t.gv}</span><span>💬${t.sv}</span>` : '–';
+        tr.children[1].after(td);
+      });
+      tb.querySelectorAll('tfoot tr').forEach(tr => { const td = document.createElement('td'); td.className = 'mxt'; tr.children[1].after(td); });
+    }
+    /* (가) 범례를 표 위로 */
+    const lg = box.querySelector('.mxlg'), w = box.querySelector('.mxw');
+    if (lg && w){ lg.insertAdjacentHTML('beforeend', '<span style="color:var(--tx3)">· 분류 제목(🌱 자율 등)을 누르면 접혀요</span>'); w.before(lg); }
+    return box.innerHTML;
+  }catch(e){ return html; }
+};
+Object.assign(ACT, {
+  mxFold: el => { const s = mxFoldGet(), c = el.dataset.c; if (s.has(c)) s.delete(c); else s.add(c); mxFoldSet(s); renderStat(); }
+});
+}
+</script>
 </body>
 </html>
