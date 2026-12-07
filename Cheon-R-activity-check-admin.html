@@ -7237,5 +7237,142 @@ Object.assign(ACT, {
 });
 }
 </script>
+<!-- [추가] 📊 현황 화면 3단 정리 (안 B · 할 일 먼저): ① 보는 곳 탭 4개(📎 교사 자료 통합) ② 오늘 할 일 카드 ③ 도구(검색 + 👁 보기 ▾ + 📥 내보내기 ▾) · 기존 버튼·함수는 그대로 두고 숨기거나 메뉴로 옮겨요 -->
+<style>
+/* 위 탭: 후기·사용자 관리·가이드는 오른쪽에 흐리게 */
+#nav button[data-t="stat"]+button{margin-left:auto}
+#nav button[data-t="rv"]:not(.on),#nav button[data-t="own"]:not(.on),#nav button[data-t="help"]:not(.on){opacity:.6;font-size:13px;font-weight:600}
+/* 3단 배치 */
+.stgrid.acx{display:block}
+.stgrid.acx .stR{display:none}
+.stgrid.acx #stuFilt{display:none!important}
+.stgrid.acx .stmode button[data-m="cmp"],.stgrid.acx .stmode button[data-m="recv"]{display:none}
+#rsChip,#rsMng{display:none!important}
+/* ① 보는 곳 탭 */
+.stgrid.acx .stmode>.chips:first-child{display:flex;gap:2px;border-bottom:2px solid #EEEAF6;width:100%;flex-wrap:wrap}
+.stgrid.acx .stmode>.chips:first-child>button.chip{border:none;background:none;border-radius:0;border-bottom:3px solid transparent;margin:0 0 -2px;padding:10px 14px;min-height:44px;font-weight:700;color:var(--tx3);box-shadow:none}
+.stgrid.acx .stmode>.chips:first-child>button.chip.on{color:#5B4F8C;border-bottom-color:var(--main);background:none}
+.acxSub{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.acxSub .chip.on{background:var(--main);color:#fff;border-color:var(--main)}
+/* ② 오늘 할 일 */
+.acxTodoH{display:flex;align-items:baseline;gap:8px;margin:12px 0 6px;font-weight:800;font-size:14px}
+.acxTodoH small{font-weight:500;color:var(--tx3);font-size:12px}
+.acxTodoH .acxAll{margin-left:auto;font-size:12.5px;font-weight:700;color:#5B4F8C;background:#F1EEFA;border:none;border-radius:999px;padding:6px 12px;cursor:pointer;min-height:32px}
+.acxTodo{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+.acxTodo button{font:inherit;text-align:left;border-radius:12px;padding:10px 12px;background:#F7F5FC;border:2px solid #ECE8F6;cursor:pointer;min-height:64px}
+.acxTodo button b{display:block;font-size:22px;line-height:1.15;color:var(--tx)}
+.acxTodo button small{display:block;font-size:12px;color:var(--tx2);margin-top:2px}
+.acxTodo button.hot{background:#FFF4E5;border-color:#FFD8A8}
+.acxTodo button.hot b{color:#C26A00}
+.acxTodo button.zero{opacity:.45}
+.acxTodo button.on{border-color:var(--main);box-shadow:0 0 0 2px rgba(155,142,196,.25)}
+.acxTodo button:hover{border-color:var(--main)}
+/* ③ 도구 */
+.acxTool{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.acxTool>.row{margin:0}.acxTool .acxSp{flex:1}
+.acxTool .ddm{left:auto;right:0;min-width:270px}
+.acxTool .ddm h6{margin:8px 10px 2px;font-size:11px;color:var(--tx3);font-weight:700}
+.acxTool .ddm .acxRec{font-weight:800;color:#5B4F8C}
+.acxVw .chips{margin:2px 6px 6px}.acxVw .ordb small{display:none}
+.acxVw.ddm button.chip{display:inline-flex;width:auto;min-height:36px;padding:6px 12px;margin:3px 2px;border:1px solid var(--line);border-radius:999px}
+.acxVw.ddm button.chip.on{background:var(--main);color:#fff;border-color:var(--main)}
+.acxVw #ordBox{padding:0 6px 6px}
+</style>
+<script>
+{
+const ACX_HOT = { w:1, u:1, q:1, r:1 };
+const ACX_SUB = { cmp:'📋 명단 대조', recv:'📂 받은 자료' };
+function acxLayout(){
+  const pane = document.getElementById('p-stat'); if (!pane) return;
+  const grid = pane.querySelector('.stgrid'), stL = pane.querySelector('.stL'), mode = pane.querySelector('.stmode'); if (!grid || !stL || !mode) return;
+  grid.classList.add('acx');
+  const tabs = mode.querySelector('.chips'), cmpB = tabs && tabs.querySelector('[data-m="cmp"]'), recvB = tabs && tabs.querySelector('[data-m="recv"]');
+  const sm = typeof statMode !== 'undefined' ? statMode : '';
+  /* ① 📎 교사 자료 탭 (명단 대조 + 받은 자료 + 관리) */
+  if (tabs){
+    let t = tabs.querySelector('[data-a="acxTeach"]');
+    if (!t){ t = document.createElement('button'); t.className = 'chip'; t.dataset.a = 'acxTeach'; tabs.appendChild(t); }
+    const n = cmpB ? (cmpB.textContent.match(/·\s*(\d+)/) || [])[1] : '';
+    t.innerHTML = '📎 교사 자료' + (n ? ` <small style="color:#C26A00;font-weight:800">· 확인 ${n}</small>` : '');
+    t.classList.toggle('on', sm === 'cmp' || sm === 'recv');
+    t.title = '선생님이 올린 참여 명단·교사 문구·학생 소감 · 명단 대조 / 받은 자료 / 명단 관리';
+  }
+  let sub = pane.querySelector('.acxSub');
+  if (!sub){ sub = document.createElement('div'); sub.className = 'acxSub'; mode.after(sub); }
+  if (sm === 'cmp' || sm === 'recv'){
+    sub.style.display = '';
+    sub.innerHTML = [cmpB ? `<button class="chip ${sm === 'cmp' ? 'on' : ''}" data-a="acxFwd" data-q='#p-stat .stmode [data-m="cmp"]'>${esc(cmpB.textContent.trim())}</button>` : '',
+      recvB ? `<button class="chip ${sm === 'recv' ? 'on' : ''}" data-a="acxFwd" data-q='#p-stat .stmode [data-m="recv"]'>${esc(recvB.textContent.trim())}</button>` : '',
+      document.getElementById('rsMng') ? `<button class="chip" data-a="acxFwd" data-q="#rsMng">⚙️ 명단 관리</button>` : ''].join('');
+  } else sub.style.display = 'none';
+  /* ② 오늘 할 일 카드 (필터 칩을 숫자 카드로) */
+  const sf = document.getElementById('stuFilt');
+  let todo = pane.querySelector('.acxTodoW');
+  if (!todo){ todo = document.createElement('div'); todo.className = 'acxTodoW'; sub.after(todo); }
+  if (sf && !sf.classList.contains('hide') && sf.children.length){
+    const cs = [...sf.querySelectorAll('button[data-k]')].map((b, i) => { const m = b.textContent.trim().match(/^(.*?)\s*(\d+)$/) || [0, b.textContent.trim(), '']; return { k:b.dataset.k, l:m[1], n:+m[2] || 0, on:b.classList.contains('on'), i }; });
+    const all = cs.find(c => c.k === 'all'), rest = cs.filter(c => c.k !== 'all');
+    const rank = c => (c.n === 0 ? 2 : ACX_HOT[c.k] ? 0 : 1);
+    rest.sort((a, b) => rank(a) - rank(b) || a.i - b.i);
+    const lab = c => c.k === 'none' ? '⬜ ' + c.l : c.k === 'sum' ? '✎ ' + c.l : c.l;
+    todo.innerHTML = `<div class="acxTodoH">오늘 할 일 <small>카드를 누르면 그 학생만 표에 보여요</small>${all ? `<button class="acxAll" data-a="acxFwd" data-q='#stuFilt [data-k="all"]'>${all.on ? '👥 ' : '✕ 거르기 풀기 · '}전체 ${all.n}명</button>` : ''}</div>`
+      + '<div class="acxTodo">' + rest.map(c => `<button class="${c.n === 0 ? 'zero' : ACX_HOT[c.k] ? 'hot' : ''}${c.on ? ' on' : ''}" data-a="acxFwd" data-q='#stuFilt [data-k="${c.k}"]' title="${esc(c.l)} — 누르면 해당 학생만 보여요"><b>${c.n}</b><small>${esc(lab(c))}</small></button>`).join('') + '</div>';
+    todo.style.display = '';
+  } else todo.style.display = 'none';
+  /* ③ 도구: 검색 + 👁 보기 ▾ + 📥 내보내기 ▾ */
+  let tool = pane.querySelector('.acxTool');
+  if (!tool){
+    tool = document.createElement('div'); tool.className = 'acxTool'; todo.after(tool);
+    const q = document.getElementById('statQ'); const qr = q && q.closest('.row'); if (qr) tool.appendChild(qr);
+    tool.insertAdjacentHTML('beforeend', '<span class="acxSp"></span>'
+      + '<div class="ddw acxVwW"><button class="btn sm sub" data-a="ddTog" data-d="acxVw">👁 보기 ▾</button><div class="ddm hide acxVw" id="acxVw"><h6>모양</h6><div class="acxVwV"></div><h6>정렬 · 걸러 보기</h6><div class="acxVwO"></div></div></div>'
+      + '<div class="ddw"><button class="btn sm" data-a="ddTog" data-d="acxEx">📥 내보내기 ▾</button><div class="ddm hide" id="acxEx"></div></div>');
+    const vs = document.getElementById('viewSel'), ob = document.getElementById('ordBox');
+    if (vs) tool.querySelector('.acxVwV').appendChild(vs);
+    if (ob) tool.querySelector('.acxVwO').appendChild(ob);
+  }
+  const vs = document.getElementById('viewSel'), ob = document.getElementById('ordBox');
+  const vOk = vs && !vs.classList.contains('hide'), oOk = ob && !ob.classList.contains('hide');
+  tool.querySelector('.acxVwW').style.display = vOk || oOk ? '' : 'none';
+  tool.querySelectorAll('.acxVw h6').forEach((h, i) => { h.style.display = (i ? oOk : vOk) ? '' : 'none'; });
+  const vb = tool.querySelector('[data-d="acxVw"]');
+  if (vb){ const on = vs && vs.querySelector('.chip.on'), oo = ob && ob.querySelector('[data-a="ordSet"].on'), imp = ob && ob.querySelector('[data-a="impTog"].on'); vb.textContent = '👁 보기' + (vOk && on ? ' · ' + on.textContent.trim().replace(/^\S+\s/, '') : '') + (oOk && oo && !/기본/.test(oo.textContent) ? ' · ' + oo.textContent.trim() : '') + (imp ? ' · ⭐만' : '') + ' ▾'; }
+}
+/* 📥 내보내기 메뉴: 저장 ▾ · 출력 ▾ · 수행도 체크판을 한 메뉴에 (열 때마다 원래 버튼을 그대로 복사해서 똑같이 동작) */
+function acxExBuild(){
+  const m = document.getElementById('acxEx'); if (!m) return;
+  const src = [...document.querySelectorAll('#dlMenu button, #prMenu button')];
+  const row = document.querySelector('#p-stat .stR .row');
+  if (row) [...row.children].forEach(b => { if (b.tagName === 'BUTTON' && b.dataset.a && !['ddTog', 'rsChip', 'rsManage'].includes(b.dataset.a)) src.push(b); });
+  const G = { x:[], p:[], k:[] };
+  src.forEach(b => { const a = b.dataset.a; (/^(exportBackup|exportPortfolio)$/.test(a) ? G.k : /^print|^psOpen$/.test(a) && b.dataset.m !== 'xlsx' ? G.p : G.x).push(b); });
+  const REC = { exportEasyXlsx:1, printPend:1 };
+  m.innerHTML = '';
+  [['📗 엑셀', G.x], ['🖨️ 출력', G.p], ['💾 보관', G.k]].forEach(([h, L]) => {
+    if (!L.length) return; m.insertAdjacentHTML('beforeend', `<h6>${h}</h6>`);
+    L.sort((a, b) => (REC[b.dataset.a] ? 1 : 0) - (REC[a.dataset.a] ? 1 : 0)).forEach(b => { const c = b.cloneNode(true); c.removeAttribute('id'); c.type = 'button'; c.className = REC[b.dataset.a] ? 'acxRec' : ''; m.appendChild(c); });
+  });
+}
+const _acxRS = renderStat;
+renderStat = function(){ const r = _acxRS.apply(this, arguments); try{ acxLayout(); }catch(e){ console.error(e); } return r; };
+Object.assign(ACT, {
+  acxTeach: () => { const b = document.querySelector('#p-stat .stmode [data-m="cmp"]'); if (b) b.click(); else if (ACT.rsManage) ACT.rsManage(); },
+  acxFwd: el => { const t = document.querySelector(el.dataset.q); if (t) t.click(); }
+});
+/* 📥 내보내기 ▾를 누르는 순간 메뉴를 새로 채워요 (열고 닫기는 기존 ddTog 그대로) */
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-d="acxEx"]')) acxExBuild(); }, true);
+/* 📘 가이드: 현황 설명을 새 배치에 맞게 */
+try{
+  const help = document.getElementById('p-help');
+  if (help){
+    const st = [...help.querySelectorAll('.step')];
+    const s4 = st.find(x => /📊 현황<\/b>에서 학생별\/항목별/.test(x.innerHTML));
+    if (s4) s4.insertAdjacentHTML('afterend', '<div class="step"><i>📊</i><div><b>📊 현황 화면 보는 법</b> 맨 위 <b>보는 곳 탭</b>(👤 학생별 · 📋 항목별 · 💬 한마디 · 📎 교사 자료)에서 무엇을 볼지 고르고, <b>오늘 할 일</b> 카드(⏳ 반영 대기 · 👀 안 읽음 · 📋 명단 대조 · ✎ 요약 미작성 · ⬜ 미점검)를 누르면 그 학생만 걸러져요. 주황 카드가 먼저 챙길 것이에요. 오른쪽 <b>👁 보기 ▾</b>에서 표/카드·정렬·⭐ 중요한 것만을, <b>📥 내보내기 ▾</b>에서 엑셀·출력·백업을 한 번에 골라요. 표의 분류 제목(🌱 자율 등)을 누르면 그 묶음이 접혀요.</div></div>');
+    const s9 = st.find(x => /📊 현황 위쪽 <b>명단 대조<\/b>/.test(x.innerHTML));
+    if (s9) s9.innerHTML = s9.innerHTML.replace('📊 현황 위쪽 <b>명단 대조</b>', '📊 현황의 <b>📎 교사 자료 → 📋 명단 대조</b>');
+  }
+}catch(e){}
+}
+</script>
 </body>
 </html>
