@@ -18345,6 +18345,49 @@ if(typeof window.dExportCSV==="function")window.dExportCSV=function(){
 };
 })();
 </script>
+<script>
+/* ══ [동아리 내보내기·복사 ** 빼기] (추가 모듈 · 기존 코드 수정 없음)
+   - 화면에선 **강조**가 그대로 보이지만, 밖으로 나가는 글(CSV·전체 복사·📋 복사·작성화면 복사·팝업 복사)에서는 ** 를 뺌
+   - 교과·담임은 원래 빼고 있어서 동아리만 맞춤. 📥 엑셀·🏫 나이스 양식·📤 나이스 업로드용은 원래 빼고 있음 ══ */
+(function(){
+"use strict";
+function sb(t){try{return typeof stripBold==="function"?stripBold(t):String(t).replace(/\*\*(.+?)\*\*/g,"$1");}catch(e){return t;}}
+/* 1) 복사 4종: 원래 함수는 그대로 실행하고, 그 순간 클립보드로 가는 글만 ** 빼기 */
+var on=0;
+try{
+  var cb=navigator.clipboard;
+  if(cb&&typeof cb.writeText==="function"&&!cb._adumNoBold){
+    var _w=cb.writeText.bind(cb);
+    cb.writeText=function(t){return _w(on&&typeof t==="string"?sb(t).replace(/\*\*/g,""):t);};
+    cb._adumNoBold=1;
+  }
+}catch(e){}
+["cCopyResult","cCopyPopupResult","cCopyFromStatus","cCopyAllResults"].forEach(function(n){
+  var f=window[n]; if(typeof f!=="function")return;
+  window[n]=function(){on++;try{return f.apply(this,arguments);}finally{on--;}};
+});
+/* 2) CSV: 지금 CSV(최종 확정 칸 포함)와 똑같이 만들되 세특 칸만 ** 빼기 */
+if(typeof window.cExportCSV==="function"){
+  var _csv=window.cExportCSV;
+  window.cExportCSV=function(){
+    var cl=null;try{cl=cClubs[cSelClub];}catch(e){}
+    if(!cl)return _csv.apply(this,arguments);
+    var rows=[["번호","이름","역할","동아리 세특","최종 확정"]];
+    cl.students.slice(0,cl.count).forEach(function(s,i){rows.push([i+1,s.name||"",s.role||"",s.result?sb(s.result):"",(s.final&&s.result)?"O":""]);});
+    var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n");
+    var a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"}));
+    a.download="동아리세특_"+cl.name+".csv";a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},1500);
+  };
+}
+})();
+</script>
+<!-- ══ [현황 화면 넓게] 동아리·교과·담임 현황을 작성칸처럼 화면 폭 전체로 (추가만 · 아듬샘 선택 A) ══ -->
+<style id="adum-status-wide">
+body #status-toolbar,body #d-status-toolbar,body #c-view-status>div:first-child,
+body #status-table-wrap,body #d-status-table-wrap,body #c-view-status>div:nth-child(2),
+body .adum-ana{max-width:none!important;}
+</style>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
