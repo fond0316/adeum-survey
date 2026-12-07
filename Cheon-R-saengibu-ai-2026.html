@@ -16840,6 +16840,77 @@ if(typeof _sc==="function")window.scCheck=function(text){
 })();
 </script>
 <script>
+/* ══ [동아리 과거형 코드 보정] (추가 모듈 · 기존 코드 수정 없음 · 동아리 결과 안정화 모듈보다 안쪽)
+   - AI가 지시를 어겨도 결과에 남는 과거형을 코드로 현재형으로 바꿈 (동아리 생성·자동점검·분량 맞춤 응답)
+     고쳤음→고침, 맡았음→맡음, 만들었음→만듦, 하였음/했음→함, 되었음/됐음→됨, 보였음→보임
+     고쳤으며→고치며, 맡았고→맡고, 맡았던→맡은, 봤을 때→볼 때
+   - 학생 소감을 전하는 '느꼈음을 밝힘', '깨달았음을 언급함', '되었음을 밝힘'은 그대로 둠 ('~음을/~음이' 뒤에 이어지는 것은 안 바꿈)
+   - '있음·있으며·있고', '~겠-'은 현재형이라 그대로 ══ */
+(function(){
+"use strict";
+var B=0xAC00;
+function dec(ch){var c=ch.charCodeAt(0)-B;if(c<0||c>11171)return null;return {cho:Math.floor(c/588),jung:Math.floor((c%588)/28),jong:c%28};}
+function com(cho,jung,jong){return String.fromCharCode(B+cho*588+jung*28+jong);}
+var SS=20,M=16,N=4,L=8,LM=10,IEUNG=11;
+/* 과거형 앞부분(pre: 바로 앞 글자, ch: ㅆ받침 글자) → 줄기 문자열 */
+function stem(pre,ch){
+  var d=dec(ch);if(!d||d.jong!==SS)return null;
+  if(ch==="있"||ch==="겠")return null;
+  var SP={"썼":"쓰","컸":"크","껐":"끄","떴":"뜨","펐":"퍼"};if(SP[ch])return {keep:pre||"",st:SP[ch]};
+  var WP={"달랐":"다르","빨랐":"빠르","올랐":"오르","몰랐":"모르","골랐":"고르","불렀":"부르","흘렀":"흐르","도왔":"도우","나았":"나"};if(pre&&WP[pre+ch])return {keep:"",st:WP[pre+ch]};
+  if(d.cho===IEUNG&&(d.jung===0||d.jung===4)&&pre&&dec(pre))return {keep:"",st:pre};            /* 맡+았, 만들+었, 되+었 */
+  if(d.cho===IEUNG&&d.jung===6&&pre&&dec(pre))return pre==="하"?{keep:"",st:"하"}:{keep:"",st:pre+"이"}; /* 하였, 보였 */
+  if(ch==="했")return {keep:pre||"",st:"하"};
+  var j=d.jung,nj=j;
+  if(j===6)nj=20;          /* ㅕ→ㅣ 쳤→치, 졌→지 */
+  else if(j===10)nj=11;    /* ㅙ→ㅚ 됐→되 */
+  else if(j===9)nj=8;      /* ㅘ→ㅗ 봤→보 */
+  else if(j===14)nj=13;    /* ㅝ→ㅜ 줬→주 */
+  return {keep:pre||"",st:com(d.cho,nj,0)};
+}
+function lastJong(s){var d=dec(s.charAt(s.length-1));return d?d.jong:-1;}
+function addJong(s,jg){var d=dec(s.charAt(s.length-1));return s.slice(0,-1)+com(d.cho,d.jung,jg);}
+function form(st,end){
+  var jg=lastJong(st);if(jg<0)return null;
+  if(end==="음"){if(jg===0)return addJong(st,M);if(jg===L)return addJong(st,LM);return st+"음";}
+  if(end==="으며"){if(jg===0||jg===L)return st+"며";return st+"으며";}
+  if(end==="고")return st+"고";
+  if(end==="을 때"){if(jg===0)return addJong(st,L)+" 때";if(jg===L)return st+" 때";return st+"을 때";}
+  if(end==="던"){if(jg===0)return addJong(st,N);if(jg===L)return addJong(st,N);return st+"은";}
+  return null;
+}
+function fixPast(t){
+  if(typeof t!=="string"||!t)return t;
+  return t.replace(/([가-힣]?)([가-힣])(음(?![을이에과은])|으며|고|던|을 때)/g,function(m,pre,ch,end){
+    var s=stem(pre,ch);if(!s)return m;
+    var f=form(s.st,end);if(!f)return m;
+    return (s.keep&&s.st.indexOf(s.keep)!==0?s.keep:"")+f;
+  });
+}
+window._cFixPast=fixPast;
+var CRE=/"content":"당신은 (한국 고등학교 생활기록부 작성 전문 장학사입니다.\\n정규교육과정 내 동아리활동|고등학교 생활기록부 동아리활동 특기사항 점검관|생활기록부 동아리활동 특기사항의 분량만)/;
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  var isC=false,isRev=false;
+  try{if(String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("동아리활동")>=0){var mm=opt.body.match(CRE);if(mm){isC=true;isRev=mm[1].indexOf("점검관")>=0;}}}catch(e){}
+  if(!isC)return _f.call(this,url,opt);
+  return _f.call(this,url,opt).then(async function(res){
+    try{
+      if(!res.ok)return res;
+      var data=await res.clone().json(),m=data&&data.choices&&data.choices[0]&&data.choices[0].message;
+      if(!m||typeof m.content!=="string")return res;
+      var nc;
+      if(isRev){var mm=m.content.match(/\{[\s\S]*\}/),j=null;try{j=JSON.parse(mm?mm[0]:m.content);}catch(e){}
+        if(!j||typeof j.text!=="string")return res;var nt=fixPast(j.text);if(nt===j.text)return res;j.text=nt;nc=JSON.stringify(j);}
+      else{nc=fixPast(m.content);if(nc===m.content)return res;}
+      m.content=nc;
+      return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:{"Content-Type":"application/json"}});
+    }catch(e){return res;}
+  });
+};
+})();
+</script>
+<script>
 /* ══ [동아리 결과 안정화] (추가 모듈 · 기존 코드 수정 없음 · 동아리 정리본·자동점검보다 안쪽에 있어야 함)
    ① 같은 학생을 다시 돌려도 결과가 크게 흔들리지 않게 동아리 생성 온도 0.7 → 0.4, 자동점검 0.2
    ② 자동점검 체크리스트 보강: 따옴표만 빠진 학생 말, '그들의', '인상적임' 문장 누락, 끝에서 역량 반복, '~다.' 끝맺음 금지
