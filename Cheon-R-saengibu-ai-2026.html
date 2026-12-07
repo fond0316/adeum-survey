@@ -16738,6 +16738,102 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 <script>
+/* ══ [동아리 풍성한 세특 — 아듬샘 예시 기준] (추가 모듈 · 기존 코드 수정 없음)
+   - 자리: [지시문 복사] 바로 뒤 = 다른 동아리 지시문 모듈이 다 고친 '최종 지시문'을 마지막으로 손봄 (📋 프롬프트 복사에도 이 내용이 그대로 보임)
+   - 흐름: 첫 문장(이 학생만의 활동 + 드러난 역량 + 평가) → 활동(직접 만든 문제·맡은 역할을 구체적으로) → 능력 → 태도 → 경험의 의미 → 진로·미래 기대
+   - 첫 문장 틀은 학생 순번마다 4가지 중 하나를 코드가 골라 줌 (모두 같은 첫 줄이 나오던 문제)
+   - 풀어 준 틀: '인상적임'은 끝에 따로 1번, 역량 이름 최대 2개·각 1번, '이 과정에서/이러한 경험' 금지 → 흐름이 보이는 선에서 허용
+   - 생성·자동점검·분량맞춤 지시문을 같이 맞춤. 끄기: 동아리 생성 버튼 위 '🌱 풍성하게' 체크 (이 브라우저에 저장) ══ */
+(function(){
+"use strict";
+var KEY="club_rich_v1";
+function on(){try{return localStorage.getItem(KEY)!=="0";}catch(e){return true;}}
+var GEN_HEAD="당신은 한국 고등학교 생활기록부 작성 전문 장학사입니다.\n정규교육과정 내 동아리활동";
+var REV_HEAD="당신은 고등학교 생활기록부 동아리활동 특기사항 점검관입니다.";
+var FIT_HEAD="당신은 생활기록부 동아리활동 특기사항의 분량만 맞추는 편집자입니다.";
+var FORMS=[
+ "'(이 학생만의 구체 활동)에서 드러난 **(역량1)**과 **(역량2)**이 인상적임.' 예: '숫자와 알파벳의 대응 규칙을 활용해 직접 창의수학 문제를 만들고 해결하는 과정에서 드러난 **문제해결력**과 **자기주도성**이 인상적임.'",
+ "'(이 학생만의 구체 활동)함에 있어 보여 준 **(역량)**이 돋보임.' 예: '축제 수학 부스의 홍보를 맡아 포스터를 직접 만들고 교내 곳곳을 다니며 알림에 있어 보여 준 **책임감**과 **적극성**이 돋보임.'",
+ "'(이 학생만의 구체 활동)하며 **(역량1)**과 **(역량2)**을 고루 보여 줌.' 예: '도형 속 숫자의 규칙을 찾는 창의수학 문제를 스스로 설계하며 **논리적 사고력**과 **창의성**을 고루 보여 줌.'",
+ "'(이 학생만의 구체 활동)하는 과정에서 **(역량)**이 뛰어나게 드러남.' 예: '친구들이 풀 수 있는 난이도를 고민하며 창의수학 문제를 여러 번 고쳐 완성하는 과정에서 **수학적 문제 구성 능력**이 뛰어나게 드러남.'"
+];
+var SEC3="## 3. 구성 — 한 문단, 이 흐름이 읽는 사람에게 보이게: 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래\n"
++"① 첫 문장 — 평가로 시작: 이 학생만의 구체 활동 + 그때 드러난 역량 1~2개 + 교사 평가. 형태는 사용자 메시지의 [첫 문장 형태]를 따름. 공통 활동 문장('창의수학 문제를 만들고 이를 친구들에게 소개함' 등)을 그대로 옮기지 말고, 이 학생이 만든 문제의 특징이나 맡은 역할로 구체화해 다른 학생과 첫 문장이 겹치지 않게 함. 동아리명·'동아리 활동을 통해'로 시작하지 않음.\n"
++"② 활동 — 글의 절반 이상, 가장 구체적으로:\n"
++"  (가) 직접 만든 문제·결과물: 입력 자료(활동지·설문)에 있는 문제의 소재, 사용한 수학 개념이나 규칙, 문제 구조, 만든 의도, 만들며 고민하고 고친 점을 풀어 씀. 숫자·규칙·소재는 자료에 있는 그대로 쓰고 없는 내용은 만들지 않음.\n"
++"  (나) 맡은 역할(축제 부스 등): 무슨 역할을 맡아 무엇을 어떻게 했는지, 그때 보인 행동.\n"
++"  공통 활동 설명은 한 번만 짧게.\n"
++"③ 능력: 위 활동에서 기른 능력을 근거 장면과 이어 한두 문장으로 씀. 예: '문제를 창안하고 직접 풀어 보는 과정에서 규칙을 찾아 논리적으로 구성하는 능력을 기름.'\n"
++"④ 태도: 협력·책임감·배려·주도성 같은 태도를 관찰된 행동과 함께 씀. 예: '친구와 의견을 나누며 포스터를 고쳐 나가는 등 책임감 있는 자세로 협력하는 모습을 보임.'\n"
++"⑤ 경험의 의미: 학생 소감이 입력에 있으면 '(계기 장면)을 보며 (자신의 ~이 ~된 것) 같아 (뿌듯함·보람·즐거움 등)을 느꼈음을 밝힘.' 형태로 한 번. 학생 입장의 의미 부여('소중한 경험이 됨')는 '~되었음을 밝힘'으로 끝냄('밝힘' 문장은 글 전체 최대 2번). 교사 관점의 의미 한 문장도 가능 (예: '이러한 경험은 수학적 아이디어를 다른 사람과 나누는 바탕이 됨.').\n"
++"⑥ 진로·미래 기대 — 마지막 1~2문장: 앞에서 드러난 이 학생의 구체 강점을 바탕으로 한 기대. 입력에 희망 진로가 있으면 그 분야와 자연스럽게 잇고, 없으면 진로를 지어내지 말고 앞으로의 배움·삶에 대한 기대로 씀. 끝은 '~할 것으로 기대됨' 또는 '~로 성장할 것임'. '다음 활동'에 대한 기대는 쓰지 않음.\n"
++"- 교사 평가어(인상적임·돋보임·뛰어남)는 첫 문장을 포함해 글 전체 2번까지.\n\n";
+function fixGen(c){
+  var a=c.indexOf("## 3. 구성"),b=c.indexOf("## 4. 하지 말 것");
+  if(a>=0&&b>a)c=c.slice(0,a)+SEC3+c.slice(b);
+  else c+="\n\n## ⛔ 최우선 규칙 [위 '구성' 규칙과 다르면 이 규칙을 따를 것]\n"+SEC3;
+  c=c.replace(/\n- 역량 꼬리표 나열:[^\n]*/,"\n- 역량 꼬리표 나열: 모든 문장 끝에 '~을 발휘함', '~능력이 향상됨'을 기계적으로 붙이는 것. 역량 이름은 첫 문장·③능력·⑥기대에서 다시 써도 되지만, 장면 없이 이름만 붙이지 말 것.")
+   .replace(/\n- 요약 문장 겹치기:[^\n]*/,"\n- 같은 내용 되풀이: 앞 문장을 다시 요약만 하는 문장, '~하는 시간을 가짐' 같은 분량 채우기, 같은 말 반복. '이 과정에서', '이러한 경험은'은 흐름을 잇는 데 각각 한 번까지 씀.")
+   .replace(/\n- 상투적 마무리:[^\n]*/,"\n- 상투적 마무리: 앞 내용과 이어지지 않는 '학업과 진로에 큰 도움이 될 것으로 기대됨', '다음 활동에서도 ~할 것으로 기대됨', 대학·학과명이나 구체 직업 단정('~교사가 될 것'), 동아리·행사 자체 평가('의미 있는 활동임', '기회를 제공함').")
+   .replace(/굵게\(\*\*…\*\*\): 첫 문장의 역량,/,"굵게(**…**): 첫 문장의 역량,")
+   .replace(/\n2\. 첫 문장이 역량 1개 \+ 근거 활동인가/,"\n2. 첫 문장이 이 학생만의 활동 + 드러난 역량 + 평가이고, 공통 활동 문장을 그대로 옮기지 않았는가")
+   .replace(/\n3\. 역량 이름이 2개 이하[^\n]*/,"\n3. 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래 흐름이 보이고, 직접 만든 문제·맡은 역할이 구체적인가")
+   .replace(/\n4\. '인상적임' 문장이[^\n]*/,"\n4. 마지막 문장이 다음 활동이 아니라 이 학생의 진로·미래에 대한 기대인가");
+  return c;
+}
+function fixUser(t){
+  var m=t.match(/순번:\s*(\d+)/),n=m?Number(m[1]):Math.floor(Math.random()*4);
+  var line="※ [첫 문장 형태] "+FORMS[n%FORMS.length]+" — 괄호 안은 이 학생의 입력 자료로 채우고, 예시 문장을 그대로 쓰지 말 것. 이어서 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래 순서로 씀.";
+  if(/※ 첫 문장은[^\n]*/.test(t))return t.replace(/※ 첫 문장은[^\n]*/,line);
+  return t+"\n"+line;
+}
+function fixRev(c){
+  return c.replace(/ 역량 이름은 글 전체에서 최대 2개, 각각 1번만/,"")
+   .replace(/\n3\)[^\n]*/,"\n3) 장면 없이 '**역량**이 향상됨.'처럼 역량 이름 한 줄로 끝나는 문장 → 앞 장면과 합침 (역량 이름은 첫 문장·능력·기대에서 다시 써도 됨)")
+   .replace(/\n5\)[^\n]*/,"\n5) 흐름(활동 → 능력 → 태도 → 경험의 의미 → 진로·미래)을 지키고, 마지막 문장이 '다음 활동'에 대한 기대면 이 학생의 진로·미래 기대로 고침. 대학·학과명, 직업 단정 금지")
+   .replace(/\n6\)[^\n]*/,"\n6) 앞 문장을 되풀이만 하는 요약 문장 → 정리 ('이 과정에서', '이러한 경험은'은 각 한 번까지 허용)")
+   .replace(/\n9\)[^\n]*/,"\n9) '~하는 모습이 인상적임.' 문장을 따로 끼워 넣지 말 것 (첫 문장의 평가로 충분함). 교사 평가어(인상적임·돋보임·뛰어남)가 3번 이상이면 2번까지만 남김")
+   .replace(/\n10\)[^\n]*/,"\n10) 같은 역량 이름이 3번 이상 나오면 한 번을 지움")
+   .replace("첫 문장(역량 1개 + 근거 활동)은 유지","첫 문장(이 학생의 활동 + 역량 + 평가)은 유지")
+   .replace("**굵게** 표시는 남아 있는 역량 이름에만 유지","**굵게** 표시는 그대로 유지");
+}
+function fixFit(c){return c.replace("첫 문장 역량 → 활동 장면 → 학생 소감 1번 → 교사 평가와 기대","첫 문장(활동 + 역량 평가) → 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래 기대");}
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  try{
+    if(on()&&String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("동아리활동")>=0){
+      var x=JSON.parse(opt.body),s=x.messages&&x.messages[0],u=x.messages&&x.messages[1],ch=false;
+      if(s&&s.role==="system"&&typeof s.content==="string"){
+        if(s.content.indexOf(GEN_HEAD)===0&&s.content.indexOf("활동 → 능력 → 태도 → 경험의 의미")<0){
+          s.content=fixGen(s.content);ch=true;
+          if(u){
+            if(typeof u.content==="string")u.content=fixUser(u.content);
+            else if(Array.isArray(u.content)){var done=false;u.content.forEach(function(p){if(!done&&p&&p.type==="text"&&typeof p.text==="string"&&/순번:|바이트 기준/.test(p.text)){p.text=fixUser(p.text);done=true;}});}
+          }
+        }else if(s.content.indexOf(REV_HEAD)===0){var r=fixRev(s.content);if(r!==s.content){s.content=r;ch=true;}}
+        else if(s.content.indexOf(FIT_HEAD)===0){var f=fixFit(s.content);if(f!==s.content){s.content=f;ch=true;}}
+      }
+      if(ch)opt=Object.assign({},opt,{body:JSON.stringify(x)});
+    }
+  }catch(e){}
+  return _f.apply(this,[url,opt].concat(Array.prototype.slice.call(arguments,2)));
+};
+/* 켜기/끄기: 동아리 '프롬프트 복사하기' 버튼 옆 */
+function addToggle(){
+  var anchor=document.getElementById("c-cp-copy");
+  if(!anchor||document.getElementById("c-rich-row"))return;
+  var lab=document.createElement("label");lab.id="c-rich-row";
+  lab.title="아듬샘 예시처럼: 첫 문장(이 학생만의 활동+역량 평가) → 활동(직접 만든 문제·맡은 역할) → 능력 → 태도 → 경험의 의미 → 진로·미래. 끄면 직전 방식으로 생성";
+  lab.style.cssText="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:12px;font-weight:700;color:#15803d;cursor:pointer;white-space:nowrap;";
+  lab.innerHTML='<input type="checkbox" id="c-rich-toggle" style="width:15px;height:15px;accent-color:#16a34a;"'+(on()?" checked":"")+'/> 🌱 풍성하게';
+  lab.querySelector("input").onchange=function(){try{localStorage.setItem(KEY,this.checked?"1":"0");}catch(e){}};
+  anchor.insertAdjacentElement("afterend",lab);
+}
+setInterval(addToggle,1500);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",addToggle);else addToggle();
+})();
+</script>
+<script>
 /* ══ [동아리 마무리 두 문장 다듬기] (추가 모듈 · 기존 코드 수정 없음 · 동아리 정리본·자동점검보다 안쪽에 있어야 함)
    ① '~하는 모습이 인상적임' 문장: 이 학생의 행동 하나만 짧게 (결과 요약·다른 사람 주어·'어려움을 극복해 나가는 과정' 같은 막연한 말 금지)
    ② 마지막 기대 문장: 동아리는 끝났으므로 '다음 활동'이 아니라 이 학생의 진로·미래에 대한 기대 (대학·학과명, 직업 단정, 상투 문장 금지)
@@ -18388,6 +18484,126 @@ body #status-toolbar,body #d-status-toolbar,body #c-view-status>div:first-child,
 body #status-table-wrap,body #d-status-table-wrap,body #c-view-status>div:nth-child(2),
 body .adum-ana{max-width:none!important;}
 </style>
+<!-- ══ [현황 수정칸 굵게 보이기] 수정칸에서 ** 대신 진짜 굵은 글씨로 (추가만 · 아듬샘 선택 A)
+   - 원래 수정칸(textarea)은 숨겨 두고 그 위에 굵게 보이는 칸을 얹음. 글을 고치면 원래 칸에 **표시**로 다시 적어서
+     저장·바이트·저장 안 됨 표시·되돌리기·최종 확정은 원래 코드가 그대로 처리함
+   - 굵게 만들기/풀기: 글자 골라서 Ctrl+B / 붙여넣기는 글자만 ══ -->
+<style id="adum-rich-style">
+.adum-rich{width:100%;box-sizing:border-box;min-height:90px;border:1px solid #E4E0F0;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.85;font-family:inherit;color:#2E2A3D;outline:none;background:#fff;white-space:pre-wrap;word-break:break-all;cursor:text;}
+.adum-rich:focus{border-color:#9B8EC4;box-shadow:0 0 0 2px #9B8EC433;}
+.adum-rich.dirty{border-color:#F59E0B;background:#FFFDF5!important;}
+.adum-rich strong,.adum-rich b{font-weight:800;color:#1F1B2E;}
+</style>
+<script>
+(function(){
+"use strict";
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function toHTML(t){return esc(t||"").replace(/\*\*([\s\S]+?)\*\*/g,"<strong>$1</strong>").replace(/\n/g,"<br>");}
+function toText(el){
+  var h=el.innerHTML
+    .replace(/<strong[^>]*>([\s\S]*?)<\/strong>/gi,"**$1**").replace(/<b(\s[^>]*)?>([\s\S]*?)<\/b>/gi,"**$2**")
+    .replace(/<div[^>]*><br\s*\/?><\/div>/gi,"\n").replace(/<div[^>]*>/gi,"\n").replace(/<\/div>/gi,"")
+    .replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"")
+    .replace(/&nbsp;/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&");
+  h=h.replace(/\*\*\*\*/g,"").replace(/\*\*(\s*)\*\*/g,"$1");
+  if(/\n$/.test(h)&&!/\n$/.test(el._adumLast||""))h=h.replace(/\n$/,"");
+  return h;
+}
+function mirror(ta){
+  if(ta._adumRich)return;
+  var rd=document.createElement("div");rd.className="adum-rich";rd.contentEditable="true";rd.spellcheck=false;
+  rd.innerHTML=toHTML(ta.value);rd._adumLast=ta.value;
+  ta._adumRich=rd;ta.style.display="none";ta.parentNode.insertBefore(rd,ta);
+  function look(){rd.classList.toggle("dirty",ta.classList.contains("dirty"));if(ta.style.background)rd.style.background=ta.style.background;}
+  function fromTa(){if(ta.value!==rd._adumLast){rd.innerHTML=toHTML(ta.value);rd._adumLast=ta.value;}look();}
+  rd.addEventListener("input",function(){var t=toText(rd);rd._adumLast=t;ta.value=t;ta.dispatchEvent(new Event("input",{bubbles:true}));look();});
+  rd.addEventListener("paste",function(e){try{var t=(e.clipboardData||window.clipboardData).getData("text/plain");e.preventDefault();document.execCommand("insertText",false,t);}catch(x){}});
+  rd.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();document.execCommand("insertLineBreak");}});
+  /* 되돌리기 등으로 원래 칸 글이 바뀌면 다시 그림 */
+  var box=ta.parentNode;box.addEventListener("click",function(){setTimeout(fromTa,0);});
+  try{new MutationObserver(look).observe(ta,{attributes:true,attributeFilter:["class","style"]});}catch(e){}
+  look();
+}
+function scan(){document.querySelectorAll("textarea.adum-ta").forEach(function(ta){try{mirror(ta);}catch(e){}});}
+try{new MutationObserver(function(){scan();}).observe(document.body,{childList:true,subtree:true});}catch(e){}
+scan();setInterval(scan,1500);
+})();
+</script>
+<script>
+/* ══ [동아리 '~다.' 끝 잡기] (추가 모듈 · 기존 코드 수정 없음)
+   - '맡았다.', '도왔다.', '가졌다.', '나갔다.', '느꼈다.', '만들었다.' 처럼 과거형+다 로 끝나는 문장이 그대로 새던 문제
+   - 문장 끝 '~ㅆ다.' → '~ㅆ음.' 으로 바꾼 뒤 기존 과거형 보정(_cFixPast)·끝 보정(_cFixEnd)을 다시 돌려 '맡음.', '도움.', '가짐.'으로
+   - '~하다.' → '~함.', '~이다.'·'~ㄴ다.' 등은 기존 끝 보정이 처리
+   - 새로 생성·점검·분량맞춤 결과에 자동 적용 + 동아리 현황에 '✨ ~다 정리' 버튼(이미 저장된 글 한 번에 고치기) ══ */
+(function(){
+"use strict";
+var B=0xAC00;
+function jong(ch){var c=ch.charCodeAt(0)-B;return (c<0||c>11171)?-1:c%28;}
+function fixDa(t){
+  if(typeof t!=="string"||!t)return t;
+  t=t.replace(/([을를] (?:끝까지 |귀 기울여 |주의 깊게 |잘 )?)들었다(?=[.!]?(\s|$))/g,"$1들음");   /* 의견을 들었다 → 들음 (듣다) */
+  return t.replace(/([가-힣])다(?=[.!]?["'”’)]?(\s|$))\.?/g,function(m,ch){
+    var j=jong(ch),dot=m.charAt(m.length-1)==="."?".":"";
+    if(j===20)return ch+"음"+dot;                 /* 맡았다 → 맡았음 (아래 과거형 보정이 맡음으로) */
+    if(ch==="하")return "함"+dot;                  /* 중요하다 → 중요함 */
+    return m;
+  });
+}
+function fixAll(t){
+  if(typeof t!=="string"||!t)return t;
+  var o=fixDa(t);
+  try{if(typeof window._cFixPast==="function")o=window._cFixPast(o);}catch(e){}
+  try{if(typeof window._cFixEnd==="function")o=window._cFixEnd(o);}catch(e){}
+  return o;
+}
+window._cFixDa=fixAll;
+var CRE=/"content":"당신은 (한국 고등학교 생활기록부 작성 전문 장학사입니다.\\n정규교육과정 내 동아리활동|고등학교 생활기록부 동아리활동 특기사항 점검관|생활기록부 동아리활동 특기사항의 분량만)/;
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  var isC=false,isRev=false;
+  try{if(String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("동아리활동")>=0){var mm=opt.body.match(CRE);if(mm){isC=true;isRev=mm[1].indexOf("점검관")>=0;}}}catch(e){}
+  if(!isC)return _f.apply(this,arguments);
+  return _f.apply(this,arguments).then(async function(res){
+    try{
+      if(!res.ok)return res;
+      var data=await res.clone().json(),m=data&&data.choices&&data.choices[0]&&data.choices[0].message;
+      if(!m||typeof m.content!=="string")return res;
+      var nc;
+      if(isRev){var mm=m.content.match(/\{[\s\S]*\}/),j=null;try{j=JSON.parse(mm?mm[0]:m.content);}catch(e){}
+        if(!j||typeof j.text!=="string")return res;var nt=fixAll(j.text);if(nt===j.text)return res;j.text=nt;nc=JSON.stringify(j);}
+      else{nc=fixAll(m.content);if(nc===m.content)return res;}
+      m.content=nc;
+      return new Response(JSON.stringify(data),{status:res.status,statusText:res.statusText,headers:{"Content-Type":"application/json"}});
+    }catch(e){return res;}
+  });
+};
+/* 이미 저장된 동아리 글 한 번에 정리 */
+window.cFixDaAll=function(){
+  var cl=null;try{cl=cClubs[cSelClub];}catch(e){}
+  if(!cl){alert("선택된 동아리가 없습니다.");return;}
+  var ch=[];
+  cl.students.slice(0,cl.count).forEach(function(s,i){if(s.result){var n=fixAll(s.result);if(n!==s.result)ch.push({s:s,i:i,n:n});}});
+  if(!ch.length){alert("고칠 '~다.' 문장이 없어요 👍");return;}
+  if(!confirm("'~다.'·과거형으로 끝난 문장이 있는 학생 "+ch.length+"명의 글을 생기부 끝맺음(~함·~음·~임)으로 고칠까요?\n\n(고치기 전 글은 각 학생 기록에 남아서 작성 화면에서 되돌릴 수 있어요. 최종 확정 표시는 그대로 둬요.)"))return;
+  var tm=new Date().toLocaleTimeString();
+  ch.forEach(function(c){var s=c.s;if(!s.history)s.history=[];s.history.unshift({text:c.n,time:tm});if(s.history.length>5)s.history=s.history.slice(0,5);s.result=c.n;if(cSelStu===c.i){try{cResult=c.n;}catch(e){}}});
+  try{cSaveData();}catch(e){}
+  try{cRenderStatusTable();}catch(e){}try{cRender();}catch(e){}
+  alert("✅ "+ch.length+"명 고쳤어요.");
+};
+function addBtn(){
+  var c=document.querySelector('#c-view-status button[onclick="cCopyAllResults()"]');
+  if(!c||document.getElementById("c-fixda-btn"))return;
+  var b=document.createElement("button");b.type="button";b.id="c-fixda-btn";b.textContent="✨ ~다 정리";
+  b.title="이미 저장된 글에서 '~했다.', '~맡았다.'처럼 끝난 문장을 '~함.', '~맡음.'으로 한 번에 고쳐요";
+  b.setAttribute("onclick","cFixDaAll()");
+  b.style.cssText="padding:6px 12px;border:1px solid #9B8EC4;border-radius:7px;background:#F4F2FA;font-size:12px;cursor:pointer;color:#6D5BAE;font-weight:600;";
+  c.parentNode.insertBefore(b,c);
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",addBtn);else addBtn();
+setInterval(addBtn,2000);
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
