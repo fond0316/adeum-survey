@@ -7374,5 +7374,230 @@ try{
 }catch(e){}
 }
 </script>
+<!-- [추가] 👤 학생 상세 창 정리: 머리 2줄 + 할 일 띠 · ⋯ 도구 ▾ / 보기 ▾ · 분류 탭 1단 · 참여한 것만 · 카드 접기 · 카드 안 순서(학생 글 → 📝 → 💬) · ← → 키 · 📗 이 학생 엑셀 -->
+<style>
+/* 머리 */
+#sdHead.sdx h2{flex:0 1 auto;text-align:left;min-width:0}
+.sdxHi{flex:1;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;color:var(--tx2);min-width:200px}
+.sdxBar{display:inline-block;width:120px;height:8px;border-radius:4px;background:#EEEAF6;overflow:hidden;vertical-align:middle}.sdxBar i{display:block;height:100%;background:var(--main)}
+.sdxHi small{color:var(--tx3)}
+#sdInfo.sdx{display:block}
+#sdInfo.sdx>.sdxHid{display:none!important}
+.sdxTodo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:#FFF4E5;border:1px solid #FFD8A8;border-radius:12px;padding:8px 12px;margin:0 0 8px;font-size:13px}
+.sdxTodo>b{color:#B25E00;margin-right:2px}
+.sdxR2{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sdxR2 .sdxStars{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.sdxR2 .sdxStars>span[style*="flex-basis"]{flex-basis:auto!important;display:inline!important}
+.sdxR2 .ddm{left:auto;right:0;min-width:280px}
+.sdxR2 .ddm h6{margin:8px 10px 2px;font-size:11px;color:var(--tx3);font-weight:700}
+.sdxR2 .ddm .sdxDesc{display:block;font-size:11.5px;font-weight:500;color:var(--tx3);margin-top:2px;line-height:1.4}
+.sdxR2 .ddm .sdxRec{font-weight:800;color:#5B4F8C}
+.sdxVw .ordb{display:flex;flex-wrap:wrap;gap:2px;padding:0 6px 6px}.sdxVw .ordb small{display:none}
+.sdxVw.ddm button.chip{display:inline-flex;width:auto;min-height:34px;padding:5px 11px;margin:2px;border:1px solid var(--line);border-radius:999px}
+.sdxVw.ddm button.chip.on{background:var(--main);color:#fff;border-color:var(--main)}
+/* 분류 탭 */
+.sdxTabs{display:flex;flex-wrap:wrap;gap:2px;align-items:center;border-bottom:2px solid #EEEAF6;margin:10px 0 8px}
+.sdxTabs>button.t{border:none;background:none;border-bottom:3px solid transparent;margin-bottom:-2px;padding:9px 14px;min-height:42px;font:inherit;font-weight:700;font-size:13.5px;color:var(--tx3);cursor:pointer}
+.sdxTabs>button.t.on{color:#5B4F8C;border-bottom-color:var(--main)}
+.sdxTabs>button.t small{font-weight:600;color:var(--tx3);margin-left:3px}
+.sdxTabs .sp{flex:1}
+.sdxTabs .chip{min-height:32px;font-size:12.5px}
+/* 1단 */
+#sdBody.sdx{display:block}
+#sdBody.sdx .sdc.sdxOff{display:none}
+#sdBody.sdx .sdct{top:-18px}
+/* 카드 */
+#sdBody .ir.sdx{border:1px solid #ECE8F6;border-radius:14px;padding:0;margin:8px 0;overflow:hidden;background:#fff}
+#sdBody .ir.sdx>.hd{padding:10px 12px;cursor:pointer;flex-wrap:wrap;margin:0}
+#sdBody .ir.sdx>.hd:hover{background:#FAF9FD}
+#sdBody .ir.sdx>.hd .sdxArr{color:var(--tx3);font-size:12px;width:12px;display:inline-block}
+#sdBody .ir.sdx>.hd .sdxPv{flex-basis:100%;font-size:12.5px;color:var(--tx3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#sdBody .ir.sdx:not(.fold)>.hd .sdxPv{display:none}
+#sdBody .ir.sdx>:not(.hd){margin-left:12px;margin-right:12px}
+#sdBody .ir.sdx>:last-child{margin-bottom:12px}
+#sdBody .ir.sdx.fold>:not(.hd):not(.rsbox.warn){display:none!important}
+#sdBody .ir.sdx.fold>.rsbox.warn{margin-bottom:10px}
+#sdBody .ir.sdx>.rsbox.ok{display:none}
+#sdBody .ir.sdx>.rec{background:#F8F7FB;border-radius:10px;padding:8px 10px;margin-top:2px;line-height:1.65;font-size:13.5px}
+#sdBody .ir.sdx .rsgv{background:#FFF8DC!important;border-color:#F3DE9A!important}
+#sdBody .ir.sdx .rssv{background:#E6F4FB;border-color:#BFE3F7}
+#sdBody .ir.sdx>.sdxMeta{font-size:12px;color:var(--tx3);margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#sdBody .ir.sdx>.sdxMeta .mini{font-size:11.5px}
+#sdBody .ir.sdx .tc label{border:1px solid var(--line);border-radius:999px;padding:4px 10px;min-height:34px;display:inline-flex;align-items:center;gap:4px;background:#fff;cursor:pointer;font-size:13px}
+#sdBody .ir.sdx .tc label:has(input:checked){background:#EAF6EE;border-color:#9ED3B0}
+#sdBody .ir.sdx .tc:not(.memo) [data-tmemo],#sdBody .ir.sdx .tc:not(.memo) [data-a="tSave"]{display:none}
+#sdBody .ir.sdx .tc .sdxMemo{min-height:34px}
+#sdBody .ir.sdx .tc.memo .sdxMemo{display:none}
+#sdBody .ir.sdx .sdxB{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:700}
+.sdxB.r{background:#EFEAFB;color:#5B4E8C}.sdxB.g{background:#FFF0B3;color:#6B5513}.sdxB.v{background:#E6F4FB;color:#1E5F80}
+/* 참여 안 한 활동 한 줄 */
+.sdxSkip{border:1px dashed #D9D3EC;border-radius:12px;padding:10px 12px;margin:12px 0 4px;color:var(--tx2);font-size:13px}
+.sdxSkip>button.h{border:none;background:none;font:inherit;font-weight:700;color:var(--tx2);cursor:pointer;min-height:32px;padding:0}
+.sdxSkip .l{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;align-items:center}
+.sdxSkip .l small{width:100%;color:var(--tx3);margin-top:4px}
+.sdxSkip .l button{border:1px solid var(--line);background:#FAF9FD;border-radius:14px;padding:3px 10px;font-size:12px;color:var(--tx2);cursor:pointer;min-height:28px}
+.sdxKb{font-size:11.5px;color:var(--tx3);margin:6px 2px 0}
+</style>
+<script>
+{
+const SDX_KEY = 'ac_sdx_v1';
+const sdxSt = (() => { try{ return Object.assign({ only:true, open:false, tab:'전체' }, JSON.parse(localStorage.getItem(SDX_KEY) || '{}')); }catch(e){ return { only:true, open:false, tab:'전체' }; } })();
+const sdxSave = () => { try{ localStorage.setItem(SDX_KEY, JSON.stringify(sdxSt)); }catch(e){} };
+const sdxCard = {};     // 카드별로 직접 펼치거나 접은 것 (학번|항목)
+let sdxSkipOpen = false;
+const sdxCatOf = el => ((el.querySelector('.sdct .tag') || {}).textContent || '').replace(/^\S+\s*/, '').trim();
+function sdxPart(sid, iid){
+  const rs = recsOf(sid, iid); if (!rs.length) return 'none';
+  return rs.some(r => r.part === 'yes' || r.summary) ? 'yes' : rs.some(r => r.part === 'no') ? 'no' : 'other';
+}
+function sdxApply(focus){
+  const head = $('sdHead'), info = $('sdInfo'), body = $('sdBody'); if (!head || !info || !body) return;
+  const s = DATA.students.find(x => x.sid === sdSid); if (!s) return;
+  head.classList.add('sdx'); info.classList.add('sdx'); body.classList.add('sdx');
+  /* ① 머리: 이름 옆에 진로 · 진행 막대 · 확인 수 */
+  const kids = [...info.children], txt = e => e.textContent.trim();
+  const chkB = kids.find(e => e.matches('span.badge') && /^점검/.test(txt(e))), tcB = kids.find(e => e.matches('span.badge.b-done') && /선생님 확인/.test(txt(e)));
+  const car = kids.find(e => e.tagName === 'SPAN' && /^🎯/.test(txt(e))), club = kids.find(e => e.tagName === 'SPAN' && /^🎭/.test(txt(e)));
+  const m = chkB ? txt(chkB).match(/(\d+)\s*\/\s*(\d+)/) : null, pct = m && +m[2] ? Math.round(+m[1] / +m[2] * 100) : 0;
+  const h2 = head.querySelector('h2');
+  if (h2 && !head.querySelector('.sdxHi')) h2.insertAdjacentHTML('afterend', `<div class="sdxHi">${car ? `<span>${esc(txt(car))}</span>` : ''}${club ? `<span>${esc(txt(club))}</span>` : ''}${m ? `<span title="점검한 활동 ${m[1]} / ${m[2]}"><span class="sdxBar"><i style="width:${pct}%"></i></span> <small>점검 ${m[1]}/${m[2]}</small></span>` : ''}${tcB ? `<small>✅ ${esc(txt(tcB).replace('선생님 ', ''))}</small>` : ''}</div>`);
+  [chkB, tcB, car, club].forEach(e => e && e.classList.add('sdxHid'));
+  /* 할 일 띠: 명단 확인 필요 · 질문 · 요약 미작성 · 반영 대기 */
+  const todo = kids.filter(e => !e.classList.contains('sdxHid') && (e.dataset.a === 'rsGo' || e.dataset.a === 'qGo' || (e.matches('span.badge') && /요약 미작성|질문|반영 대기/.test(txt(e)))));
+  /* 도구 버튼(⭐→📌 · 복사 · 출력 · 프로필) · 정렬 */
+  const tools = kids.filter(e => e.tagName === 'BUTTON' && /^(priFill|copyStu|printStu|pfOpen)$/.test(e.dataset.a || ''));
+  const ordW = kids.find(e => e.querySelector && e.querySelector('.ordb'));
+  const stars = kids.filter(e => !e.classList.contains('sdxHid') && !todo.includes(e) && !tools.includes(e) && e !== ordW);
+  const sid = esc(s.sid);
+  let tb = '';
+  const by = a => tools.find(b => b.dataset.a === a);
+  tb += `<button type="button" class="sdxRec" data-a="sdxXlsx" data-sid="${sid}">📗 이 학생 엑셀<span class="sdxDesc">읽기 쉬운 엑셀의 학생별 시트 모양 · 이 학생 1명</span></button>`;
+  if (by('copyStu')) tb += `<button type="button" data-a="copyStu" data-sid="${sid}">📋 AI에 붙여넣을 글 복사 (이 학생)<span class="sdxDesc">참여한 활동·진로연결·요약·교사 문구를 영역별로 묶은 글이에요. ChatGPT·Claude에 붙여넣고 "특기사항 초안 써 줘"처럼 쓰면 돼요.</span></button>`;
+  if (by('printStu')) tb += `<button type="button" data-a="printStu" data-sid="${sid}">🖨️ 출력</button>`;
+  if (by('pfOpen')) tb += `<button type="button" data-a="pfOpen" data-sid="${sid}">🧾 프로필 시트</button>`;
+  if (by('priFill')) tb += `<button type="button" data-a="priFill" data-sid="${sid}" title="${esc(by('priFill').title || '')}">⭐→📌 한 번에 표시</button>`;
+  tools.forEach(e => e.classList.add('sdxHid')); if (ordW) ordW.classList.add('sdxHid');
+  const curOrd = ordW && ordW.querySelector('[data-a="ordSet"].on'), impOn = ordW && ordW.querySelector('[data-a="impTog"].on');
+  const vLab = '보기' + (curOrd && !/기본/.test(curOrd.textContent) ? ' · ' + curOrd.textContent.trim() : '') + (impOn ? ' · ⭐만' : '') + (!sdxSt.only ? ' · 전부' : '');
+  const band = todo.length ? '<div class="sdxTodo"><b>⚠️ 확인할 것</b></div>' : '';
+  info.insertAdjacentHTML('beforeend', band + `<div class="sdxR2"><div class="sdxStars"></div>`
+    + `<div class="ddw"><button class="btn sm sub" data-a="ddTog" data-d="sdxVw">👁 ${esc(vLab)} ▾</button><div class="ddm hide sdxVw" id="sdxVw"><h6>정렬 · 걸러 보기</h6><div class="sdxOrd"></div><h6>보이기</h6><button type="button" data-a="sdxOnly">${sdxSt.only ? '☐ 참여 안 한 활동도 카드로 보이기' : '☑ 참여 안 한 활동도 카드로 보이기'}</button></div></div>`
+    + `<div class="ddw"><button class="btn sm sub" data-a="ddTog" data-d="sdxTl">⋯ 도구 ▾</button><div class="ddm hide" id="sdxTl">${tb}</div></div></div>`);
+  if (todo.length){ const bd = info.querySelector('.sdxTodo'); todo.forEach(e => bd.appendChild(e)); }
+  const st = info.querySelector('.sdxStars'); stars.forEach(e => st.appendChild(e));
+  if (ordW) info.querySelector('.sdxOrd').appendChild(ordW.querySelector('.ordb'));
+  /* ② 카드: 참여한 것만 · 접기 · 안 순서 */
+  const skipNo = [], skipIdle = [];
+  const cats = [...body.querySelectorAll(':scope>.sdc')];
+  cats.forEach(c => {
+    const cat = sdxCatOf(c); c.dataset.sdxCat = cat;
+    c.querySelectorAll(':scope>.ir').forEach(card => {
+      const iid = card.dataset.iid, part = sdxPart(s.sid, iid), it = DATA.items.find(i => i.id === iid) || {};
+      card.classList.add('sdx');
+      if (sdxSt.only && part === 'no' && !sdShow[iid] && iid !== focus){ card.style.display = 'none'; card.dataset.sdxSkip = '1'; skipNo.push({ cat, iid, t:it.title || iid }); return; }
+      const hd = card.querySelector(':scope>.hd'); if (!hd) return;
+      hd.dataset.a = 'sdxTog'; hd.dataset.iid = iid; hd.title = '눌러서 펼치기 / 접기';
+      const gv = card.querySelector(':scope>.rsgv'), sv = card.querySelector(':scope>.rssv'), ok = card.querySelector(':scope>.rsbox.ok');
+      const ro = typeof rsOf === 'function' ? rsOf(s.sid, iid) : null;
+      hd.insertAdjacentHTML('afterbegin', '<span class="sdxArr"></span>');
+      hd.insertAdjacentHTML('beforeend', (ro && ro.length && !/명단/.test(hd.textContent) ? `<span class="sdxB r" title="참여 명단에 있어요${ok ? ' · 학생 기록과 일치' : ''}">📋 명단${ok ? ' ✓' : ''}</span>` : '') + (gv ? '<span class="sdxB g" title="교사 제공 문구가 있어요">📝 문구</span>' : '') + (sv ? '<span class="sdxB v" title="학생 소감이 있어요">💬 소감</span>' : ''));
+      const recs = [...card.querySelectorAll(':scope>.rec')];
+      const pv = ((recs[0] && recs[0].querySelector('.sm')) || {}).textContent || (sv && (sv.querySelector('.rsgt') || {}).textContent) || (gv && (gv.querySelector('.rsgt') || {}).textContent) || (recs[0] ? recs[0].textContent.replace(/✅ 확인|📌 눈여겨봄|저장/g, '') : '');
+      if (pv && pv.trim()) hd.insertAdjacentHTML('beforeend', `<span class="sdxPv">${esc(pv.trim().replace(/\s+/g, ' ').slice(0, 90))}</span>`);
+      /* 안 순서: 학생 글 → 📝 교사 문구 → 💬 소감 → 작은 회색 한 줄(학기·보낼 곳…) → 확인·📌·한마디 */
+      const meta = [...card.children].filter(e => e !== hd && !e.matches('.rsbox,.rsgv,.rssv,.rec'));
+      let tc = null; if (recs.length === 1) tc = recs[0].querySelector(':scope>.tc');
+      if (gv) card.appendChild(gv); if (sv) card.appendChild(sv);
+      if (meta.length){ const mw = document.createElement('div'); mw.className = 'sdxMeta'; meta.forEach(e => mw.appendChild(e)); card.appendChild(mw); }
+      if (tc) card.appendChild(tc);
+      card.querySelectorAll('.tc').forEach(t => {
+        const mi = t.querySelector('[data-tmemo]'); if (!mi) return;
+        if (mi.value) t.classList.add('memo');
+        if (!t.querySelector('.sdxMemo')) mi.insertAdjacentHTML('beforebegin', '<button type="button" class="btn sm sub sdxMemo" data-a="sdxMemo">💬 한마디 쓰기</button>');
+      });
+      /* 접기: 기본 접힘 · 할 일 있는 카드와 이동해 온 카드는 펼침 */
+      const key = s.sid + '|' + iid, must = iid === focus || card.querySelector('.qbox.pend') || !recs.length;
+      const open = must || (key in sdxCard ? sdxCard[key] : sdxSt.open);
+      card.classList.toggle('fold', !open);
+      hd.querySelector('.sdxArr').textContent = open ? '▾' : '▸';
+      if (open){ if (gv) gv.open = true; if (sv) sv.open = true; }
+    });
+    if (sdxSt.only){ const idle = c.querySelector(':scope>.sdidle'); if (idle){ idle.style.display = 'none'; idle.querySelectorAll('button[data-a="sdShowItem"]').forEach(b => skipIdle.push({ cat, b })); } }
+  });
+  /* 분류 탭 [전체 · 자율 · 진로 · 교과 · 동아리] */
+  const names = cats.map(c => c.dataset.sdxCat).filter(Boolean);
+  if (focus){ const fc = cats.find(c => c.querySelector('[data-iid="' + String(focus).replace(/"/g, '') + '"]')); if (fc && sdxSt.tab !== '전체' && fc.dataset.sdxCat !== sdxSt.tab) sdxSt.tab = '전체'; }
+  if (sdxSt.tab !== '전체' && !names.includes(sdxSt.tab)) sdxSt.tab = '전체';
+  const cnt = c => [...c.querySelectorAll(':scope>.ir')].filter(x => x.style.display !== 'none').length;
+  cats.forEach(c => { const n = cnt(c); c.classList.toggle('sdxOff', (sdxSt.tab !== '전체' && c.dataset.sdxCat !== sdxSt.tab) || (sdxSt.only && !n)); });
+  const tot = cats.reduce((a, c) => a + cnt(c), 0);
+  body.insertAdjacentHTML('afterbegin', `<div class="sdxTabs"><button type="button" class="t ${sdxSt.tab === '전체' ? 'on' : ''}" data-a="sdxTab" data-t="전체">전체<small>${tot}</small></button>` + cats.map(c => `<button type="button" class="t ${sdxSt.tab === c.dataset.sdxCat ? 'on' : ''}" data-a="sdxTab" data-t="${esc(c.dataset.sdxCat)}">${esc(c.dataset.sdxCat)}<small>${cnt(c)}</small></button>`).join('')
+    + `<span class="sp"></span><button type="button" class="chip" data-a="sdxAll" data-o="1">모두 펼치기</button><button type="button" class="chip" data-a="sdxAll" data-o="">모두 접기</button></div>`);
+  /* 맨 아래: 참여 안 한 활동 · 미점검 한 줄 */
+  const inTab = x => sdxSt.tab === '전체' || x.cat === sdxSt.tab;
+  const sn = skipNo.filter(inTab), si = skipIdle.filter(inTab);
+  if (sdxSt.only && (sn.length || si.length)){
+    const w = document.createElement('div'); w.className = 'sdxSkip';
+    w.innerHTML = `<button type="button" class="h" data-a="sdxSkip">${sdxSkipOpen ? '▾' : '▸'} ${[sn.length ? '참여 안 한 활동 ' + sn.length + '개' : '', si.length ? '미점검 ' + si.length + '개' : ''].filter(Boolean).join(' · ')} <small style="font-weight:500;color:var(--tx3)">(눌러서 ${sdxSkipOpen ? '접기' : '보기'})</small></button>`
+      + (sdxSkipOpen ? `<div class="l">${sn.map(x => `<button type="button" data-a="sdxShowNo" data-iid="${esc(x.iid)}" title="눌러서 카드로 보기">➖ ${esc(x.cat)} · ${esc(x.t)}</button>`).join('')}${si.length ? '<span class="sdxIdle" style="display:contents"></span>' : ''}<small>➖ 참여 안 함 · ⬜ 미점검 — 누르면 위에 카드로 펼쳐져요</small></div>` : '');
+    body.appendChild(w);
+    if (sdxSkipOpen){ const sl = w.querySelector('.sdxIdle'); si.forEach(x => { x.b.textContent = '⬜ ' + x.cat + ' · ' + x.b.textContent; sl.appendChild(x.b); }); }
+  }
+  body.insertAdjacentHTML('beforeend', '<p class="sdxKb">⌨️ ← → 키로 이전·다음 학생 · 카드 제목을 누르면 펼쳐지고 접혀요</p>');
+}
+const _sdxDraw0 = sdDraw;
+sdDraw = function(){
+  const focus = typeof sdFocus !== 'undefined' ? sdFocus : '';
+  const r = _sdxDraw0.apply(this, arguments);
+  try{
+    sdxApply(focus);
+    if (focus){ const t = $('sdBody').querySelector('.ir[data-iid="' + String(focus).replace(/"/g, '') + '"]'); if (t){ t.classList.add('flash'); t.scrollIntoView({ block:'center' }); } }
+  }catch(e){ console.error(e); }
+  return r;
+};
+/* 📗 이 학생 엑셀 (읽기 쉬운 엑셀의 학생별 시트, 이 학생 1명) */
+const SDX_EJ = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+const sdxEJ = () => window.ExcelJS ? Promise.resolve(window.ExcelJS) : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = SDX_EJ; sc.onload = () => window.ExcelJS ? ok(window.ExcelJS) : no(new Error('x')); sc.onerror = () => no(new Error('x')); document.head.appendChild(sc); });
+async function sdxXlsx(el){
+  const sid = el.dataset.sid, s = DATA.students.find(x => String(x.sid) === String(sid)); if (!s) return;
+  if (typeof ezRowsA !== 'function' || typeof ezSheetsStu !== 'function'){ toast('엑셀 기능을 불러오지 못했어요. 새로고침 후 다시 눌러 주세요.'); return; }
+  toast('📗 이 학생 엑셀을 만드는 중이에요…');
+  let EJ; try{ EJ = await sdxEJ(); }catch(e){ toast('엑셀 도구(ExcelJS)를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+  try{
+    const rows = ezRowsA().filter(r => String(r.s.sid) === String(sid));
+    if (!rows.length){ toast('이 학생은 참여했거나 받은 자료가 있는 기록이 아직 없어요'); return; }
+    const wb = new EJ.Workbook(); wb.creator = 'ACTIVITY CHECK · Made by Cheon_R'; wb.created = new Date();
+    ezSheetsStu(wb, rows);
+    const buf = await wb.xlsx.writeBuffer();
+    dl(new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `ACTIVITY_CHECK_${DATA.year || ''}_${s.sid}_${s.name}.xlsx`);
+    toast(`📗 저장했어요 · ${s.sid} ${s.name} · 활동 ${rows.length}개`);
+  }catch(e){ console.error(e); toast('엑셀을 만들다 문제가 생겼어요: ' + e.message); }
+}
+Object.assign(ACT, {
+  sdxXlsx,
+  sdxTog: el => { const card = el.closest('.ir'); if (!card) return; const open = card.classList.contains('fold'); sdxCard[sdSid + '|' + card.dataset.iid] = open; card.classList.toggle('fold', !open); const a = el.querySelector('.sdxArr'); if (a) a.textContent = open ? '▾' : '▸'; if (open) card.querySelectorAll(':scope>details.rsgv,:scope>details.rssv').forEach(d => { d.open = true; }); },
+  sdxAll: el => { sdxSt.open = !!el.dataset.o; sdxSave(); Object.keys(sdxCard).forEach(k => { if (k.indexOf(sdSid + '|') === 0) delete sdxCard[k]; }); sdDraw(); },
+  sdxTab: el => { sdxSt.tab = el.dataset.t; sdxSave(); sdDraw(); },
+  sdxOnly: () => { sdxSt.only = !sdxSt.only; sdxSave(); sdDraw(); },
+  sdxSkip: () => { sdxSkipOpen = !sdxSkipOpen; sdDraw(); const w = $('sdBody').querySelector('.sdxSkip'); if (w) w.scrollIntoView({ block:'nearest' }); },
+  sdxShowNo: el => { sdShow[el.dataset.iid] = true; sdFocus = el.dataset.iid; sdDraw(); },
+  sdxMemo: el => { const t = el.closest('.tc'); if (!t) return; t.classList.add('memo'); const i = t.querySelector('[data-tmemo]'); if (i) i.focus(); }
+});
+/* ✅ 확인 · 📌 눈여겨봄은 누르면 바로 저장 (원래 저장 버튼을 대신 눌러요) */
+document.addEventListener('change', e => {
+  const c = e.target; if (!c || c.type !== 'checkbox' || !c.closest('#sdBody .ir.sdx .tc')) return;
+  if (!c.matches('[data-tchk],[data-tpri]')) return;
+  const b = c.closest('.tc').querySelector('[data-a="tSave"]'); if (b && !b.disabled) b.click();
+});
+/* ← → 키로 이전·다음 학생 */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const ov = $('sdOv'); if (!ov || ov.classList.contains('hide')) return;
+  const a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return;
+  if (document.querySelector('.ov:not(.hide):not(#sdOv)')) return;
+  const b = $('sdHead').querySelector(`[data-a="sdNav"][data-d="${e.key === 'ArrowLeft' ? -1 : 1}"]`); if (b && !b.disabled){ e.preventDefault(); b.click(); }
+});
+}
+</script>
 </body>
 </html>
