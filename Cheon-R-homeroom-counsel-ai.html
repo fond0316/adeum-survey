@@ -743,6 +743,11 @@
   <input type="password" class="api-input" id="apiKeyInput" placeholder="API 키를 입력하세요" />
   <button class="api-save-btn" onclick="saveApiKey()">저장</button>
   <span class="api-status" id="apiStatus">미설정</span>
+  <!-- AI 모델 자동 선택: 키 저장 시 회사에서 모델 목록을 받아 최신 모델을 자동으로 고름 (직접 바꾸기도 가능) -->
+  <select id="aiModelIdSelect" onchange="amOnPickChange()" title="보통은 '자동'으로 두면 돼요. 중요한 자료를 만들 때만 상위 모델로 바꿔 쓰세요." style="background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.3);color:white;padding:9px 12px;border-radius:8px;font-size:13px;font-family:'Noto Sans KR',sans-serif;outline:none;cursor:pointer;max-width:260px;">
+    <option value="auto" style="color:#2d2540;">⚡ 자동 (추천)</option>
+  </select>
+  <span class="api-status" id="aiModelInUse" style="white-space:nowrap;"></span>
   <div style="flex-basis:100%;height:0;"></div>
   <span style="color:#fff;font-size:12px;font-weight:700;white-space:nowrap;">📚 커리어넷 학과정보 키</span>
   <input type="password" class="api-input" id="careerKeyInput" placeholder="커리어넷 오픈API 인증키 (학과 정보 보기용)" autocomplete="off" />
@@ -1405,8 +1410,8 @@ const scoreData = {
 
 // AI 모델 상수 (변경 시 여기만 수정)
 const AI_MODELS = {
-  openai: 'gpt-4o-mini',
-  claude: 'claude-sonnet-4-20250514',
+  openai: 'gpt-6-luna',          // gpt-4o-mini 2027-01-14 종료 → OpenAI 권장 후속 모델
+  claude: 'claude-sonnet-5-5',   // claude-sonnet-4 2026-06-15 종료 → 현행 Sonnet
 };
 
 const SUBJECTS = ['공통국어1', '공통수학1', '공통영어1', '한국사1', '통합사회1', '통합과학1'];
@@ -1446,6 +1451,7 @@ window.onload = () => {
 
   // 저장된 성적/누적/세특 데이터 복원 (학년 탭 렌더링보다 먼저 실행해야 완료 표시가 반영됨)
   restoreSavedDataOnLoad();
+  try { migrateStudentKeysV2(); } catch (er) {}
   try { careerKeyInit(); } catch (er) {}
   try { refreshMokFileList(); } catch (er) {}
   try { uiZoomApply(); } catch (er) {}
@@ -2583,6 +2589,205 @@ function parseStudents(rows, semester = 1) {
   }
 }
 
+// ==================== 2학년(선택과목) 성적 파일 읽기 — A안: 교과군으로 묶기 + 과목별 상세 보관 ====================
+// 왜 필요한가: 앱의 기존 분석은 1학년 공통 6과목(공통국어1…통합과학1) 칸을 기준으로 돌아가요.
+// 2학년 파일(문학·대수·영어Ⅰ·물리학…)은 과목을 교과군(국어·수학·영어·사회·과학)으로 묶어
+// 기존 6칸에 '교과 평균 등급'으로 넣고(누적 모드와 같은 방식), 과목 하나하나는 detail에 따로 보관해요.
+// 1학년 파일은 이 함수를 쓰지 않아서 지금과 똑같이 동작해요.
+const G2_ALIAS = { 국어: '공통국어1', 수학: '공통수학1', 영어: '공통영어1', 한국사: '한국사1', 사회: '통합사회1', 과학: '통합과학1' };
+const G2_ALIAS_LABEL = { '공통국어1': '국어 교과', '공통수학1': '수학 교과', '공통영어1': '영어 교과', '한국사1': '한국사', '통합사회1': '사회 교과', '통합과학1': '과학 교과' };
+// 2022 개정 교육과정 선택과목 → 교과군 (공백 없이 비교)
+const G2_SUBJ_GROUP = {
+  국어: ['화법과언어', '독서와작문', '문학', '주제탐구독서', '문학과영상', '직무의사소통', '독서토론과글쓰기', '매체의사소통', '언어생활탐구'],
+  수학: ['대수', '미적분Ⅰ', '미적분I', '미적분1', '확률과통계', '기하', '미적분Ⅱ', '미적분II', '미적분2', '경제수학', '인공지능수학', '직무수학', '수학과문화', '실용통계', '수학과제탐구'],
+  영어: ['영어Ⅰ', '영어I', '영어1', '영어Ⅱ', '영어II', '영어2', '영어독해와작문', '영미문학읽기', '영어발표와토론', '심화영어', '심화영어독해와작문', '직무영어', '실생활영어회화', '미디어영어', '세계문화와영어'],
+  사회: ['세계시민과지리', '세계사', '사회와문화', '현대사회와윤리', '한국지리탐구', '도시의미래탐구', '동아시아역사기행', '정치', '법과사회', '경제', '윤리와사상', '인문학과윤리', '국제관계의이해', '여행지리', '역사로탐구하는현대세계', '사회문제탐구', '금융과경제생활', '윤리문제탐구', '기후변화와지속가능한세계'],
+  과학: ['물리학', '화학', '생명과학', '지구과학', '역학과에너지', '전자기와양자', '물질과에너지', '화학반응의세계', '세포와물질대사', '생물의유전', '지구시스템과학', '행성우주과학', '과학의역사와문화', '기후변화와환경생태', '융합과학탐구'],
+};
+function g2GroupOf(name) {
+  const n = String(name || '').replace(/\s/g, '').replace(/\(\d+\)/, '');
+  for (const [g, list] of Object.entries(G2_SUBJ_GROUP)) if (list.includes(n)) return g;
+  if (/한국사/.test(n)) return '한국사';
+  if (/영어/.test(n)) return '영어';
+  if (/수학|대수|미적분|확률|기하|통계/.test(n)) return '수학';
+  if (/국어|문학|독서|화법|작문|매체|언어/.test(n)) return '국어';
+  if (/물리|화학|생명|지구|과학|역학|전자기|양자|물질|세포|생물|행성|우주/.test(n)) return '과학';
+  if (/사회|지리|역사|세계사|윤리|정치|법|경제|도시|여행|금융|국제|기후변화와지속/.test(n)) return '사회';
+  return null; // 정보·체육·예술·교양·제2외국어 등은 상세 카드에만 표시
+}
+// 파일에 1학년 공통과목이 하나도 없으면 2학년(선택과목) 파일로 본다
+function isElectiveScoreFile(rows) {
+  const head = rows.slice(0, 400).map(r => (r || []).map(v => String(v ?? '')).join('|')).join('\n');
+  return !/(공통국어|공통수학|공통영어|통합사회|통합과학)/.test(head) && /(평가방법|번호)/.test(head);
+}
+// 성적일람표(표 여러 개) / 학기말종합일람표 둘 다 읽어서 target[번호] = { name, subjects(6칸), detail(과목별) }
+function parseElectiveScoreRows(rows, target) {
+  const T = v => String(v ?? '').replace(/\s/g, '');
+  const cleanName = v => String(v ?? '').trim().replace(/\(\d+\)\s*$/, '').trim();
+  const creditOf = v => { const m = String(v ?? '').match(/\((\d+)\)/); return m ? parseInt(m[1]) : null; };
+  const det = {}; // 번호 → { 과목명: {score, grade, rank, total, ach, credit, group} }
+  const names = {};
+  const put = (num, subj, patch) => {
+    det[num] = det[num] || {};
+    const cur = det[num][subj] || { score: null, grade: null, rank: null, total: null, ach: null, credit: null, group: g2GroupOf(subj) };
+    Object.entries(patch).forEach(([k, v]) => { if (v !== null && v !== undefined && v !== '') cur[k] = v; });
+    det[num][subj] = cur;
+  };
+  if (isSummaryFormat(rows)) {
+    // 학기말 성적 종합일람표: 학생 1명 = 합계(원점수) / 성취도 / 석차등급 / 석차 / 수강자수 줄
+    let colMap = null, base = 0, cur = null;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]; if (!row) continue;
+      const hc = summaryHeaderCol(row);
+      if (hc !== -1) {
+        base = hc; colMap = {};
+        for (let c = base + 3; c < row.length; c++) if (row[c] && String(row[c]).trim()) colMap[c] = { name: cleanName(row[c]), credit: creditOf(row[c]) };
+        cur = null; continue;
+      }
+      if (!colMap) continue;
+      const label = T(row[base + 2]);
+      if (typeof row[base] === 'number' && label.startsWith('합계')) {
+        cur = parseInt(row[base]);
+        if (row[base + 1]) names[cur] = String(row[base + 1]).trim();
+        Object.entries(colMap).forEach(([c, sj]) => {
+          const raw = row[c]; if (raw === null || raw === undefined || raw === '') return;
+          const m = String(raw).match(/\((\d+(?:\.\d+)?)\)\s*$/);
+          const sc = m ? parseFloat(m[1]) : parseFloat(raw);
+          put(cur, sj.name, { score: isNaN(sc) ? null : sc, credit: sj.credit });
+        });
+        continue;
+      }
+      if (cur === null) continue;
+      Object.entries(colMap).forEach(([c, sj]) => {
+        if (!det[cur] || !det[cur][sj.name]) return;
+        const v = row[c];
+        if (label === '성취도' && v) put(cur, sj.name, { ach: String(v).trim() });
+        else if (label === '석차등급') { const g = parseRank(v); if (g !== null && g >= 1 && g <= 5) put(cur, sj.name, { grade: g }); }
+        else if (label === '석차') { const r = parseRank(v); if (r !== null) put(cur, sj.name, { rank: r }); }
+        else if (label === '수강자수') { const t = parseRank(v); if (t !== null) put(cur, sj.name, { total: t }); }
+      });
+    }
+  } else {
+    // 성적일람표(전과목): '평가방법' 표 머리 → 2줄 아래 칸 이름(원점수·성취도·석차등급·석차·수강자수) → 학생 줄
+    const heads = [];
+    rows.forEach((r, i) => { if (r && r[0] && String(r[0]).includes('평가방법')) heads.push(i); });
+    heads.forEach((h, hi) => {
+      const hr = rows[h] || [], cr = rows[h + 2] || [];
+      const end = heads[hi + 1] !== undefined ? heads[hi + 1] : rows.length;
+      const starts = [];
+      for (let c = 1; c < hr.length; c++) {
+        const v = hr[c]; if (!v || !String(v).trim()) continue;
+        const t = T(v); if (t === '성명' || t === '번호' || t === '성명번호') continue;
+        starts.push({ c, name: cleanName(v), credit: creditOf(v) });
+      }
+      starts.forEach((st, si) => {
+        const next = starts[si + 1] ? starts[si + 1].c : Math.max(cr.length, hr.length) + 5;
+        const cols = {};
+        for (let c = st.c; c < next; c++) {
+          const v = T(cr[c]);
+          if (!v) continue;
+          if (v.includes('원점수') && cols.score === undefined) cols.score = c;
+          else if (v.includes('성취도') && cols.ach === undefined) cols.ach = c;
+          else if (v.includes('석차등급') && cols.grade === undefined) cols.grade = c;
+          else if (v.includes('석차') && !v.includes('등급') && cols.rank === undefined) cols.rank = c;
+          else if (v.includes('수강자수') && cols.total === undefined) cols.total = c;
+        }
+        if (!Object.keys(cols).length) return; // 앞 표에서 이어받은 이름표만 있는 경우
+        for (let i = h + 3; i < end; i++) {
+          const row = rows[i];
+          if (!row || typeof row[0] !== 'number') continue;
+          const num = parseInt(row[0]);
+          if (row[1] && !names[num]) names[num] = String(row[1]).trim();
+          const g = cols.grade !== undefined ? parseRank(row[cols.grade]) : null;
+          const rk = cols.rank !== undefined ? parseRank(row[cols.rank]) : null;
+          const tt = cols.total !== undefined ? parseRank(row[cols.total]) : null;
+          const sc = cols.score !== undefined ? parseFloat(row[cols.score]) : NaN;
+          const ach = cols.ach !== undefined && row[cols.ach] ? String(row[cols.ach]).trim() : null;
+          if ((g === null) && isNaN(sc) && !ach && rk === null) continue;
+          put(num, st.name, { score: isNaN(sc) ? null : sc, grade: (g !== null && g >= 1 && g <= 5) ? g : null, rank: rk, total: tt, ach, credit: st.credit });
+        }
+      });
+    });
+  }
+  // 석차등급이 비어 있고 석차·수강자수가 있으면 5등급제로 환산 (절대평가 과목은 석차가 없어 그대로 비워 둠)
+  Object.values(det).forEach(sj => Object.values(sj).forEach(d => { if (d.grade === null && d.rank && d.total) d.grade = calcGrade5(d.rank, d.total); }));
+  // 교과군별 이수학점 가중 평균 → 기존 6칸 (등급은 기존 화면과 맞추려고 정수로 반올림, 정확한 평균은 avg에 보관)
+  Object.entries(det).forEach(([num, sj]) => {
+    num = parseInt(num);
+    if (!target[num]) target[num] = { name: '', subjects: {} };
+    if (names[num]) target[num].name = names[num];
+    target[num].detail = sj;
+    const acc = {};
+    Object.entries(sj).forEach(([nm, d]) => {
+      if (!d.group || !d.grade) return;
+      const w = d.credit || 1;
+      const a = acc[d.group] || (acc[d.group] = { w: 0, g: 0, sw: 0, s: 0, parts: [] });
+      a.w += w; a.g += d.grade * w; a.parts.push(nm);
+      if (typeof d.score === 'number') { a.sw += w; a.s += d.score * w; }
+    });
+    Object.entries(acc).forEach(([grp, a]) => {
+      const avg = a.g / a.w;
+      target[num].subjects[G2_ALIAS[grp]] = { score: a.sw ? Math.round(a.s / a.sw * 10) / 10 : null, rank: null, total: null, grade: Math.min(5, Math.max(1, Math.round(avg))), credit: a.w, avg: Math.round(avg * 100) / 100, parts: a.parts };
+    });
+  });
+}
+// 지금 보고 있는 시험이 2학년 이상(교과군 묶음)이면 화면 글자만 '공통국어1' → '국어 교과'로 바꿔 보여주기
+function g2RelabelIn(el) {
+  if (!el) return;
+  try {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      if (/(공통국어|공통수학|공통영어|통합사회|통합과학)1/.test(n.nodeValue)) {
+        n.nodeValue = n.nodeValue.replace(/(공통국어1|공통수학1|공통영어1|통합사회1|통합과학1)/g, m => G2_ALIAS_LABEL[m] || m);
+      }
+    }
+  } catch (er) {}
+}
+// 2학년 이상 시험의 과목별 성적 카드 (HTML)
+function buildElectiveDetailHTML(sl) {
+  const d = sl && sl.detail;
+  if (!d || !Object.keys(d).length) return '';
+  const order = ['국어', '수학', '영어', '사회', '과학', '한국사', null];
+  const rows = Object.entries(d).sort((a, b) => order.indexOf(a[1].group) - order.indexOf(b[1].group));
+  const GC = { 1: '#7c5cbf', 2: '#5b9bd5', 3: '#48b89f', 4: '#f0a500', 5: '#e05c5c' };
+  const groups = {};
+  Object.entries(sl.subjects || {}).forEach(([k, v]) => { if (v && v.avg) groups[G2_ALIAS_LABEL[k] || k] = v.avg; });
+  const e = escapeHTML;
+  return `
+  <div style="margin:14px 20px 4px;padding:14px 16px;background:#fff;border:1.5px solid var(--border);border-radius:12px;">
+    <div style="font-size:13px;font-weight:800;color:var(--text);margin-bottom:4px;">📚 ${sl.g}학년 과목별 성적</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">아래 분석 카드는 과목을 교과군으로 묶은 <b>교과 평균 등급</b>(이수학점 가중, 정수로 반올림)으로 보여줘요. 과목 하나하나는 이 표에서 확인하세요.</div>
+    ${Object.keys(groups).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">${Object.entries(groups).map(([k, v]) => `<span style="background:var(--primary-bg);color:var(--primary-dark);border-radius:999px;padding:3px 10px;font-size:11px;font-weight:700;">${e(k)} 평균 ${v.toFixed(2)}등급</span>`).join('')}</div>` : ''}
+    <table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <thead><tr style="background:#f8f6ff;color:var(--text2);">
+        <th style="text-align:left;padding:6px 8px;">과목</th><th style="padding:6px 4px;">교과군</th><th style="padding:6px 4px;">학점</th><th style="padding:6px 4px;">원점수</th><th style="padding:6px 4px;">성취도</th><th style="padding:6px 4px;">석차등급</th><th style="padding:6px 4px;">석차/수강자</th>
+      </tr></thead>
+      <tbody>${rows.map(([nm, v]) => `<tr style="border-top:1px solid #f0edf7;">
+        <td style="padding:6px 8px;font-weight:700;color:var(--text);">${e(nm)}</td>
+        <td style="text-align:center;color:var(--text3);">${e(v.group || '기타')}</td>
+        <td style="text-align:center;">${v.credit || '-'}</td>
+        <td style="text-align:center;">${v.score ?? '-'}</td>
+        <td style="text-align:center;">${e(v.ach || '-')}</td>
+        <td style="text-align:center;">${v.grade ? `<span style="background:${GC[v.grade]};color:#fff;border-radius:8px;padding:1px 8px;font-weight:700;">${v.grade}</span>` : '<span style="color:var(--text3);font-size:11px;">절대평가</span>'}</td>
+        <td style="text-align:center;color:var(--text3);">${v.rank && v.total ? `${v.rank}/${v.total}` : '-'}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+}
+// AI 분석 자료에 붙일 2학년 이상 과목별 성적 (글)
+function buildElectiveDetailText(num, name) {
+  let t = '';
+  [2, 3].forEach(g => [1, 2].forEach(s => ['mid', 'fin', 'total'].forEach(k => {
+    const b = scoreData[g][s][k] || {};
+    const d = b[num] || (name ? Object.values(b).find(x => x.name === name) : null);
+    if (!d || !d.detail) return;
+    const lab = `${g}학년 ${s}학기 ${k === 'mid' ? '중간' : k === 'fin' ? '기말' : '학기말'}`;
+    t += `▶ ${lab}: ` + Object.entries(d.detail).map(([nm, v]) => `${nm}${v.grade ? ` ${v.grade}등급` : ''}${v.ach ? `(${v.ach})` : ''}${v.rank && v.total ? ` ${v.rank}/${v.total}등` : ''}`).join(', ') + '\n';
+  })));
+  return t ? `\n【2학년 이상 과목별 성적 (실제 과목명) — 위 '공통국어1·공통수학1…' 표기는 2학년 이상에서는 '국어·수학… 교과 평균'을 뜻함】\n${t}` : '';
+}
+
 function parseStudentsCore(rows, target, grade, sem, key) {
 
   // 섹션1: 과목명 행 찾기 (공통국어1 포함 행)
@@ -2701,6 +2906,10 @@ function parseStudentsCore(rows, target, grade, sem, key) {
     });
   }
 
+  if (isElectiveScoreFile(rows)) {
+    // 2학년 이상(선택과목) 파일 — 교과군으로 묶어 6칸 + 과목별 상세 (위 parseElectiveScoreRows 참고)
+    parseElectiveScoreRows(rows, target);
+  } else
   if (isSummaryFormat(rows)) {
     // 나이스 '학기말 성적 종합일람표' 양식 (학생 1명이 5줄씩 세로로 이어지는 구조)
     parseSummaryFormat(rows, target);
@@ -2947,6 +3156,7 @@ function resetStudentInputFields() {
 
 function selectStudent() {
   try { stuProfileSave(); } catch (er) {}   // 바꾸기 직전, 이전 학생 입력을 저장
+  try { migrateStudentKeysV2(); } catch (er) {}   // 예전 번호 저장분 → 번호_이름 저장분 (한 번만)
   const num = document.getElementById('studentSelect').value;
   if (!num) {
     document.getElementById('gradePreview').style.display = 'none';
@@ -3516,7 +3726,7 @@ function confirmResetStudent() {
 
 function doResetStudent() {
   if (!selectedStudent) return;
-  localStorage.removeItem(`result_${selectedStudent.num}`);
+  localStorage.removeItem(`result_${stuKeySuffix(selectedStudent.num)}`);
   document.getElementById('resetStudentModal').remove();
   showToast('분석 결과가 삭제됐어요', 'success');
   document.getElementById('resultWrap').style.display = 'none';
@@ -4175,6 +4385,10 @@ function startStatAnalysis() {
   if (!isCumulMode && _selSlot) {
     html += `<div style="padding:14px 20px 0;"><span style="display:inline-block;background:var(--primary-bg);color:var(--primary-dark);border-radius:999px;padding:4px 12px;font-size:11px;font-weight:700;">📌 ${escapeHTML(slotShortLabel(_selSlot, new Set(_slotsAll.map(x => x.g)).size > 1))} 기준 분석</span></div>`;
   }
+  // 2학년 이상 시험이면 과목별 성적 카드 (교과군 묶음 설명 포함)
+  if (!isCumulMode && _selSlot && _selSlot.g >= 2) {
+    try { const _dd = (scoreData[_selSlot.g][_selSlot.s][_selSlot.k] || {})[selectedStudent.num]; html += buildElectiveDetailHTML(Object.assign({}, _selSlot, { detail: _dd && _dd.detail })); } catch (er) {}
+  }
 
   // 누적 모드 안내 배너
   if (isCumulMode) {
@@ -4298,7 +4512,7 @@ function startStatAnalysis() {
     pctHtml = `
       <div style="flex:1;min-width:200px;">
         <div style="font-size:13px;font-weight:800;color:var(--text);margin-bottom:4px;">📐 백분위 환산 추정</div>
-        <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">석차/수강인원 기준 상위 % 추정 (참고용)</div>
+        <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">석차/수강인원 기준 백분위 추정 (100에 가까울수록 상위권 · 참고용)</div>
         <div style="display:flex;flex-direction:column;gap:6px;">`;
     pctRows.forEach(({ subj, topPct, barPct, color }) => {
       pctHtml += `
@@ -4307,7 +4521,7 @@ function startStatAnalysis() {
           <div style="background:#f0f0f0;border-radius:4px;height:12px;overflow:hidden;">
             <div style="width:${barPct}%;height:100%;background:${color};border-radius:4px;"></div>
           </div>
-          <span style="font-size:11px;font-weight:700;color:${color};text-align:right;">상위 ${parseFloat(topPct) < 1 ? parseFloat(topPct).toFixed(1) : Math.round(parseFloat(topPct))}%</span>
+          <span style="font-size:11px;font-weight:700;color:${color};text-align:right;">백분위 ${parseFloat(topPct) < 1 ? parseFloat(topPct).toFixed(1) : Math.round(parseFloat(topPct))}</span>
         </div>`;
     });
     pctHtml += `</div></div>`;
@@ -4411,8 +4625,8 @@ function startStatAnalysis() {
       const color = GRADE_COLOR[d.grade];
 
       // ── 상위 % 진입 분석 ──
-      const currentTopPct = (100 - (d.rank - 1) / (d.total - 1) * 100).toFixed(1);
-      const targetTopPct = ((1 - targetCutPct) * 100).toFixed(1);
+      const currentTopPct = (d.rank / d.total * 100).toFixed(1); // 상위 % (작을수록 상위권)
+      const targetTopPct = (targetCutPct * 100).toFixed(1);
       const pctGap = (currentPct - targetPct).toFixed(1);
 
       // ── 과목 특성 안내 ──
@@ -4473,7 +4687,7 @@ function startStatAnalysis() {
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
             <div>
               <span style="font-weight:700;font-size:13px;color:var(--text);">🏅 ${s}</span>
-              <span style="font-size:11px;color:var(--text3);margin-left:6px;">1학년 1학기</span>
+              <span style="font-size:11px;color:var(--text3);margin-left:6px;">${_selSlot ? escapeHTML(slotShortLabel(_selSlot, true)) : ''}</span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
               <span style="background:${color};color:white;padding:2px 10px;border-radius:10px;font-size:12px;font-weight:700;">${d.grade}등급</span>
@@ -4873,6 +5087,7 @@ function startStatAnalysis() {
   // ── 선택과목 추천 (학년 자동 반영) ──
   // cumul 모드면 gradeYearVal이 이미 자동세팅돼 있음
   html += wrapCollapsibleSection('subjRec', '📋 선택과목 추천', buildSubjectRecommendHTML(subjs, grades));
+  html += wrapCollapsibleSection('subjPlan', '🎯 학년별 선택과목 제안 (2022 개정)', buildSubjectPlanHTML(), true);
 
   // ── 컨설턴트 분석 섹션 추가 ──
   html += buildConsultantSectionHTML(subjs, grades, (uploadMode !== 'cumul' && _slotsAll.length) ? 'rest' : 'all');
@@ -4908,6 +5123,33 @@ function startStatAnalysis() {
   const statCard = document.getElementById('statCard');
   statCard.style.display = 'block';
   document.getElementById('statContent').innerHTML = html;
+  // 1학년 2학기 자료를 보고 있으면 화면 글자만 '공통국어1' → '공통국어2'처럼 2학기 과목명으로 바꿔 보여준다
+  // (내부 저장 이름은 그대로 두고, 버튼 동작에 쓰이는 속성값은 건드리지 않도록 글자(텍스트)만 바꿈)
+  if (_selSlot && _selSlot.g === 1 && _selSlot.s === 2) {
+    try {
+      const _w = document.createTreeWalker(document.getElementById('statContent'), NodeFilter.SHOW_TEXT);
+      let _n;
+      while ((_n = _w.nextNode())) {
+        if (/(공통국어|공통수학|공통영어|한국사|통합사회|통합과학)1/.test(_n.nodeValue)) {
+          _n.nodeValue = _n.nodeValue.replace(/(공통국어|공통수학|공통영어|한국사|통합사회|통합과학)1/g, '$12');
+        }
+      }
+    } catch (er) {}
+  }
+  if (_selSlot && _selSlot.g >= 2) {
+    g2RelabelIn(document.getElementById('statContent'));
+    // 교과군 묶음에는 석차가 없어 '-위 -명'으로만 나오는 가상등급 표는 안내 문구로 바꿔 보여줌
+    try {
+      document.querySelectorAll('#statContent table').forEach(tb => {
+        if (/앞에 있는 학생/.test(tb.innerText || tb.textContent)) {
+          const note = document.createElement('div');
+          note.style.cssText = 'font-size:12px;color:var(--text2);background:#f8f6ff;border-radius:8px;padding:10px 12px;';
+          note.textContent = '2학년 이상은 과목을 교과군으로 묶어서 석차가 없어요. 과목별 석차·수강자 수는 위 📚 과목별 성적 표에서 확인하세요.';
+          tb.replaceWith(note);
+        }
+      });
+    } catch (er) {}
+  }
   autoFoldStatSections();
   try { careerAutoRun(); } catch (er) {}
   document.getElementById('emptyState').style.display = 'none';
@@ -5770,7 +6012,7 @@ async function callTrendAIText(prompt) {
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: AI_MODELS.claude, max_tokens: 2500, messages: [{ role: 'user', content: prompt }] })
+      body: JSON.stringify({ model: AI_MODELS.claude, max_tokens: 2500, thinking: { type: 'between_tools' }, messages: [{ role: 'user', content: prompt }] })
     });
     if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error?.message || 'Claude 호출 오류'); }
     const d = await res.json();
@@ -5779,7 +6021,7 @@ async function callTrendAIText(prompt) {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
-    body: JSON.stringify({ model: AI_MODELS.openai, max_tokens: 2500, messages: [{ role: 'user', content: prompt }] })
+    body: JSON.stringify({ model: AI_MODELS.openai, max_completion_tokens: 2500, reasoning_effort: 'none', messages: [{ role: 'user', content: prompt }] })
   });
   if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error?.message || 'GPT 호출 오류'); }
   const d = await res.json();
@@ -7735,6 +7977,55 @@ function printStudentSummaryCard() {
 
 
 // ==================== 선택과목 추천 (학년별 분기) ====================
+// ==================== 학년별 선택과목 제안 (2022 개정 교육과정) ====================
+// 1학년이면 → 2학년 때 들을 과목, 2학년이면 → 3학년 때 들을 과목을 계열별로 일반·진로·융합 선택으로 나눠 보여줘요.
+// 2학년 성적 파일이 있으면 이미 듣고 있는 과목에 ✓ 표시. (대학별 '전공 연계 권장과목'은 해마다 바뀌니 최종 확인은 요강으로)
+const SUBJ_PLAN = {
+  medical:   { label: '의·치·한·약·수', g2: { 일반: ['대수', '미적분Ⅰ', '확률과 통계', '화학', '생명과학', '물리학'], 진로: ['화학 반응의 세계', '세포와 물질대사', '기하'] }, g3: { 진로: ['미적분Ⅱ', '물질과 에너지', '생물의 유전', '화학 반응의 세계', '세포와 물질대사'], 융합: ['융합과학 탐구', '과학의 역사와 문화'] }, note: '화학·생명과학을 일반→진로선택까지 이어서 듣는지 보는 대학이 많아요.' },
+  nursing:   { label: '간호·보건', g2: { 일반: ['대수', '확률과 통계', '생명과학', '화학', '사회와 문화'], 진로: ['세포와 물질대사'] }, g3: { 진로: ['생물의 유전', '화학 반응의 세계', '미적분Ⅱ(선택)'], 융합: ['기후변화와 환경생태', '사회문제 탐구'] }, note: '생명과학 계열을 끊기지 않게 이어 듣는 게 중요해요. 보건행정은 사회 과목도 함께.' },
+  engineer:  { label: '공학·SW·AI', g2: { 일반: ['대수', '미적분Ⅰ', '확률과 통계', '물리학', '화학', '정보'], 진로: ['기하', '역학과 에너지'] }, g3: { 진로: ['미적분Ⅱ', '기하', '전자기와 양자', '역학과 에너지', '인공지능 기초', '데이터 과학'], 융합: ['융합과학 탐구', '실용 통계'] }, note: '공학은 미적분Ⅱ·기하와 물리학 계열 진로선택 이수를 권장하는 대학이 많아요. SW·AI는 정보 교과(인공지능 기초·데이터 과학)도 함께.' },
+  science:   { label: '자연과학', g2: { 일반: ['대수', '미적분Ⅰ', '확률과 통계', '물리학', '화학', '생명과학', '지구과학'], 진로: ['기하'] }, g3: { 진로: ['미적분Ⅱ', '관심 분야 과학 진로선택 2~3과목 (예: 물질과 에너지, 생물의 유전, 지구시스템과학, 행성우주과학)'], 융합: ['수학과제 탐구', '융합과학 탐구'] }, note: '희망 학과(물리·화학·생명·지구)에 맞는 과학 진로선택을 꼭 이어서 들어요.' },
+  science_auto: { label: '이과(미정)', g2: { 일반: ['대수', '미적분Ⅰ', '확률과 통계', '물리학', '화학', '생명과학'], 진로: ['기하'] }, g3: { 진로: ['미적분Ⅱ', '2학년 과학 중 잘 맞았던 과목의 진로선택 2과목'], 융합: ['융합과학 탐구'] }, note: '진로가 정해지지 않았다면 수학·과학을 넓게 열어 두는 게 안전해요.' },
+  sabeom_sci: { label: '이과 사범', g2: { 일반: ['대수', '미적분Ⅰ', '확률과 통계', '가르치고 싶은 교과의 일반선택 (예: 물리학·화학·생명과학·지구과학)'], 진로: ['기하'] }, g3: { 진로: ['미적분Ⅱ', '해당 교과 진로선택'], 융합: ['수학과제 탐구', '융합과학 탐구'] }, note: '사범계열은 가르칠 교과를 일반→진로선택까지 깊이 있게 이수했는지가 중요해요.' },
+  humanity_eco: { label: '경제·경영', g2: { 일반: ['대수', '미적분Ⅰ', '확률과 통계', '사회와 문화', '세계시민과 지리'], 진로: ['경제'] }, g3: { 진로: ['경제 수학', '경제', '국제 관계의 이해', '법과 사회'], 융합: ['금융과 경제생활', '실용 통계'] }, note: '경영·경제는 미적분Ⅰ·확률과 통계 이수를 확인하는 대학이 많아요. 경제 수학도 좋은 근거가 돼요.' },
+  humanity_social: { label: '법·사회·심리', g2: { 일반: ['사회와 문화', '현대사회와 윤리', '세계사', '대수', '확률과 통계'], 진로: ['정치', '법과 사회'] }, g3: { 진로: ['법과 사회', '윤리와 사상', '인문학과 윤리', '정치'], 융합: ['사회문제 탐구', '윤리문제 탐구'] }, note: '심리학은 생명과학·확률과 통계를 함께 들으면 좋아요.' },
+  humanity_liberal: { label: '국문·어문·인문', g2: { 일반: ['문학', '독서와 작문', '화법과 언어', '세계사', '영어Ⅱ'], 진로: ['주제 탐구 독서', '영미 문학 읽기'] }, g3: { 진로: ['문학과 영상', '인문학과 윤리', '심화 영어', '제2외국어 진로선택'], 융합: ['언어생활 탐구', '세계 문화와 영어', '독서 토론과 글쓰기'] }, note: '어문계열은 해당 언어(영어·제2외국어)를 이어서 듣는지가 중요해요.' },
+  humanity_auto: { label: '문과(미정)', g2: { 일반: ['문학', '독서와 작문', '대수', '확률과 통계', '영어Ⅱ', '사회와 문화', '현대사회와 윤리', '세계시민과 지리'], 진로: [] }, g3: { 진로: ['2학년 사회 과목 중 잘 맞았던 과목의 진로선택 2과목'], 융합: ['사회문제 탐구', '독서 토론과 글쓰기'] }, note: '진로가 정해지지 않았다면 국어·수학·사회를 넓게 열어 두세요.' },
+  sabeom_hum: { label: '문과 사범', g2: { 일반: ['가르치고 싶은 교과의 일반선택 전부', '문학', '독서와 작문', '확률과 통계'], 진로: [] }, g3: { 진로: ['해당 교과 진로선택'], 융합: ['독서 토론과 글쓰기', '사회문제 탐구'] }, note: '사범계열은 가르칠 교과를 일반→진로선택까지 깊이 있게 이수했는지가 중요해요.' },
+  art:       { label: '예체능·예술', g2: { 일반: ['문학', '확률과 통계', '사회와 문화'], 진로: ['음악 연주와 창작 / 미술 창작 등 전공 관련 예술 진로선택'] }, g3: { 진로: ['음악 감상과 비평 / 미술 감상과 비평 등'], 융합: ['매체 의사소통'] }, note: '실기 위주 전형이라도 국어·영어 등 기본 교과 성적을 함께 보는 대학이 많아요.' },
+  global:    { label: '국제·외교', g2: { 일반: ['영어Ⅱ', '영어 독해와 작문', '세계사', '세계시민과 지리', '사회와 문화'], 진로: ['심화 영어'] }, g3: { 진로: ['국제 관계의 이해', '영어 발표와 토론', '심화 영어 독해와 작문', '제2외국어 진로선택'], 융합: ['세계 문화와 영어', '역사로 탐구하는 현대 세계'] }, note: '영어·제2외국어와 국제 관계 과목을 이어서 듣는 흐름이 좋아요.' },
+};
+function buildSubjectPlanHTML() {
+  const gy = parseInt(document.getElementById('gradeYearVal')?.value || '1');
+  let track = ''; try { track = getSetukTrack(); } catch (er) {} // 계열 버튼 → 없으면 희망 진로 글자로 자동 판단 (세특 로드맵과 같은 기준)
+  const plan = SUBJ_PLAN[track];
+  const e = escapeHTML;
+  if (gy >= 3) return `<div style="margin:0 20px 16px;font-size:12px;color:var(--text2);">3학년은 선택과목이 이미 정해진 시기예요. 아래 '진학·입시' 탭에서 지원 전략을 확인하세요.</div>`;
+  if (!plan) return `<div style="margin:0 20px 16px;padding:12px 14px;background:#f8f6ff;border-radius:10px;font-size:12px;color:var(--text2);line-height:1.7;">🎓 왼쪽 <b>계열 선택</b>에서 계열을 고르면 ${gy === 1 ? '2학년' : '3학년'} 때 들으면 좋은 과목을 일반·진로·융합 선택으로 나눠 보여드려요.</div>`;
+  // 이미 듣는 과목 (2학년 성적 파일의 과목명)
+  const taken = new Set();
+  try {
+    const num = selectedStudent && selectedStudent.num;
+    [2, 3].forEach(g => [1, 2].forEach(s => ['mid', 'fin', 'total'].forEach(k => { const d = scoreData[g][s][k][num]; if (d && d.detail) Object.keys(d.detail).forEach(n => taken.add(n.replace(/\s/g, ''))); })));
+  } catch (er) {}
+  const set = gy === 1 ? plan.g2 : plan.g3;
+  const KIND = { 일반: ['일반선택', '#5b9bd5'], 진로: ['진로선택', '#7c5cbf'], 융합: ['융합선택', '#48b89f'] };
+  const chip = (nm, col) => { const has = taken.has(nm.replace(/\s/g, '')); return `<span style="display:inline-block;margin:0 6px 6px 0;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1.5px solid ${col}55;background:${has ? col : '#fff'};color:${has ? '#fff' : 'var(--text)'};">${has ? '✓ ' : ''}${e(nm)}</span>`; };
+  const block = (kind, list) => (list && list.length) ? `<div style="margin-bottom:8px;"><div style="font-size:11px;font-weight:800;color:${KIND[kind][1]};margin-bottom:4px;">${KIND[kind][0]}</div>${list.map(n => chip(n, KIND[kind][1])).join('')}</div>` : '';
+  return `
+  <div style="margin:0 20px 16px;padding:14px 16px;background:#fff;border:1.5px solid var(--border);border-radius:12px;">
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <span style="background:var(--primary);color:#fff;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:700;">${e(plan.label)}</span>
+      <span style="font-size:12px;font-weight:800;color:var(--text);">${gy === 1 ? '2학년 때 들으면 좋은 과목' : '3학년 때 들으면 좋은 과목'}</span>
+      ${taken.size ? '<span style="font-size:11px;color:var(--text3);">· ✓ = 지금 이미 듣는 과목</span>' : ''}
+    </div>
+    ${Object.entries(set).map(([k, v]) => block(k, v)).join('')}
+    ${gy === 1 ? `<div style="font-size:11px;color:var(--text3);margin:2px 0 8px;">3학년 미리보기: ${e([...(plan.g3.진로 || []), ...(plan.g3.융합 || [])].slice(0, 5).join(', '))}</div>` : ''}
+    <div style="font-size:11px;color:var(--primary-dark);background:var(--primary-bg);border-radius:8px;padding:8px 10px;line-height:1.6;">💡 ${e(plan.note)}</div>
+    <div style="font-size:10px;color:var(--text3);margin-top:6px;line-height:1.6;">일반적인 2022 개정 교육과정 기준 예시예요. 학교 편성표에 없는 과목은 공동교육과정·온라인학교로 들을 수 있는지 확인하고, 희망 대학의 '전공 연계 권장과목'은 해당 대학 요강에서 꼭 확인하세요.</div>
+  </div>`;
+}
+
 function buildSubjectRecommendHTML(subjs, grades) {
   const gradeYear = parseInt(document.getElementById('gradeYearVal')?.value || '1');
 
@@ -7769,29 +8060,30 @@ function buildSubjectRecommend2ndGradeHTML(subjs, grades) {
   const careerLow = career.toLowerCase();
   const isSciTrack = (mathG && mathG <= 3) || /의대|공학|컴퓨터|자연과학|sw|ai|물리|화학|생명/.test(careerLow);
 
-  const mathRec  = isSciTrack ? '미적분 권장' : '확률과통계 권장';
-  const mathNote = isSciTrack ? '의약·공학·자연과학 계열은 미적분이 유리합니다.' : '인문·사회·예체능 계열은 확률과통계가 안정적입니다.';
-  const tankuRec = isSciTrack ? '과탐 2과목 권장 (물리학·화학·생명과학·지구과학 중 택2)' : '사탐 2과목 권장 (생활과윤리·사회문화·한국지리 등)';
+  // 2028학년도 수능부터 선택과목 폐지: 수학은 대수·미적분Ⅰ·확률과 통계 공통, 탐구는 통합사회·통합과학 공통
+  const mathRec  = isSciTrack ? '수능 수학은 모두 공통(대수·미적분Ⅰ·확률과 통계) → 학교에서는 미적분Ⅱ·기하 이수 권장' : '수능 수학은 모두 공통(대수·미적분Ⅰ·확률과 통계) → 진로에 맞는 수학 진로·융합선택 고려';
+  const mathNote = isSciTrack ? '의약·공학·자연과학 계열은 미적분Ⅱ·기하를 들었는지 학생부로 확인하는 대학이 많아요.' : '경영·경제는 경제 수학·실용 통계 같은 과목도 좋은 근거가 돼요.';
+  const tankuRec = isSciTrack ? '수능 탐구는 통합사회·통합과학 공통 → 학교에서는 희망 전공 과학의 진로선택을 이어서 듣기' : '수능 탐구는 통합사회·통합과학 공통 → 학교에서는 희망 전공 사회 과목의 진로선택을 이어서 듣기';
 
   return `
   <div style="margin:0 20px 20px;padding:16px;background:#f8f6ff;border:1.5px solid var(--border);border-radius:12px;">
     <div style="font-size:13px;font-weight:800;color:var(--text);margin-bottom:12px;">📋 3학년 선택과목 방향</div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">수능 과목 선택을 중심으로 확인하세요. 정확한 최종 결정은 담당 선생님과 상의하세요.</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:10px;">2028학년도 수능부터는 수학·탐구 선택과목이 없어요. 3학년 선택은 수능보다 <b>전공 연계 이수(학생부)</b> 기준으로 정하세요. 아래 🎯 학년별 선택과목 제안도 함께 보세요.</div>
 
     <div style="display:flex;flex-direction:column;gap:8px;">
       <div style="background:#fff;border-radius:8px;padding:10px 12px;border:1px solid var(--border);">
-        <div style="font-size:11px;font-weight:700;color:var(--primary-dark);margin-bottom:4px;">📐 수학 선택과목</div>
+        <div style="font-size:11px;font-weight:700;color:var(--primary-dark);margin-bottom:4px;">📐 수학</div>
         <div style="font-size:12px;font-weight:700;color:var(--text);">${mathRec}</div>
         <div style="font-size:11px;color:var(--text3);margin-top:2px;">${mathNote}</div>
       </div>
       <div style="background:#fff;border-radius:8px;padding:10px 12px;border:1px solid var(--border);">
-        <div style="font-size:11px;font-weight:700;color:var(--primary-dark);margin-bottom:4px;">🔬 탐구 선택과목</div>
+        <div style="font-size:11px;font-weight:700;color:var(--primary-dark);margin-bottom:4px;">🔬 탐구</div>
         <div style="font-size:12px;font-weight:700;color:var(--text);">${tankuRec}</div>
         <div style="font-size:11px;color:var(--text3);margin-top:2px;">희망 진로·지원 대학 요구 조건과 반드시 맞춰 결정하세요.</div>
       </div>
       <div style="background:var(--primary-bg);border-radius:8px;padding:10px 12px;">
         <div style="font-size:11px;color:var(--primary-dark);line-height:1.6;">
-          💡 <strong>AI 심층 분석</strong>을 실행하면 이 학생 성적·진로 기반 수능 과목 전략을 더 구체적으로 확인할 수 있어요.
+          💡 <strong>AI 심층 분석</strong>을 실행하면 이 학생 성적·진로 기반 3학년 과목 선택 전략을 더 구체적으로 확인할 수 있어요.
         </div>
       </div>
     </div>
@@ -7912,11 +8204,11 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
     medical: {
       label: '🏥 의치한약수', color: '#e05c5c', bg: '#fff5f5',
       isScience: true,
-      keyMsg: '의약계열은 인공지능수학(필수) + 과학 3개가 1학기 택4의 황금 조합이에요. 화학·생명과학은 수능 과탐과 직결되고 물리학은 의대 기초 필수예요.',
+      keyMsg: '의약계열은 인공지능수학(필수) + 과학 3개가 1학기 택4의 황금 조합이에요. 화학·생명과학은 의약 전공 연계 핵심이고 물리학은 의대 기초 과목이에요.',
       sem1_4: [
         { subj: '인공지능수학', reason: '이과 수학 기반 · 3학년 미적분 대비 필수', tag: '수학필수' },
-        { subj: '화학',        reason: '수능 과탐 1순위 · 의약 전공 핵심', tag: '과학필수' },
-        { subj: '생명과학',    reason: '의학 직결 · 수능 과탐 2순위', tag: '과학필수' },
+        { subj: '화학',        reason: '의약 전공 핵심 · 진로선택(화학 반응의 세계)까지 연결', tag: '과학필수' },
+        { subj: '생명과학',    reason: '의학 직결 · 진로선택(세포와 물질대사)까지 연결', tag: '과학필수' },
         { subj: '물리학',      reason: '의대 기초 · 이과 계열 어디든 통용', tag: '과학필수' },
       ],
       sem1_tech: { subj: '정보', reason: 'SW·디지털 역량 기반 · 의료AI 연계', tag: '추천' },
@@ -7930,8 +8222,8 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: '의료AI·디지털헬스 연계 세특 포인트', tag: '추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 시 추천 · 포트폴리오 연계', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분 필수 — 의치한약수 모든 학과 수능 수학 공통 요구사항이에요.' },
-        { icon: '🔬', color: '#e05c5c', text: '수능 과탐 조합: 화학+생명과학이 가장 무난해요. 물리학은 의대 면접·심화 문제 대비에 유리하고, 지구과학은 4번째 과학 수강 시 고려하세요.' },
+        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분Ⅱ·기하 이수 권장 — 2028 수능 수학은 공통(대수·미적분Ⅰ·확률과 통계)이라, 의약계열은 학생부로 미적분Ⅱ 이수 여부를 확인해요.' },
+        { icon: '🔬', color: '#e05c5c', text: '과학 이수 흐름: 화학+생명과학을 진로선택까지 이어 듣는 게 핵심이에요. 2028 수능 탐구는 통합과학 공통이라 과목 선택은 학생부 전공 연계 기준으로 정해요. 물리학은 의대 면접·심화 대비에 유리해요.' },
         { icon: '📝', color: '#48b89f', text: '세특 포인트: 세포와물질대사·물질과에너지는 의약 계열 세특 차별화의 핵심이에요. 수업 중 실험·탐구 활동을 꼭 기록해두세요.' },
         { icon: '🏥', color: '#f0a500', text: '진로 로드맵: 2학년에 의생명 관련 교과 탐구 → 3학년에 심화 탐구 보고서로 연결하면 생기부 스토리가 완성돼요.' },
       ],
@@ -7941,7 +8233,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       isScience: true,
       keyMsg: '공학·SW·AI는 인공지능수학(필수) + 과학 3개가 기본이에요. 물리학은 모든 공학의 기반이고, SW·AI 지망이면 2학기 데이터과학 세특을 꼭 챙기세요.',
       sem1_4: [
-        { subj: '인공지능수학', reason: 'AI·공학 수학 기반 · 수능 수학 핵심', tag: '수학필수' },
+        { subj: '인공지능수학', reason: 'AI·공학 수학 기반 · 전공 연계 핵심', tag: '수학필수' },
         { subj: '물리학',       reason: '모든 공학 전공 기반 · 전기·기계·전자 직결', tag: '과학필수' },
         { subj: '화학',         reason: '화공·재료·신소재 기반 · 이과 완성', tag: '과학필수' },
         { subj: '생명과학',     reason: '바이오·의공학 연계 · 계열 전환 대비', tag: '과학추천' },
@@ -7957,10 +8249,10 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: 'SW·AI 계열 필수 이수 · 세특 차별화', tag: '강력추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 시 추천 · 포트폴리오 연계', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분 권장 — 대부분 공학·AI 학과 수능 수학 필수예요. 확통은 불리할 수 있어요.' },
+        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분Ⅱ·기하 이수 권장 — 2028 수능 수학은 공통이라, 공학·AI 학과는 학생부의 미적분Ⅱ·기하 이수를 중요하게 봐요.' },
         { icon: '💻', color: '#2563eb', text: 'SW·AI 지망이면 정보(1학기) + 데이터과학(2학기 택4) 세특을 반드시 챙기세요. 코딩·알고리즘 탐구 활동을 수업과 연결하는 게 핵심이에요.' },
         { icon: '⚙️', color: '#5b9bd5', text: '공학 계열별 포인트: 전기·기계면 역학과에너지 세특, 화공·신소재면 물질과에너지 세특, 환경·에너지면 지구시스템과학 세특을 깊이 있게 써두세요.' },
-        { icon: '📐', color: '#48b89f', text: '수능 과탐 조합: 물리학+화학이 공학 계열 가장 무난해요. SW·AI 지망이면 물리학+지구과학도 고려할 수 있어요.' },
+        { icon: '📐', color: '#48b89f', text: '과학 이수 흐름: 물리학+화학을 진로선택(역학과 에너지·전자기와 양자 등)까지 이어 듣는 게 공학 계열 정석이에요. SW·AI 지망이면 정보 교과(인공지능 기초·데이터 과학)도 함께 챙기세요.' },
       ],
     },
     science: {
@@ -7984,9 +8276,9 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: '계산과학·데이터 연계 역량 강화', tag: '추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 시 추천 · 포트폴리오 연계', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분 권장 — 자연과학 계열 수능 수학 핵심이에요. 수학과·물리학과·화학과는 미적분 필수예요.' },
+        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분Ⅱ 이수 권장 — 2028 수능 수학은 공통이라, 수학과·물리학과·화학과는 학생부의 미적분Ⅱ·기하 이수를 확인해요.' },
         { icon: '🔭', color: '#48b89f', text: '전공별 과학 포인트: 물리학과→물리학+역학과에너지, 화학과→화학+물질과에너지, 생물학과→생명과학+세포와물질대사, 지구과학과→지구과학+지구시스템과학으로 연결하세요.' },
-        { icon: '🔬', color: '#e05c5c', text: '수능 과탐 조합: 물리학+화학(물화) 또는 화학+생명과학(화생)이 자연과학 계열 가장 무난해요. 지구과학 지망이면 지구과학1 포함 조합도 고려하세요.' },
+        { icon: '🔬', color: '#e05c5c', text: '과학 이수 흐름: 희망 학과 과학(물리·화학·생명·지구)을 진로선택까지 이어 듣는 게 핵심이에요. 2028 수능 탐구는 통합과학 공통이라 수능 과목 조합은 고민하지 않아도 돼요.' },
         { icon: '📝', color: '#f0a500', text: '세특 전략: 단순 실험 나열보다 "왜 이 현상이 일어나는가"를 깊이 분석한 탐구 보고서 형식이 자연과학 계열 종합전형에서 유리해요.' },
       ],
     },
@@ -8011,9 +8303,9 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: '진로 미정 상태에서 범용적으로 유리한 선택', tag: '추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 시 추천', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분 권장 — 이과 계열 어디로 가든 유리해요. 확통보다 선택지가 훨씬 넓어져요.' },
+        { icon: '⭐', color: '#5e40a6', text: '3학년 수학: 미적분Ⅱ 이수 권장 — 이과 계열 어디로 가든 학생부에서 유리해요 (2028 수능 수학은 공통).' },
         { icon: '🎯', color: '#7c5cbf', text: '진로 결정 시점: 2학기 과목 선택 전까지는 결정하는 게 좋아요. 늦어도 2학년 1학기 중에 세특 방향을 잡아야 3학년 생기부가 완성돼요.' },
-        { icon: '🔬', color: '#e05c5c', text: '수능 과탐 조합: 물리학+화학이 가장 범용적이에요. 진로 확정 전까지 두 과목 모두 내신에서 탄탄히 잡아두세요.' },
+        { icon: '🔬', color: '#e05c5c', text: '과학 이수 흐름: 물리학+화학이 가장 범용적이에요. 진로 확정 전까지 두 과목 모두 내신에서 탄탄히 잡아두세요.' },
         { icon: '💡', color: '#48b89f', text: '세특 전략: 여러 방향 탐구보다 하나의 주제를 깊이 파고드는 게 종합전형에서 유리해요. 관심 분야가 생기면 바로 세특 주제로 연결하세요.' },
       ],
     },
@@ -8038,7 +8330,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: '교육과 기술 융합 역량 · 세특 차별화', tag: '추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 시 추천', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#2563eb', text: '3학년 수학: 미적분 필수 — 수학교육·과학교육계열 수능 수학 요구사항이에요.' },
+        { icon: '⭐', color: '#2563eb', text: '3학년 수학: 미적분Ⅱ·기하 이수 권장 — 수학교육·과학교육계열은 학생부의 심화 수학 이수를 중요하게 봐요 (2028 수능 수학은 공통).' },
         { icon: '🎓', color: '#48b89f', text: '교직 세특 핵심: 수업 관찰·튜터링·멘토링 등 교직 관련 활동을 생기부에 기록해두세요. 교육계열 종합전형에서 결정적 차별화 포인트예요.' },
         { icon: '📚', color: '#5b9bd5', text: '전공별 과학 선택: 수학교육→기하 필수, 물리교육→역학과에너지, 화학교육→물질과에너지, 생물교육→세포와물질대사로 연결하세요.' },
         { icon: '💡', color: '#f0a500', text: '사범대 특이점: 교육 현장 관련 세특 소재(수업 설계, 학습 격차 해소 방안 등)를 탐구 주제로 삼으면 입학사정관 눈에 확실히 띄어요.' },
@@ -8049,7 +8341,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       isScience: false,
       keyMsg: '경제·경영계열은 사회3개(경제 필수 포함) + 인공지능수학 또는 영어가 최적 조합이에요. 경제·수학 연계 세특이 상경계열 종합전형에서 강력한 차별화 포인트예요.',
       sem1_4: [
-        { subj: '경제',           reason: '상경계열 직결 · 수능 사탐 선택 시 유리', tag: '사회필수' },
+        { subj: '경제',           reason: '상경계열 직결 · 전공 연계 핵심', tag: '사회필수' },
         { subj: '세계시민과지리', reason: '경제지리·국제경제 연계 · 세특 소재 풍부', tag: '사회추천' },
         { subj: '사회문제탐구',   reason: '사회 현상 분석력 · 경영 세특 연계', tag: '사회추천' },
         { subj: '인공지능수학',   reason: '경제·경영 계열 수학 역량 · 세특 차별화', tag: '수학추천' },
@@ -8057,9 +8349,9 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem1_tech: { subj: '기술·가정', reason: '내신 부담 낮음 · 무난한 선택', tag: '참고' },
       sem1_art:  [{ subj: '음악감상과비평', reason: '음악 선호 시 추천', tag: '참고' }, { subj: '미술창작', reason: '미술 지망 시 선택', tag: '참고' }],
       sem2_4: [
-        { subj: '사회와문화',     reason: '수능 사탐 1순위 · 경영 사회 연계', tag: '사회필수' },
+        { subj: '사회와문화',     reason: '경영 사회 연계 · 사회 기초', tag: '사회필수' },
         { subj: '도시의미래탐구', reason: '경제지리·도시경제 연계 · 세특 소재', tag: '사회추천' },
-        { subj: '세계사',         reason: '국제경영·무역 연계 · 사탐 대비', tag: '사회추천' },
+        { subj: '세계사',         reason: '국제경영·무역 연계', tag: '사회추천' },
         { subj: '경제수학',       reason: '경제·경영 수학 역량 강화 · 세특 차별화', tag: '수학추천' },
       ],
       sem2_tech: { subj: '인공지능기초', reason: '디지털 경영·핀테크 연계 세특 포인트', tag: '추천' },
@@ -8067,7 +8359,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       tips: [
         { icon: '⭐', color: '#f0a500', text: '3학년 수학: 확률과통계 기본 — 경제수학 깊이 있게 공부했다면 미적분도 고려해볼 수 있어요. 상위권 경영·경제학과는 미적분이 유리해요.' },
         { icon: '💹', color: '#e05c5c', text: '경제 세특 핵심: 단순 개념 정리가 아닌 실제 경제 현상(금리·환율·주가 등)을 분석한 탐구 활동이 상경계열 종합전형에서 강력한 포인트예요.' },
-        { icon: '📊', color: '#48b89f', text: '수능 사탐 조합: 경제+사회문화가 상경계열 가장 무난해요. 경제 과목은 내신과 수능을 동시에 잡을 수 있는 일석이조 과목이에요.' },
+        { icon: '📊', color: '#48b89f', text: '사회 이수 흐름: 경제+사회와 문화가 상경계열 가장 무난해요. 2028 수능 탐구는 통합사회 공통이라, 과목은 전공 연계(경제 → 경제 수학·금융과 경제생활)로 정하세요.' },
         { icon: '🌐', color: '#5b9bd5', text: '영어 역량: 국제경영·무역 지망이면 영어발표와토론 세특에서 글로벌 경제 이슈 탐구를 연결하면 생기부 스토리가 강해져요.' },
       ],
     },
@@ -8085,17 +8377,17 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem1_art:  [{ subj: '음악감상과비평', reason: '음악 선호 시 추천', tag: '참고' }, { subj: '미술창작', reason: '미술 지망 시 선택', tag: '참고' }],
       sem2_4: [
         { subj: '정치',           reason: '법·행정·국제관계 직결 · 세특 핵심', tag: '사회필수' },
-        { subj: '현대사회와윤리', reason: '심리·상담·사회복지 연계 · 수능 사탐', tag: '사회필수' },
-        { subj: '사회와문화',     reason: '수능 사탐 1순위 · 사회과학 기반', tag: '사회필수' },
+        { subj: '현대사회와윤리', reason: '심리·상담·사회복지 연계', tag: '사회필수' },
+        { subj: '사회와문화',     reason: '사회과학 기반 · 전공 연계', tag: '사회필수' },
         { subj: '독서토론과글쓰기', reason: '논술·종합전형 국어 역량 · 세특 차별화', tag: '국어추천' },
       ],
       sem2_tech: { subj: '인공지능기초', reason: 'AI 윤리·법·사회 융합 세특 포인트', tag: '추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 시 추천', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#7c5cbf', text: '3학년 수학: 확률과통계 권장 — 사회과학 통계 역량과 연계돼요. 심리학·사회학 지망이면 통계 세특이 강력한 포인트예요.' },
+        { icon: '⭐', color: '#7c5cbf', text: '수학: 확률과 통계(일반선택)를 꼭 이수하고, 3학년엔 실용 통계도 좋아요. 심리학·사회학 지망이면 통계 세특이 강력한 포인트예요.' },
         { icon: '⚖️', color: '#e05c5c', text: '법학 지망 세특: 실제 판례·사회 이슈를 법적 관점으로 분석한 탐구 활동이 핵심이에요. 윤리와사상·사회문제탐구 세특에서 논리적 글쓰기 역량을 드러내세요.' },
         { icon: '🧠', color: '#48b89f', text: '심리·상담 지망: 현대사회와윤리 세특에서 인간 심리·행동 분석을 주제로 잡으면 생기부 스토리가 탄탄해져요.' },
-        { icon: '📰', color: '#5b9bd5', text: '수능 사탐 조합: 사회문화+생활과윤리(또는 정치와법)가 이 계열 가장 무난해요. 내신 과목과 수능 과탐을 연계해서 준비하세요.' },
+        { icon: '📰', color: '#5b9bd5', text: '사회 이수 흐름: 사회와 문화+현대사회와 윤리 → 3학년 법과 사회·정치 등 진로선택으로 이어 가세요. 2028 수능 탐구는 통합사회 공통이에요.' },
       ],
     },
     humanity_liberal: {
@@ -8112,17 +8404,17 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem1_art:  [{ subj: '음악감상과비평', reason: '인문 감수성 연계 · 음악 선호 시 추천', tag: '참고' }, { subj: '미술창작', reason: '미술 지망 시 선택', tag: '참고' }],
       sem2_4: [
         { subj: '독서토론과글쓰기', reason: '국어·어문 계열 핵심 · 세특 차별화 1순위', tag: '국어필수' },
-        { subj: '세계사',          reason: '역사·어문·인문 계열 기반 · 사탐 대비', tag: '사회필수' },
-        { subj: '현대사회와윤리',  reason: '인문학 사유 연계 · 수능 사탐', tag: '사회추천' },
+        { subj: '세계사',          reason: '역사·어문·인문 계열 기반', tag: '사회필수' },
+        { subj: '현대사회와윤리',  reason: '인문학 사유 연계', tag: '사회추천' },
         { subj: '정치',            reason: '사회·국제학 연계 / 사회와문화로 대체 가능', tag: '사회추천' },
       ],
       sem2_tech: { subj: '인공지능기초', reason: '디지털 인문학 연계 가능 · 세특 융합 포인트', tag: '추천' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '예술 인문학 연계 · 미술 지망 시 추천', tag: '참고' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#9b59b6', text: '3학년 수학: 확률과통계 권장 — 부담 낮고 수능 최소 대비 가능해요.' },
+        { icon: '⭐', color: '#9b59b6', text: '수학: 확률과 통계(일반선택)는 꼭 이수해 두세요. 2028 수능 수학은 공통(대수·미적분Ⅰ·확률과 통계)이에요.' },
         { icon: '📖', color: '#e05c5c', text: '국어 세특 핵심: 단순 감상문이 아닌 문학·언어 현상을 분석한 탐구 활동이 인문계열 종합전형에서 유리해요. "왜 이 작가는 이렇게 표현했는가"를 파고드세요.' },
         { icon: '🌍', color: '#48b89f', text: '어문계열 포인트: 외국어 세특에서 단순 번역·해석보다 문화적 맥락 분석, 언어 구조 탐구를 담으면 입학사정관 눈에 띄어요.' },
-        { icon: '📚', color: '#5b9bd5', text: '수능 사탐 조합: 생활과윤리+세계사(또는 세계지리)가 인문계열 가장 무난해요. 독서량이 많을수록 국어 영역 절대 유리해요.' },
+        { icon: '📚', color: '#5b9bd5', text: '사회 이수 흐름: 세계사+현대사회와 윤리 → 3학년 인문학과 윤리 등으로 이어 가면 인문계열에 잘 맞아요. 독서량이 많을수록 국어 영역 절대 유리해요.' },
       ],
     },
     humanity_auto: {
@@ -8138,8 +8430,8 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem1_tech: { subj: '기술·가정', reason: '내신 부담 낮음 · 무난한 선택', tag: '참고' },
       sem1_art:  [{ subj: '음악감상과비평', reason: '음악 선호 시 추천', tag: '참고' }, { subj: '미술창작', reason: '미술 지망 시 선택', tag: '참고' }],
       sem2_4: [
-        { subj: '사회와문화',     reason: '수능 사탐 1순위 · 문과 공통 필수', tag: '사회필수' },
-        { subj: '현대사회와윤리', reason: '수능 사탐 2순위 · 내신 안정적', tag: '사회필수' },
+        { subj: '사회와문화',     reason: '문과 공통 기초', tag: '사회필수' },
+        { subj: '현대사회와윤리', reason: '문과 공통 · 내신 안정적', tag: '사회필수' },
         { subj: '세계사',         reason: '인문·사회 기반 · 진로 방향 넓힘', tag: '사회추천' },
         { subj: '독서토론과글쓰기', reason: '국어 역량 · 논술·종합 대비 세특', tag: '국어추천' },
       ],
@@ -8149,7 +8441,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
         { icon: '⭐', color: '#6b5b8a', text: '3학년 수학: 확률과통계 기본 — 경제·경영 고려 시 미적분도 검토해봐요.' },
         { icon: '🎯', color: '#7c5cbf', text: '진로 결정이 핵심: 빨리 확정할수록 2학기 선택과목 전략을 정교하게 잡을 수 있어요. 늦어도 1학기 말까지는 방향을 잡는 게 좋아요.' },
         { icon: '📝', color: '#48b89f', text: '세특 방향: 여러 방향의 탐구보다 하나의 관심사를 깊이 파고드는 게 좋아요. 진로가 생기면 바로 세특 주제로 연결하세요.' },
-        { icon: '📊', color: '#f0a500', text: '수능 사탐 조합: 사회문화+생활과윤리가 문과 계열 가장 범용적이에요. 진로 확정 전까지는 이 조합으로 준비하세요.' },
+        { icon: '📊', color: '#f0a500', text: '사회 이수 흐름: 사회와 문화+현대사회와 윤리가 문과 계열 가장 범용적이에요. 진로 확정 전까지는 이 조합으로 준비하세요.' },
       ],
     },
     sabeom_hum: {
@@ -8167,16 +8459,16 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_4: [
         { subj: '독서토론과글쓰기', reason: '국어교육 핵심 · 세특 차별화 1순위', tag: '국어필수' },
         { subj: '현대사회와윤리',  reason: '윤리교육·사회교육 심화', tag: '사회필수' },
-        { subj: '사회와문화',      reason: '사회교육 기반 · 수능 사탐 연계', tag: '사회필수' },
+        { subj: '사회와문화',      reason: '사회교육 기반 · 전공 연계', tag: '사회필수' },
         { subj: '세계사',          reason: '역사교육 지망 시 필수 / 정치로 대체 가능', tag: '사회추천' },
       ],
       sem2_tech: { subj: '인공지능기초', reason: '에듀테크·디지털 교육 연계 세특', tag: '추천' },
       sem2_art:  [{ subj: '음악연주와창작', reason: '음악교육 지망 시 추천', tag: '참고' }, { subj: '미술감상과비평', reason: '미술교육 지망 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#0891b2', text: '3학년 수학: 확률과통계 권장 — 사범대 수능 수학 부담 낮춤. 수학교육과 지망이면 미적분 필수예요.' },
+        { icon: '⭐', color: '#0891b2', text: '수학: 확률과 통계(일반선택)는 꼭 이수해 두세요. 수학교육과 지망이면 3학년에 미적분Ⅱ·기하까지 이수 권장이에요.' },
         { icon: '🎓', color: '#e05c5c', text: '교직 세특 핵심: 수업 관찰·튜터링·멘토링 등 교직 활동을 기록하세요. "왜 교사가 되려 하는가"에 대한 진정성 있는 스토리가 사범대 종합전형 핵심이에요.' },
         { icon: '📖', color: '#48b89f', text: '전공별 포인트: 국어교육→독서토론 세특, 영어교육→영어발표 세특, 역사교육→세계사 세특, 사회교육→사회문제탐구 세특과 연결하면 생기부 일관성이 살아나요.' },
-        { icon: '💡', color: '#f0a500', text: '수능 사탐 조합: 사회문화+생활과윤리가 문과사범 가장 무난해요. 역사교육 지망이면 한국사·세계사 조합도 고려하세요.' },
+        { icon: '💡', color: '#f0a500', text: '사회 이수 흐름: 가르치고 싶은 교과를 진로선택까지 이어 듣는 게 핵심이에요. 역사교육 지망이면 세계사·동아시아 역사 기행 흐름도 고려하세요.' },
       ],
     },
     art: {
@@ -8192,7 +8484,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem1_tech: { subj: '기술·가정', reason: '내신 부담 낮음 · 무난한 선택', tag: '참고' },
       sem1_art:  [{ subj: '미술창작', reason: '미술 지망 강력 추천 · 포트폴리오 연계', tag: '예술추천' }, { subj: '음악감상과비평', reason: '음악 선호 시 선택', tag: '참고' }],
       sem2_4: [
-        { subj: '사회와문화',     reason: '내신 관리 · 수능 최소 대비', tag: '사회추천' },
+        { subj: '사회와문화',     reason: '내신 관리 · 기본 교과', tag: '사회추천' },
         { subj: '현대사회와윤리', reason: '내신 관리 · 예술 윤리 세특 연계', tag: '사회추천' },
         { subj: '세계사',         reason: '미술사 연계 세특 · 내신 관리', tag: '사회추천' },
         { subj: '독서토론과글쓰기', reason: '국어 역량 · 포트폴리오 글쓰기 연계', tag: '국어추천' },
@@ -8200,7 +8492,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: '디지털 미디어·영상 예술 연계 세특', tag: '참고' },
       sem2_art:  [{ subj: '미술감상과비평', reason: '미술 지망 강력 추천 · 이론 심화', tag: '예술추천' }, { subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#f0a500', text: '3학년 수학: 확률과통계 권장 — 실기 준비 병행 시 부담 최소화. 미술 입시는 실기가 절대적이니 수능 부담을 최소화하는 게 전략이에요.' },
+        { icon: '⭐', color: '#f0a500', text: '수학: 확률과 통계(일반선택) 정도로 부담을 줄이고 실기에 집중하세요. 2028 수능 수학은 공통 범위라 따로 과목을 고를 필요는 없어요.' },
         { icon: '🎨', color: '#e05c5c', text: '실기가 핵심: 내신 과도한 욕심보다 실기 역량 강화에 집중하세요. 내신은 안정적 관리(3등급대 유지)를 목표로 사회 과목 위주로 잡는 게 현실적이에요.' },
         { icon: '📁', color: '#48b89f', text: '포트폴리오 세특 연계: 미술실기1·미술창작·미술감상과비평 세특에서 작품 제작 과정과 예술 철학을 기록해두세요. 학생부종합 지원 시 강력한 무기가 돼요.' },
         { icon: '💡', color: '#5b9bd5', text: '대학 유형 파악: 실기 100% 학교 vs 내신+실기 병행 학교를 미리 파악해두세요. 목표 대학에 따라 내신 관리 비중이 완전히 달라져요.' },
@@ -8227,7 +8519,7 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '인공지능기초', reason: '디지털 국제 이슈·AI 외교 연계 세특', tag: '추천' },
       sem2_art:  [{ subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }, { subj: '미술감상과비평', reason: '미술 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#5b9bd5', text: '3학년 수학: 확률과통계 권장 — 국제통상·경제학 데이터 분석에 확통이 실용적이에요. 수학 부담을 줄이고 영어·사회에 집중하는 게 유리해요.' },
+        { icon: '⭐', color: '#5b9bd5', text: '수학: 확률과 통계(일반선택)는 국제통상·경제 데이터 분석에 실용적이에요. 3학년엔 영어·사회 진로선택에 집중하는 게 유리해요.' },
         { icon: '🌐', color: '#48b89f', text: '영어 역량이 최우선: 영어 내신은 절대 놓치지 마세요. 영어권문화 세특에서 시사 이슈·국제 뉴스 분석을 담으면 입학사정관 눈에 띄어요.' },
         { icon: '📰', color: '#7c5cbf', text: '시사 활동 기록: 국제 뉴스 스크랩, 모의 UN(MUN) 참여, 국제기구 관련 탐구 보고서가 진로활동 세특의 핵심 소재가 돼요.' },
         { icon: '💡', color: '#e05c5c', text: '한국외대·국제학 특화 전형: 면접에서 시사·외교 이슈 질문이 많이 나와요. 3학년부터는 시사 스터디와 영어 토론 준비를 병행하는 걸 권장해요.' },
@@ -8236,12 +8528,12 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
     nursing: {
       label: '💊 간호·보건', color: '#48b89f', bg: '#f0faf7',
       isScience: true,
-      keyMsg: '간호학과는 완전 이과 전형이에요. 생명과학+화학 2과목이 수능 과탐 핵심이고, 인공지능수학까지 더하면 선택과목 조합이 완성돼요. 문과 과목 섞으면 과탐 준비 시간이 분산돼서 불리해요.',
+      keyMsg: '간호학과는 완전 이과 전형이에요. 생명과학+화학 2과목이 전공 연계 핵심이고, 인공지능수학까지 더하면 선택과목 조합이 완성돼요. 과학 과목을 진로선택까지 이어 듣는 흐름이 중요해요.',
       sem1_4: [
         { subj: '인공지능수학', reason: '이과 수학 기반 · 3학년 미적분 대비 필수', tag: '수학필수' },
-        { subj: '생명과학',    reason: '간호 전공 직결 · 수능 과탐 1순위 — 필수', tag: '과학필수' },
-        { subj: '화학',        reason: '약물·체내 반응 이해 · 수능 과탐 2순위', tag: '과학필수' },
-        { subj: '물리학',      reason: '의료기기·활력징후 원리 · 과탐 3번째 선택지', tag: '과학추천' },
+        { subj: '생명과학',    reason: '간호 전공 직결 — 필수', tag: '과학필수' },
+        { subj: '화학',        reason: '약물·체내 반응 이해 · 전공 연계', tag: '과학필수' },
+        { subj: '물리학',      reason: '의료기기·활력징후 원리 · 세 번째 과학 선택지', tag: '과학추천' },
       ],
       sem1_tech: { subj: '정보', reason: '전자의무기록·의료 AI 기초 연계', tag: '추천' },
       sem1_art:  [{ subj: '미술창작', reason: '선호 시 선택 · 내신 관리', tag: '참고' }, { subj: '음악감상과비평', reason: '음악 선호 시 선택', tag: '참고' }],
@@ -8254,10 +8546,10 @@ function buildSubjectRecommend1stGradeHTML(subjs, grades) {
       sem2_tech: { subj: '생활과학탐구', reason: '인체·건강 직결 세특 · 간호 연계', tag: '추천' },
       sem2_art:  [{ subj: '음악연주와창작', reason: '음악 선호 시 선택', tag: '참고' }, { subj: '미술감상과비평', reason: '미술 선호 시 선택', tag: '참고' }],
       tips: [
-        { icon: '⭐', color: '#48b89f', text: '3학년 수학: 미적분 권장 — 간호학과 수능에서 미적분 응시자가 유리해요. 확통보다 미적분으로 가는 게 선택지가 넓어져요.' },
-        { icon: '🔬', color: '#e05c5c', text: '과탐은 생명+화학 조합이 정석: 생명과학1→세포와물질대사, 화학1→화학반응의세계로 연결하면 내신·수능·세특 세 마리 토끼를 잡아요.' },
-        { icon: '🏥', color: '#5b9bd5', text: '문과 과목은 최소화: 간호는 이과 전형이라 사회 과목 넣으면 과탐 준비 시간이 분산돼요. 국어 하나 정도만 넣고 나머지는 과학으로 채우는 게 유리해요.' },
-        { icon: '💡', color: '#7c5cbf', text: '간호학과 수능최저: 대부분 국수탐2합 기준이에요. 탐구는 과탐2과목 응시가 기본이고, 목표 대학 수능최저를 반드시 미리 확인하세요.' },
+        { icon: '⭐', color: '#48b89f', text: '수학: 미적분Ⅰ·확률과 통계(일반선택)를 이수하고, 여유가 있으면 미적분Ⅱ도 좋아요. 2028 수능 수학은 공통이라 응시 과목 선택은 없어요.' },
+        { icon: '🔬', color: '#e05c5c', text: '과학은 생명+화학이 정석: 생명과학→세포와 물질대사, 화학→화학 반응의 세계로 이어 들으면 내신·세특·전공 연계를 함께 잡아요.' },
+        { icon: '🏥', color: '#5b9bd5', text: '과학 중심으로: 간호는 과학 전공 연계가 중요해요. 사회 과목은 보건행정·사회복지에 관심 있을 때 하나 정도만 넣고 나머지는 과학으로 채우는 게 유리해요.' },
+        { icon: '💡', color: '#7c5cbf', text: '간호학과 수능최저: 2028학년도부터 탐구는 통합사회·통합과학 공통이라 기준이 바뀌어요. 목표 대학의 2028 수능최저를 반드시 미리 확인하세요.' },
       ],
     },
   };
@@ -8831,12 +9123,13 @@ function buildPrompt(student, mokData, career, memo, extra = {}, counselData = n
     const targetCutPct = GRADE_CUTS[d.grade - 1];
     const targetCutRank = Math.floor(d.total * targetCutPct);
     const ahead = Math.max(0, d.rank - targetCutRank);
-    const currentTopPct = (100 - (d.rank - 1) / (d.total - 1) * 100).toFixed(1);
-    const targetTopPct = ((1 - targetCutPct) * 100).toFixed(1);
+    const currentTopPct = (d.rank / d.total * 100).toFixed(1); // 상위 % (작을수록 상위권)
+    const targetTopPct = (targetCutPct * 100).toFixed(1);
     edgeText += `• ${subj}: 현재 ${d.rank}위/${d.total}명(상위 ${currentTopPct}%), ${targetGrade}등급 커트라인 ${targetCutRank}위(상위 ${targetTopPct}%) → 앞에 정확히 ${ahead}명${ahead === 0 ? ' (동점자 변별만 해결하면 즉시 등급 상승!)' : ` 추월 필요`}\n`;
     hasEdge = true;
   });
   if (!hasEdge) edgeText = '';
+  try { edgeText += buildElectiveDetailText(student.num, student.name); } catch (er) {}
 
   // 누적 모드: cumulData에서 최고 학년 자동감지
   let effectiveGradeYear = gradeYear;
@@ -9069,7 +9362,8 @@ async function callOpenAIAPI(prompt) {
     },
     body: JSON.stringify({
       model: AI_MODELS.openai,
-      max_tokens: 6000,
+      max_completion_tokens: 6000,
+      reasoning_effort: 'none',
       messages: [{ role: 'user', content: prompt }]
     })
   });
@@ -9098,6 +9392,7 @@ async function callClaudeAPI(prompt) {
     body: JSON.stringify({
       model: AI_MODELS.claude,
       max_tokens: 6000,
+      thinking: { type: 'between_tools' },
       messages: [{ role: 'user', content: prompt }]
     })
   });
@@ -9117,7 +9412,7 @@ async function callClaudeAPI(prompt) {
 // ==================== 결과 저장/불러오기 ====================
 function saveResult(text) {
   if (!selectedStudent) return;
-  const key = `result_${selectedStudent.num}`;
+  const key = `result_${stuKeySuffix(selectedStudent.num)}`;
   const saved = {
     text,
     date: new Date().toLocaleDateString('ko-KR', { month:'long', day:'numeric', hour:'2-digit', minute:'2-digit' }),
@@ -9129,7 +9424,7 @@ function saveResult(text) {
 
 function loadSavedResult() {
   if (!selectedStudent) return;
-  const key = `result_${selectedStudent.num}`;
+  const key = `result_${stuKeySuffix(selectedStudent.num)}`;
   const raw = localStorage.getItem(key);
   if (!raw) { showToast('저장된 분석 결과가 없어요', 'error'); return; }
   let saved;
@@ -9142,7 +9437,7 @@ function loadSavedResult() {
 
 function hasSavedResult() {
   if (!selectedStudent) return false;
-  return !!localStorage.getItem(`result_${selectedStudent.num}`);
+  return !!localStorage.getItem(`result_${stuKeySuffix(selectedStudent.num)}`);
 }
 
 // ==================== 요약 카드 ====================
@@ -9358,8 +9653,38 @@ function formatResultText(text) {
 }
 
 // ==================== 상담 메모/일지 ====================
+// ==================== 학생별 저장 이름 (번호+이름) ====================
+// 예전에는 '3번'처럼 번호만으로 저장해서, 다음 해 다른 반 3번 학생에게 이전 학생 기록이 보였어요.
+// 이제는 '번호_이름'으로 저장해요. (예: memo_3_김하늘) 이름을 모르면 예전처럼 번호만 씀.
+function stuKeySuffix(num) {
+  const nm = (selectedStudent && String(selectedStudent.num) === String(num))
+    ? (selectedStudent.name || '')
+    : ((typeof students !== 'undefined' && students[num] && students[num].name) || '');
+  return nm ? `${num}_${nm}` : String(num);
+}
+// 한 번만: 예전 번호 저장분을 '지금 명렬표의 같은 번호 학생' 이름으로 복사 (예전 저장분은 지우지 않고 그대로 둠)
+const STU_KEY_MIG_LS = 'admAI_stuKeyMig_v2';
+function migrateStudentKeysV2() {
+  try {
+    if (localStorage.getItem(STU_KEY_MIG_LS)) return;
+    const nums = Object.keys(students || {});
+    if (!nums.length) return; // 명렬표가 아직 없으면 다음에 다시 시도
+    let moved = 0;
+    nums.forEach(num => {
+      const nm = students[num] && students[num].name;
+      if (!nm) return;
+      ['result_', 'memo_', 'flag_', 'setuk_saved_'].forEach(pre => {
+        const oldV = localStorage.getItem(pre + num);
+        const newK = `${pre}${num}_${nm}`;
+        if (oldV !== null && localStorage.getItem(newK) === null) { localStorage.setItem(newK, oldV); moved++; }
+      });
+    });
+    localStorage.setItem(STU_KEY_MIG_LS, new Date().toISOString() + ' · ' + moved);
+  } catch (er) {}
+}
+
 function getMemoKey() {
-  return `memo_${selectedStudent?.num}`;
+  return `memo_${stuKeySuffix(selectedStudent?.num)}`;
 }
 
 function initMemoCard() {
@@ -10312,7 +10637,7 @@ function initSetukCard() {
 
 function getSetukSaveKey() {
   if (!selectedStudent) return null;
-  return `setuk_saved_${selectedStudent.num}`;
+  return `setuk_saved_${stuKeySuffix(selectedStudent.num)}`;
 }
 
 function loadSetukSaved() {
@@ -10625,6 +10950,7 @@ ${gradeText}
         body: JSON.stringify({
           model: AI_MODELS.claude,
           max_tokens: 4000,
+          thinking: { type: 'between_tools' },
           messages: [{ role: 'user', content: prompt }]
         })
       });
@@ -10637,7 +10963,8 @@ ${gradeText}
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
         body: JSON.stringify({
           model: AI_MODELS.openai,
-          max_tokens: 4000,
+          max_completion_tokens: 4000,
+          reasoning_effort: 'none',
           messages: [{ role: 'user', content: prompt }]
         })
       });
@@ -10688,13 +11015,13 @@ ${gradeText}
 
 // ==================== 학급 대시보드 ====================
 function getDashboardFlag(num) {
-  return localStorage.getItem(`flag_${num}`) || 'none';
+  return localStorage.getItem(`flag_${stuKeySuffix(num)}`) || 'none';
 }
 function setDashboardFlag(num, val) {
-  localStorage.setItem(`flag_${num}`, val);
+  localStorage.setItem(`flag_${stuKeySuffix(num)}`, val);
 }
 function hasMemo(num) {
-  try { return JSON.parse(localStorage.getItem(`memo_${num}`) || '[]').length > 0; } catch { return false; }
+  try { return JSON.parse(localStorage.getItem(`memo_${stuKeySuffix(num)}`) || '[]').length > 0; } catch { return false; }
 }
 
 function showClassDashboard() {
@@ -11721,6 +12048,185 @@ function downloadMokTemplate() {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+</script>
+<script>
+// ==================== AI 모델 자동 선택 (키만 넣으면 최신 모델로) ====================
+// 왜 필요한가: 모델 이름을 코드에 박아 두면, 그 모델이 서비스 종료될 때 앱이 멈춰요.
+// 그래서 ① 키 앞부분으로 Claude/GPT를 자동 구분하고 ② 회사에 '지금 쓸 수 있는 모델 목록'을 물어
+// ③ 최신 모델을 자동으로 고르고 ④ 모델이 없어졌다는 오류가 나면 목록을 새로 받아 한 번 다시 시도해요.
+// 기존 AI 호출 코드는 그대로 두고, 여기서 AI_MODELS 값만 바꿔 끼우는 방식이에요.
+const AUTO_MODEL_PICK_LS = 'admAI_modelPick_v1';   // { claude: 'auto' | 모델ID, openai: 'auto' | 모델ID }
+const AUTO_MODEL_LIST_LS = 'admAI_modelList_v1';   // { claude: [{id,name,t}], openai: [...] , at: {claude, openai} }
+const AUTO_MODEL_DEFAULT = { openai: AI_MODELS.openai, claude: AI_MODELS.claude };
+
+function amPickAll() { try { return JSON.parse(localStorage.getItem(AUTO_MODEL_PICK_LS) || '{}'); } catch (er) { return {}; } }
+function amListAll() { try { return JSON.parse(localStorage.getItem(AUTO_MODEL_LIST_LS) || '{}'); } catch (er) { return {}; } }
+function amSetPick(prov, v) { const a = amPickAll(); a[prov] = v; try { localStorage.setItem(AUTO_MODEL_PICK_LS, JSON.stringify(a)); } catch (er) {} }
+
+// 키 앞부분으로 회사 구분
+function amProviderOfKey(k) { return /^sk-ant-/.test(k || '') ? 'claude' : 'openai'; }
+
+// 글쓰기용 모델만 남기기 (음성·이미지·임베딩 등 제외)
+function amTextModelsOnly(prov, arr) {
+  if (prov === 'claude') return arr.filter(m => /^claude-/.test(m.id));
+  return arr.filter(m => /^(gpt-|o\d)/.test(m.id) && !/(audio|realtime|tts|transcribe|image|search|embedding|instruct|moderation|codex|computer|dall|whisper|preview)/i.test(m.id));
+}
+
+// 회사에 모델 목록 물어보기
+async function amFetchModels(prov, key) {
+  if (!key) return null;
+  try {
+    let list = [];
+    if (prov === 'claude') {
+      const r = await fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
+      if (!r.ok) return null;
+      const d = await r.json();
+      list = (d.data || []).map(m => ({ id: m.id, name: m.display_name || m.id, t: Date.parse(m.created_at || '') || 0 }));
+    } else {
+      const r = await fetch('https://api.openai.com/v1/models', { headers: { 'Authorization': `Bearer ${key}` } });
+      if (!r.ok) return null;
+      const d = await r.json();
+      list = (d.data || []).map(m => ({ id: m.id, name: m.id, t: (m.created || 0) * 1000 }));
+    }
+    list = amTextModelsOnly(prov, list).sort((a, b) => b.t - a.t);
+    if (!list.length) return null;
+    const all = amListAll();
+    all[prov] = list; all.at = Object.assign({}, all.at, { [prov]: Date.now() });
+    try { localStorage.setItem(AUTO_MODEL_LIST_LS, JSON.stringify(all)); } catch (er) {}
+    return list;
+  } catch (er) { return null; }
+}
+
+// '자동'일 때 고르는 규칙 (가성비): Claude는 가장 최신 Sonnet, GPT는 OpenAI 권장 기본 모델(없으면 가장 최신 모델)
+function amAutoChoose(prov, list, exclude) {
+  if (exclude) list = (list || []).filter(m => m.id !== exclude);
+  if (!list || !list.length) return AUTO_MODEL_DEFAULT[prov];
+  if (prov === 'claude') {
+    const son = list.find(m => /sonnet/i.test(m.id));
+    return (son || list[0]).id;
+  }
+  if (AUTO_MODEL_DEFAULT.openai !== exclude && list.some(m => m.id === AUTO_MODEL_DEFAULT.openai)) return AUTO_MODEL_DEFAULT.openai;
+  const cheap = list.find(m => /(luna|mini)/i.test(m.id));
+  return (cheap || list[0]).id;
+}
+
+// 지금 쓸 모델을 AI_MODELS에 끼우고 화면 표시 갱신
+function amApply(prov) {
+  const pick = amPickAll()[prov] || 'auto';
+  const list = amListAll()[prov] || [];
+  const id = pick === 'auto' ? amAutoChoose(prov, list) : pick;
+  AI_MODELS[prov] = id;
+  amRenderUI();
+  return id;
+}
+
+function amRenderUI() {
+  const sel = document.getElementById('aiModelIdSelect');
+  const info = document.getElementById('aiModelInUse');
+  if (!sel || !info) return;
+  const prov = selectedModel;
+  const list = amListAll()[prov] || [];
+  const pick = amPickAll()[prov] || 'auto';
+  const autoId = amAutoChoose(prov, list);
+  const nameOf = id => { const m = list.find(x => x.id === id); return m ? m.name : id; };
+  let opts = `<option value="auto" style="color:#2d2540;">⚡ 자동 (추천: ${escapeHTML(nameOf(autoId))})</option>`;
+  list.forEach(m => { opts += `<option value="${escapeHTML(m.id)}" style="color:#2d2540;">${escapeHTML(m.name)}</option>`; });
+  if (pick !== 'auto' && !list.some(m => m.id === pick)) opts += `<option value="${escapeHTML(pick)}" style="color:#2d2540;">${escapeHTML(pick)}</option>`;
+  sel.innerHTML = opts;
+  sel.value = pick;
+  info.textContent = `사용 중: ${nameOf(AI_MODELS[prov])}` + (list.length ? '' : ' (키 저장 후 목록을 받아와요)');
+}
+
+function amOnPickChange() {
+  const sel = document.getElementById('aiModelIdSelect');
+  if (!sel) return;
+  amSetPick(selectedModel, sel.value);
+  const id = amApply(selectedModel);
+  showToast(`AI 모델: ${sel.value === 'auto' ? '자동 · ' : ''}${id}`, 'success');
+}
+
+async function amRefresh(prov) {
+  const key = localStorage.getItem(`admAIKey_${prov}`) || '';
+  if (key) await amFetchModels(prov, key);
+  return amApply(prov);
+}
+
+// 저장 버튼: 키 앞부분 보고 Claude/GPT 자동 전환 → 원래 저장 → 모델 목록 받아오기
+const _amOrigSaveApiKey = saveApiKey;
+saveApiKey = function () {
+  const inp = document.getElementById('apiKeyInput');
+  const v = (inp && inp.value || '').trim();
+  if (v) {
+    const want = amProviderOfKey(v);
+    if (want !== selectedModel) {
+      selectedModel = want;
+      const ms = document.getElementById('aiModelSelect'); if (ms) ms.value = want;
+      try { localStorage.setItem('admAIModel', want); } catch (er) {}
+      updateApiPlaceholder();
+      inp.value = v; // 회사가 바뀌어도 방금 입력한 키 유지
+    }
+  }
+  _amOrigSaveApiKey();
+  if (v && apiKey === v) amRefresh(selectedModel).then(id => showToast(`✅ 연결됨 · 사용 모델: ${id}`, 'success'));
+};
+
+// 모델이 없어졌다는 오류나 이 모델이 모르는 설정이면, 목록을 새로 받아 한 번만 다시 시도
+const _amOrigFetch = window.fetch.bind(window);
+window.fetch = async function (url, opts) {
+  const u = typeof url === 'string' ? url : (url && url.url) || '';
+  const isClaude = u.startsWith('https://api.anthropic.com/v1/messages');
+  const isGpt = u.startsWith('https://api.openai.com/v1/chat/completions');
+  const res = await _amOrigFetch(url, opts);
+  if ((!isClaude && !isGpt) || res.ok || !opts || typeof opts.body !== 'string') return res;
+  let msg = '';
+  try { const j = await res.clone().json(); msg = JSON.stringify(j.error || j); } catch (er) {}
+  const prov = isClaude ? 'claude' : 'openai';
+  let body; try { body = JSON.parse(opts.body); } catch (er) { return res; }
+  let retry = false;
+  if (res.status === 404 || /model_not_found|not_found_error|does not exist|model:|deprecated|retired/i.test(msg)) {
+    const old = body.model;
+    amSetPick(prov, 'auto');
+    await amRefresh(prov);
+    const id = amAutoChoose(prov, amListAll()[prov] || [], old); // 방금 실패한 모델은 빼고 고르기
+    if (id && id !== old) { AI_MODELS[prov] = id; amRenderUI(); body.model = id; retry = true; }
+  }
+  if (isClaude && body.thinking && /thinking/i.test(msg)) { delete body.thinking; retry = true; }
+  if (isGpt && body.reasoning_effort && /reasoning_effort/i.test(msg)) { delete body.reasoning_effort; retry = true; }
+  if (isGpt && body.max_completion_tokens && /max_completion_tokens/i.test(msg)) { body.max_tokens = body.max_completion_tokens; delete body.max_completion_tokens; retry = true; }
+  if (!retry) return res;
+  try { showToast(`모델 설정을 자동으로 맞춰 다시 시도할게요 (${body.model})`, ''); } catch (er) {}
+  return _amOrigFetch(url, Object.assign({}, opts, { body: JSON.stringify(body) }));
+};
+
+// 처음 열 때: 저장된 선택 적용 → 하루 지났으면 목록 새로 받기. 회사(드롭다운)를 바꾸면 그 회사 기준으로 다시 표시
+window.addEventListener('load', () => {
+  try {
+    ['claude', 'openai'].forEach(p => amApply(p));
+    amApply(selectedModel);
+    const at = (amListAll().at || {})[selectedModel] || 0;
+    if (Date.now() - at > 24 * 3600 * 1000) amRefresh(selectedModel);
+    const ms = document.getElementById('aiModelSelect');
+    if (ms) ms.addEventListener('change', () => { amApply(selectedModel); const at2 = (amListAll().at || {})[selectedModel] || 0; if (Date.now() - at2 > 24 * 3600 * 1000) amRefresh(selectedModel); });
+  } catch (er) {}
+});
+
+// 왼쪽 '내신 성적' 미리보기: 2학년 이상 자료가 있으면 과목명을 '국어 교과'처럼 표시
+const _g2OrigRenderGradePreview = renderGradePreview;
+renderGradePreview = function () {
+  _g2OrigRenderGradePreview.apply(this, arguments);
+  try {
+    if (!selectedStudent) return;
+    const num = selectedStudent.num;
+    const hasG2 = [2, 3].some(g => [1, 2].some(s => ['mid', 'fin', 'total'].some(k => scoreData[g][s][k][num] && scoreData[g][s][k][num].detail)));
+    if (hasG2) {
+      const box = document.getElementById('gradeItems');
+      g2RelabelIn(box);
+      const SHORT = { '공통국어': '국어 교과', '공통수학': '수학 교과', '공통영어': '영어 교과', '통합사회': '사회 교과', '통합과학': '과학 교과' };
+      const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) { const t = n.nodeValue.trim(); if (SHORT[t]) n.nodeValue = n.nodeValue.replace(t, SHORT[t]); }
+    }
+  } catch (er) {}
+};
 </script>
 </body>
 </html>
