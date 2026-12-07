@@ -18232,6 +18232,119 @@ if(typeof window.cExportCSV==="function")window.cExportCSV=function(){
 };
 })();
 </script>
+<script>
+/* ══ [교과·담임 최종 확정 표시] (추가 모듈 · 기존 코드 수정 없음 · 동아리 '최종 확정'과 같은 방식)
+   - 현황 표: 세특 아래 💾 저장 옆 '최종 확정' 체크 → 상태 칸 🔒 + 줄 연보라 / 위쪽 '🔒 확정 n/전체' 칩(누르면 미확정만 보기)
+   - 확정할 때의 글을 같이 기억해서, 이후 어디서든 글이 바뀌면(직접 수정·팝업 저장·다시 생성) 확정이 저절로 풀림
+   - 확정된 학생을 다시 생성하면 확인창, 교과 일괄 생성은 확정된 학생을 건너뛸지 물어봄
+   - 내려받기(엑셀/CSV)에 확정 칸 추가 (교과: '최종 확정' / 담임: 영역별 확정)
+   - 담임은 자율·진로·행발 영역마다 따로 확정 (현황에서 항목을 고르면 체크가 보임) ══ */
+(function(){
+"use strict";
+var PUR="#F5F3FF";
+var LOCK='<span style="font-size:11px;background:#EDE9FE;color:#6D28D9;border:1px solid #C4B5FD;border-radius:12px;padding:2px 8px;font-weight:700;white-space:nowrap;">🔒 확정</span>';
+/* 교과 */
+function gFin(s){return !!(s&&s.result&&s.finalText!=null&&s.finalText===s.result);}
+/* 담임 */
+function dFin(s,t){return !!(s&&s.results&&s.results[t]&&s.finalT&&s.finalT[t]!=null&&s.finalT[t]===s.results[t]);}
+function lab(on,onchg){
+  var l=document.createElement("label");l.className="x-final-lab";
+  l.style.cssText="display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid "+(on?"#8B5CF6":"#E4E0F0")+";background:"+(on?"#EDE9FE":"#fff")+";color:#6D28D9;font-weight:700;font-size:12px;cursor:pointer;";
+  l.title="이 세특을 나이스에 올릴 최종본으로 표시해요. 글이 바뀌면 확정이 저절로 풀려요.";
+  l.innerHTML='<input type="checkbox" '+(on?"checked":"")+' style="width:15px;height:15px;accent-color:#7c3aed;"/> 최종 확정';
+  l.querySelector("input").onchange=function(){onchg(this.checked);};
+  return l;
+}
+function putLab(bar,l){if(!bar||bar.querySelector(".x-final-lab"))return;var sv=bar.querySelector("button.save");if(sv)bar.insertBefore(l,sv.nextSibling);else bar.appendChild(l);}
+function chipIn(host,cls,html,onclick){
+  if(!host)return;var c=host.querySelector("."+cls);
+  if(!c){c=document.createElement("span");c.className="adum-chip "+cls;c.style.cssText="cursor:pointer;background:#F5F3FF;border-color:#C4B5FD;color:#5B21B6;";c.title="누르면 확정 안 된 학생만 보기 ↔ 전체 보기";c.onclick=onclick;host.appendChild(c);}
+  c.innerHTML=html;
+}
+/* ── 교과 현황 ── */
+var gOnly=false;
+function gDecorate(){
+  var tb=document.getElementById("status-tbody");if(!tb)return;
+  Array.prototype.filter.call(tb.querySelectorAll("tr"),function(tr){return !tr.getAttribute("data-adum");}).forEach(function(tr){
+    var m=/goToWrite\('([^']*)',\s*(\d+)\)/.exec(tr.innerHTML);if(!m)return;
+    var cls=m[1],i=Number(m[2]),s;try{s=getClsData(cls).list[i];}catch(e){return;}if(!s)return;
+    var f=gFin(s);
+    if(f){tr.style.setProperty("background",PUR,"important");Array.prototype.forEach.call(tr.children,function(td){td.style.setProperty("background",PUR,"important");});var st=tr.children[3];if(st)st.innerHTML=LOCK;}
+    if(gOnly&&f)tr.style.display="none";
+    putLab(tr.querySelector(".adum-ed-bar"),lab(f,function(on){if(on){s.finalText=s.result;s.finalAt=new Date().toLocaleString();}else{delete s.finalText;}try{saveClassData();}catch(e){}try{renderStatusTable();}catch(e){}}));
+  });
+  var tbar=document.getElementById("status-toolbar"),host=tbar&&(tbar.querySelector(".adum-strip")||tbar);
+  var tot=0,fin=0;try{getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s){tot++;if(gFin(s))fin++;});});}catch(e){}
+  chipIn(host,"g-final-chip","🔒 확정 <b>"+fin+"</b>/"+tot+"명 · 남은 "+(tot-fin)+"명"+(gOnly?' <span style="margin-left:4px;font-weight:700;">▶ 미확정만 보는 중</span>':""),function(){gOnly=!gOnly;try{renderStatusTable();}catch(e){}});
+}
+var _gr=window.renderStatusTable;
+if(typeof _gr==="function")window.renderStatusTable=function(){var r=_gr.apply(this,arguments);try{gDecorate();}catch(e){}return r;};
+var _gg=window.handleGenerate;
+if(typeof _gg==="function")window.handleGenerate=function(){
+  try{var s=getClsData(activeClass).list[selStu];if(gFin(s)&&!confirm("🔒 "+(s.name||(selStu+1)+"번")+" 학생은 최종 확정된 세특이 있어요.\n다시 생성하면 확정이 풀려요. 계속할까요?"))return;}catch(e){}
+  return _gg.apply(this,arguments);
+};
+var _gb=window.handleBulkGenerate;
+if(typeof _gb==="function")window.handleBulkGenerate=async function(){
+  var keep=null;
+  try{
+    var cd=getClsData(activeClass),fins=(checkedStus||[]).filter(function(i){return gFin(cd.list[i]);});
+    if(fins.length){
+      if(confirm("🔒 고른 학생 중 최종 확정된 학생이 "+fins.length+"명 있어요.\n\n[확인] 확정된 학생은 건너뛰고 생성\n[취소] 확정된 학생도 다시 생성 (확정이 풀려요)")){
+        var left=checkedStus.filter(function(i){return fins.indexOf(i)<0;});
+        if(!left.length){alert("생성할 학생이 없어요. 고른 학생이 모두 확정된 학생이에요.");return;}
+        keep=checkedStus.slice();checkedStus=left;
+      }
+    }
+  }catch(e){}
+  try{return await _gb.apply(this,arguments);}finally{if(keep){try{checkedStus=keep;}catch(e){}}}
+};
+if(typeof window.exportCSV==="function")window.exportCSV=function(){
+  var rows=[["반","번호","이름","과세특","글자수","바이트","최종 확정"]];
+  getClasses(curName).forEach(function(cls){var cd=getClsData(cls);cd.list.slice(0,cd.count).forEach(function(s,i){if(s.result)rows.push([cls,i+1,s.name||"",stripBold(s.result),s.result.replace(/\*\*/g,"").replace(/\s/g,"").length,calcBytes(stripBold(s.result)),gFin(s)?"O":""]);});});
+  if(typeof XLSX!=="undefined"){var ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"과세특");XLSX.writeFile(wb,"과세특_"+curName+"_전체.xlsx");}
+  else{var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n");var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"}));a.download="과세특_"+curName+"_전체.csv";a.click();URL.revokeObjectURL(a.href);}
+};
+/* ── 담임 현황 ── */
+var dOnly=false,TABS=["자율","진로","행발"];
+function dDecorate(){
+  var tb=document.getElementById("d-status-tbody");if(!tb)return;
+  var tab=(document.getElementById("d-status-tab-filter")||{}).value||"";
+  var trs=Array.prototype.slice.call(tb.querySelectorAll("tr"));
+  trs.forEach(function(tr,k){
+    if(tr.getAttribute("data-adum"))return;
+    var m=/dGoToWriteFromStatus\((\d+)\)/.exec(tr.innerHTML);if(!m)return;
+    var i=Number(m[1]),s=dStudents[i];if(!s)return;
+    TABS.forEach(function(t,j){var td=tr.children[2+j];if(td&&dFin(s,t)&&td.innerHTML.indexOf("🔒")<0)td.insertAdjacentHTML("beforeend",' <span title="'+t+' 확정" style="font-size:11px;">🔒</span>');});
+    var all=TABS.every(function(t){return dFin(s,t);}),f=tab?dFin(s,tab):all;
+    if(f){tr.style.background=PUR;}
+    var nx=tr.nextElementSibling,ed=(nx&&nx.getAttribute("data-adum")==="text")?nx:null;
+    if(ed&&tab&&dFin(s,tab)){var td0=ed.firstElementChild;if(td0)td0.style.background=PUR;}
+    if(dOnly&&f){tr.style.display="none";if(ed)ed.style.display="none";}
+    if(ed&&tab&&s.results&&s.results[tab]){
+      putLab(ed.querySelector(".adum-ed-bar"),lab(dFin(s,tab),function(on){s.finalT=s.finalT||{};if(on)s.finalT[tab]=s.results[tab];else delete s.finalT[tab];try{dSaveStudents();}catch(e){}try{dRenderStatusTable();}catch(e){}}));
+    }
+  });
+  var tbar=document.getElementById("d-status-toolbar"),host=tbar&&(tbar.querySelector(".adum-strip")||tbar);
+  var list=[];try{list=dStudents.slice(0,dCount);}catch(e){}
+  var fin=list.filter(function(s){return tab?dFin(s,tab):TABS.every(function(t){return dFin(s,t);});}).length;
+  chipIn(host,"d-final-chip","🔒 "+(tab?({자율:"자율",진로:"진로",행발:"행동발달"})[tab]+" ":"세 영역 모두 ")+"확정 <b>"+fin+"</b>/"+list.length+"명 · 남은 "+(list.length-fin)+"명"+(dOnly?' <span style="margin-left:4px;font-weight:700;">▶ 미확정만 보는 중</span>':""),function(){dOnly=!dOnly;try{dRenderStatusTable();}catch(e){}});
+}
+var _dr=window.dRenderStatusTable;
+if(typeof _dr==="function")window.dRenderStatusTable=function(){var r=_dr.apply(this,arguments);try{dDecorate();}catch(e){}return r;};
+var _dg=window.dHandleGenerate;
+if(typeof _dg==="function")window.dHandleGenerate=function(){
+  try{var s=dStudents[dSelStu];if(dFin(s,dActiveTab)&&!confirm("🔒 "+(s.name||(dSelStu+1)+"번")+" 학생의 "+dActiveTab+" 세특은 최종 확정돼 있어요.\n다시 생성하면 확정이 풀려요. 계속할까요?"))return;}catch(e){}
+  return _dg.apply(this,arguments);
+};
+if(typeof window.dExportCSV==="function")window.dExportCSV=function(){
+  var rows=[["번호","이름","자율활동","진로활동","행동발달","자율 확정","진로 확정","행동발달 확정"]];
+  dStudents.slice(0,dCount).forEach(function(s,i){rows.push([i+1,s.name||"",stripBold(s.results["자율"]||""),stripBold(s.results["진로"]||""),stripBold(s.results["행발"]||""),dFin(s,"자율")?"O":"",dFin(s,"진로")?"O":"",dFin(s,"행발")?"O":""]);});
+  if(typeof XLSX!=="undefined"){var ws=XLSX.utils.aoa_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"담임생기부");XLSX.writeFile(wb,"담임_생기부_"+dClassName+"반.xlsx");}
+  else{var csv=rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n");var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+csv],{type:"text/csv;charset=utf-8"}));a.download="담임_생기부_"+dClassName+"반.csv";a.click();URL.revokeObjectURL(a.href);}
+};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
