@@ -16753,9 +16753,9 @@ var REV_HEAD="당신은 고등학교 생활기록부 동아리활동 특기사�
 var FIT_HEAD="당신은 생활기록부 동아리활동 특기사항의 분량만 맞추는 편집자입니다.";
 var FORMS=[
  "'(이 학생만의 구체 활동)에서 드러난 **(역량1)**과 **(역량2)**이 인상적임.' 예: '숫자와 알파벳의 대응 규칙을 활용해 직접 창의수학 문제를 만들고 해결하는 과정에서 드러난 **문제해결력**과 **자기주도성**이 인상적임.'",
- "'(이 학생만의 구체 활동)함에 있어 보여 준 **(역량)**이 돋보임.' 예: '축제 수학 부스의 홍보를 맡아 포스터를 직접 만들고 교내 곳곳을 다니며 알림에 있어 보여 준 **책임감**과 **적극성**이 돋보임.'",
- "'(이 학생만의 구체 활동)하며 **(역량1)**과 **(역량2)**을 고루 보여 줌.' 예: '도형 속 숫자의 규칙을 찾는 창의수학 문제를 스스로 설계하며 **논리적 사고력**과 **창의성**을 고루 보여 줌.'",
- "'(이 학생만의 구체 활동)하는 과정에서 **(역량)**이 뛰어나게 드러남.' 예: '친구들이 풀 수 있는 난이도를 고민하며 창의수학 문제를 여러 번 고쳐 완성하는 과정에서 **수학적 문제 구성 능력**이 뛰어나게 드러남.'"
+ "'(이 학생만의 구체 활동)함에 있어 보여 준 **(역량)**이 돋보임.' 예: '축제 수학 부스의 홍보를 맡아 포스터를 직접 만들고 교내 곳곳을 다니며 알림에 있어 보여 준 **책임감**과 **공동체 의식**이 돋보임.'",
+ "'(이 학생만의 구체 활동)하며 **(역량1)**과 **(역량2)**을 고루 보여 줌.' 예: '도형 속 숫자의 규칙을 찾는 창의수학 문제를 스스로 설계하며 **논리적 사고력**과 **창의적 사고력**을 고루 보여 줌.'",
+ "'(이 학생만의 구체 활동)하는 과정에서 **(역량)**이 뛰어나게 드러남.' 예: '친구들이 풀 수 있는 난이도를 고민하며 창의수학 문제를 여러 번 고쳐 완성하는 과정에서 **끈기와 인내**가 뛰어나게 드러남.'"
 ];
 var SEC3="## 3. 구성 — 한 문단, 이 흐름이 읽는 사람에게 보이게: 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래\n"
 +"① 첫 문장 — 평가로 시작: 이 학생만의 구체 활동 + 그때 드러난 역량 1~2개 + 교사 평가. 형태는 사용자 메시지의 [첫 문장 형태]를 따름. 공통 활동 문장('창의수학 문제를 만들고 이를 친구들에게 소개함' 등)을 그대로 옮기지 말고, 이 학생이 만든 문제의 특징이나 맡은 역할로 구체화해 다른 학생과 첫 문장이 겹치지 않게 함. 동아리명·'동아리 활동을 통해'로 시작하지 않음.\n"
@@ -16781,9 +16781,16 @@ function fixGen(c){
    .replace(/\n4\. '인상적임' 문장이[^\n]*/,"\n4. 마지막 문장이 다음 활동이 아니라 이 학생의 진로·미래에 대한 기대인가");
   return c;
 }
+/* 역량 이름은 앱의 역량 키워드 목록에서만 (AI가 '설명 능력'·'문제 구성 능력'처럼 없는 말을 만들던 문제) */
+function compList(){try{if(typeof C_COMPETENCIES!=="undefined"&&C_COMPETENCIES.length)return C_COMPETENCIES.slice();}catch(e){}return ["창의적 사고력","논리적 사고력","문제해결력","자기주도성","협업 능력","리더십","팔로워십","의사소통 능력","탐구 능력","발표력","끈기와 인내","책임감","공동체 의식","비판적 사고","융합적 사고"];}
+function compLine(t){
+  var all=compList(),m=String(t).match(/역량 키워드:\s*([^\n]*)/),sel=[];
+  if(m&&m[1].indexOf("미선택")<0)sel=m[1].split(/\s*,\s*/).filter(function(x){return all.indexOf(x)>=0;});
+  return "\n※ [역량 이름 — 반드시 지킬 것] 굵게(**) 쓰는 역량 이름은 아래 목록의 말을 글자 그대로만 씀: "+(sel.length?"[교사가 고른 역량] "+sel.join(", ")+" (이 중에서 1~2개. 부족하면 전체 목록 "+all.join(", ")+" 에서 보탬)":all.join(", ")+" (이 중 이 학생의 입력 자료에 가장 잘 맞는 1~2개)")+". 목록에 없는 말('설명 능력', '문제 구성 능력', '수학적 사고 능력', '적극성' 등)을 역량 이름으로 만들지 말 것.";
+}
 function fixUser(t){
   var m=t.match(/순번:\s*(\d+)/),n=m?Number(m[1]):Math.floor(Math.random()*4);
-  var line="※ [첫 문장 형태] "+FORMS[n%FORMS.length]+" — 괄호 안은 이 학생의 입력 자료로 채우고, 예시 문장을 그대로 쓰지 말 것. 이어서 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래 순서로 씀.";
+  var line="※ [첫 문장 형태] "+FORMS[n%FORMS.length]+" — 괄호 안은 이 학생의 입력 자료로 채우고, 예시 문장을 그대로 쓰지 말 것. 이어서 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래 순서로 씀."+compLine(t);
   if(/※ 첫 문장은[^\n]*/.test(t))return t.replace(/※ 첫 문장은[^\n]*/,line);
   return t+"\n"+line;
 }
@@ -16795,7 +16802,8 @@ function fixRev(c){
    .replace(/\n9\)[^\n]*/,"\n9) '~하는 모습이 인상적임.' 문장을 따로 끼워 넣지 말 것 (첫 문장의 평가로 충분함). 교사 평가어(인상적임·돋보임·뛰어남)가 3번 이상이면 2번까지만 남김")
    .replace(/\n10\)[^\n]*/,"\n10) 같은 역량 이름이 3번 이상 나오면 한 번을 지움")
    .replace("첫 문장(역량 1개 + 근거 활동)은 유지","첫 문장(이 학생의 활동 + 역량 + 평가)은 유지")
-   .replace("**굵게** 표시는 남아 있는 역량 이름에만 유지","**굵게** 표시는 그대로 유지");
+   .replace("**굵게** 표시는 남아 있는 역량 이름에만 유지","**굵게** 표시는 그대로 유지")
+   .replace("\n\n## 지킬 것","\n13) 굵게(**) 표시된 역량 이름이 다음 목록에 없는 말이면(예: '설명 능력', '문제 구성 능력') 목록에서 뜻이 가장 가까운 말로 바꿈: "+compList().join(", ")+"\n\n## 지킬 것");
 }
 function fixFit(c){return c.replace("첫 문장 역량 → 활동 장면 → 학생 소감 1번 → 교사 평가와 기대","첫 문장(활동 + 역량 평가) → 활동 → 능력 → 태도 → 경험의 의미 → 진로·미래 기대");}
 var _f=window.fetch;
@@ -18608,6 +18616,26 @@ setInterval(addBtn,2000);
 <style id="adum-rich-width">
 .adum-rich{width:0!important;min-width:100%!important;}
 </style>
+<script>
+/* ══ [ESC 닫기 — 한글 입력 중 보완] (추가 모듈 · 기존 코드 수정 없음)
+   - 한글을 치던 중(조합 중)에 ESC를 누르면 브라우저가 '조합 끝내기'로만 써서 기존 [ESC 닫기]가 무시하던 문제
+   - 그 경우 키를 뗄 때 입력칸에서 빠져나온 뒤 ESC를 한 번 더 보내서, 기존 [ESC 닫기]가 팝업을 닫게 함 ══ */
+(function(){
+"use strict";
+var skipped=false;
+document.addEventListener("keydown",function(e){
+  if((e.key==="Escape"||e.keyCode===27)&&(e.isComposing||e.keyCode===229))skipped=true;
+},true);
+document.addEventListener("keyup",function(e){
+  if(!(e.key==="Escape"||e.keyCode===27)||!skipped)return;
+  skipped=false;
+  setTimeout(function(){
+    try{var a=document.activeElement;if(a&&a!==document.body&&a.blur)a.blur();}catch(x){}
+    try{document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",code:"Escape",keyCode:27,bubbles:true,cancelable:true}));}catch(x){}
+  },0);
+},true);
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
