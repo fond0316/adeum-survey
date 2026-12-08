@@ -130,7 +130,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.08 20:10</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.08 20:30</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -143,6 +143,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
     <button class="btn green" onclick="exportXlsx()">📥 엑셀</button>
     <button class="btn blue" onclick="openNeis()">🏫 나이스 양식</button>
     <button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>
+    <button class="btn" onclick="openRecv()" title="claude.ai판 점검기에서 ↩️ 보내기로 복사한 글을 붙여넣어요">📋 클로드판에서 받기</button>
     <span class="h" id="barHint"></span>
   </div>
   <div class="two">
@@ -737,6 +738,37 @@ function doSend(){
   ok.forEach(function(st){st.orig=st.cur;if(W.work[S.srcId])delete W.work[S.srcId][st.no];});saveW();
   closeModal();runChecks();renderAll();
   openModal("✅ 넘기기 완료",'<div class="okbox">'+ok.length+'명을 생기부어플로 넘겼어요. 이제 생기부어플을 열면 고친 글이 보여요.</div>'+(skip.length?'<div class="warnbox">'+skip.map(function(s){return s.no+"번";}).join(", ")+'은 생기부어플에서 그 사이 글이 바뀌어서 넘기지 않았어요.</div>':'')+'<div style="font-size:12px;color:#6b7280;margin-top:6px">백업 파일은 다운로드 폴더에 저장됐어요.</div>','<button class="btn main" onclick="closeModal()">확인</button>');
+}
+/* claude.ai판 ↔ 깃허브판: 클로드판에서 고친 글을 코드로 받아서 → 기존 ↩️ 넘기기로 생기부어플에 넣기
+   코드 = "CHK1:" + base64(JSON {srcId, label, items:[{no, base(원래 글), text(고친 글)}]})  · 이름은 넣지 않음 */
+function handCode(){
+  var src=srcById(S.srcId),items=changed().map(function(s){return {no:s.no,base:s.orig,text:s.cur};});
+  var j=JSON.stringify({app:"생기부점검기",v:1,srcId:S.srcId,label:src?KIND_LABEL[S.kind]+" "+src.label:"",items:items});
+  return {code:"CHK1:"+btoa(unescape(encodeURIComponent(j))),n:items.length};
+}
+function readHandCode(t){
+  var m=String(t||"").replace(/\s+/g,"").match(/CHK1:([A-Za-z0-9+/=]+)/);if(!m)return null;
+  try{var o=JSON.parse(decodeURIComponent(escape(atob(m[1]))));return o&&o.app==="생기부점검기"&&Array.isArray(o.items)?o:null;}catch(e){return null;}
+}
+function openRecv(){
+  openModal("📋 클로드판에서 받기",
+    '<ol class="steps"><li>claude.ai판 점검기에서 <b>↩️ 생기부어플로 보내기</b>를 눌러 코드를 복사해요</li><li>아래 칸에 붙여넣고 <b>받기</b>를 눌러요</li><li>고친 글이 여기 들어오면 이어서 <b>↩️ 생기부어플로 넘기기</b>를 해요 (자동 백업)</li></ol>'
+    +'<textarea id="recvTxt" class="paste" style="width:100%;height:110px;min-height:0" placeholder="CHK1:… 코드를 붙여넣어 주세요"></textarea>',
+    '<button class="btn gray" onclick="closeModal()">취소</button><button class="btn main" onclick="doRecv()">받기</button>');
+  setTimeout(function(){var t=document.getElementById("recvTxt");if(t)t.focus();},50);
+}
+function doRecv(){
+  var o=readHandCode((document.getElementById("recvTxt")||{}).value);
+  if(!o){alert("클로드판 점검기의 보내기 코드가 아니에요. 코드를 통째로 다시 복사해 주세요.");return;}
+  if(!srcById(o.srcId)){alert("'"+(o.label||o.srcId)+"' 결과를 이 브라우저의 생기부어플에서 찾지 못했어요.\n생기부어플과 같은 브라우저에서 열었는지 확인해 주세요.");return;}
+  loadSource(o.srcId);
+  var by={};S.students.forEach(function(s){by[s.no]=s;});var ok=[],skip=[];
+  o.items.forEach(function(it){var st=by[it.no];if(st&&st.orig===it.base){setCur(st,it.text);ok.push(it.no);}else skip.push(it.no);});
+  runChecks();renderAll();closeModal();
+  if(!ok.length){alert("받을 수 있는 학생이 없어요.\n생기부어플 글이 클로드판에서 점검한 뒤로 바뀐 것 같아요.");return;}
+  openModal("📋 받기 완료",'<div class="okbox">'+esc(o.label||"")+' · '+ok.length+'명의 고친 글을 받았어요. 화면에서 확인한 뒤 넘겨 주세요.</div>'
+    +(skip.length?'<div class="warnbox">'+skip.map(function(n){return n+"번";}).join(", ")+'은 생기부어플 글이 그 사이 바뀌어서 받지 않았어요.</div>':''),
+    '<button class="btn gray" onclick="closeModal()">나중에</button><button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>');
 }
 function restorePick(inp){
   var file=inp.files&&inp.files[0];inp.value="";if(!file)return;

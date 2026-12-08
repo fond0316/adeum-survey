@@ -112,6 +112,24 @@ function staleNote(){
   var ago=m<1440?Math.floor(m/60)+"시간":Math.floor(m/1440)+"일";
   return '<div class="linked no" style="margin-top:6px">🕐 '+ago+' 전 동기화본이에요. 생기부어플에서 그 뒤에 고쳤다면, 생기부어플에서 ☁️ 동기화를 누른 다음 🔄 시트에서 다시 불러오기를 눌러 주세요.</div>';
 }
+/* ↩️ 생기부어플로 보내기: 고친 글을 코드로 복사 → 깃허브판 점검기에서 받기 → 넘기기 */
+var GH_CHECKER="https://fond0316.github.io/adeum-survey/Cheon-R-saengibu-checker.html";
+function openHand(){
+  if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
+  if(S.kind==="f"){openModal("↩️ 생기부어플로 보내기",'<div class="warnbox">올린 엑셀은 생기부어플로 보낼 수 없어요. 📥 엑셀이나 🏫 나이스 양식으로 받아 주세요.</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
+  var h=handCode();
+  if(!h.n){openModal("↩️ 생기부어플로 보내기",'<div class="okbox">점검기에서 고친 글이 없어요. 먼저 수정안을 반영하거나 직접 고쳐 주세요.</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
+  openModal("↩️ 생기부어플로 보내기",
+    '<ol class="steps"><li><b>📋 코드 복사</b>를 눌러요 (고친 학생 '+h.n+'명 · 이름 없이 번호만)</li><li><b>깃허브판 열기</b> → 생기부어플과 <b>같은 브라우저</b>에서 열려요</li><li>깃허브판 <b>📋 클로드판에서 받기</b>에 붙여넣기 → <b>↩️ 생기부어플로 넘기기</b></li></ol>'
+    +'<textarea id="handTxt" class="paste" readonly style="width:100%;height:70px;min-height:0;font-size:11px">'+esc(h.code)+'</textarea>'
+    +'<div style="font-size:12px;color:#6b7280">복사 버튼이 안 되면 위 칸을 눌러 전체 선택(Ctrl+A) → 복사(Ctrl+C) 해 주세요.</div>',
+    '<button class="btn gray" onclick="closeModal()">닫기</button><button class="btn main" onclick="copyHand()">📋 코드 복사</button><a class="btn" href="'+GH_CHECKER+'" target="_blank" rel="noopener">🔗 깃허브판 열기</a>');
+}
+async function copyHand(){
+  var t=document.getElementById("handTxt");if(!t)return;
+  try{await navigator.clipboard.writeText(t.value);toast("📋 복사했어요. 깃허브판에서 붙여넣어 주세요");}
+  catch(e){t.focus();t.select();try{if(document.execCommand("copy")){toast("📋 복사했어요");return;}}catch(e2){}toast("복사가 막혀 있어요. 칸을 눌러 Ctrl+C로 복사해 주세요");}
+}
 window.addEventListener("pagehide",function(){if(Object.keys(CLOUD.dirty).length)cloudFlush();});
 async function init(isReload){
   status("불러오는 중…");

@@ -16,7 +16,7 @@ rep('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/p
 rep('<span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>','<span class="sub">claude.ai판 · 구글 드라이브 동기화 시트에서 불러와요 · Claude 구독으로 점검</span>')
 rep('''    <button class="btn main" onclick="openCopy()">🤖 AI 점검 문구 복사</button>
     <button class="btn" onclick="openPaste()">📋 AI 답 붙여넣기</button>''','''    <button class="btn main" onclick="runClaude()">🤖 Claude 점검</button>''')
-rep('''    <button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>\n''','')
+rep('''    <button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>\n    <button class="btn" onclick="openRecv()" title="claude.ai판 점검기에서 ↩️ 보내기로 복사한 글을 붙여넣어요">📋 클로드판에서 받기</button>\n''','''    <button class="btn red" onclick="openHand()" title="고친 글을 코드로 복사해서 깃허브판 점검기로 생기부어플에 넣어요">↩️ 생기부어플로 보내기</button>\n''')
 # data layer
 rep('function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}',
 '''var APP={},SYNC={};
