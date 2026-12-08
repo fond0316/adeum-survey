@@ -769,6 +769,21 @@
       </div>
       <div class="card-body">
 
+        <!-- 한 번에 올리기: 파일을 몽땅 끌어놓으면 학년·학기·시험을 알아서 찾아 칸에 넣어요 -->
+        <div class="upload-zone" id="bulkZone" style="margin-bottom:10px;border-style:dashed;"
+          onclick="document.getElementById('bulkInput').click()"
+          ondragover="event.preventDefault();this.classList.add('dragover')"
+          ondragleave="this.classList.remove('dragover')"
+          ondrop="event.preventDefault();this.classList.remove('dragover');bulkOnFiles(event.dataTransfer.files)">
+          <div class="upload-icon" style="font-size:20px;">📥</div>
+          <div class="upload-text">
+            <strong style="font-size:12px;">한 번에 올리기 <span style="font-size:10px;color:var(--primary-dark);background:var(--primary-bg);border-radius:6px;padding:1px 6px;">여러 파일 OK</span></strong>
+            <div style="font-size:11px;color:var(--text3);">나이스 성적 파일·세특·모의고사를 몽땅 끌어다 놓으면 칸을 알아서 찾아요</div>
+          </div>
+        </div>
+        <input type="file" id="bulkInput" multiple accept=".xlsx,.xls,.xlsm,.ods" style="display:none" onchange="bulkOnFiles(this.files);this.value=''">
+        <div id="bulkPanel" style="display:none;margin-bottom:12px;"></div>
+
         <!-- 모드 탭: 이번학년 / 누적 -->
         <div style="display:flex;gap:6px;margin-bottom:12px;">
           <button onclick="switchUploadMode('current')" id="modeTabCurrent"
@@ -12950,6 +12965,105 @@ function ygRender(entry) {
     return r;
   };
 })();
+</script>
+<script>
+// ==================== 한 번에 올리기 (여러 파일 → 칸 자동 배정) ====================
+// 파일 내용으로 종류를 알아내고(성적일람표/학기말종합/세특/모의고사), 학년·학기·시험은 기존 detectScoreFileMeta로 찾아요.
+// 확인 표에서 칸을 바꿀 수 있고, [이대로 올리기]를 누르면 기존 업로드 함수(processScoreFile/processFile)로 하나씩 넣어요.
+let bulkItems = [];
+const BULK_SLOTS = (() => { const a = []; [1, 2, 3].forEach(g => [1, 2].forEach(s => ['mid', 'fin', 'total'].forEach(k => a.push({ v: `score_${g}_${s}_${k}`, t: scoreSlotLabel(g, s, k) })))); return a; })();
+
+function bulkReadRows(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => { try { const wb = XLSX.read(e.target.result, { type: 'array' }); res(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null })); } catch (er) { rej(er); } };
+    r.onerror = () => rej(r.error);
+    r.readAsArrayBuffer(file);
+  });
+}
+
+function bulkClassify(rows) {
+  const head = rows.slice(0, 12).map(r => (r || []).map(v => v == null ? '' : String(v)).join(' ')).join(' ');
+  const flat = head.replace(/\s/g, '');
+  if (/탐구1|탐구\(1\)/.test(flat) && /(표준|백분|원점수)/.test(flat)) return { kind: 'mok', sure: true, why: '모의고사 양식' };
+  if (/세부능력|세특/.test(flat)) return { kind: 'setuk', sure: true, why: '세부능력 및 특기사항' };
+  const meta = detectScoreFileMeta(rows);
+  const g = meta.grade || activeGrade || 1, sm = meta.sem, k = meta.kind;
+  const sure = !!(meta.grade && meta.sem && meta.kind);
+  const slot = `score_${g}_${sm || 1}_${k || 'mid'}`;
+  const miss = [!meta.grade && '학년', !meta.sem && '학기', !meta.kind && '시험 종류'].filter(Boolean);
+  return { kind: slot, sure, why: sure ? '파일 안 제목으로 찾았어요' : `${miss.join('·')}를 못 찾았어요 — 확인해주세요` };
+}
+
+async function bulkOnFiles(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  if (uploadMode === 'cumul') switchUploadMode('current');
+  const panel = document.getElementById('bulkPanel');
+  panel.style.display = 'block';
+  panel.innerHTML = '<div style="font-size:12px;color:var(--text2);padding:8px;">파일을 살펴보는 중...</div>';
+  bulkItems = [];
+  for (const f of files) {
+    if (/\.pdf$/i.test(f.name)) { bulkItems.push({ file: f, kind: 'skip', sure: false, why: 'PDF는 학생을 고른 뒤 📄 생기부 PDF 분석 카드에 올려주세요' }); continue; }
+    try { const rows = await bulkReadRows(f); bulkItems.push(Object.assign({ file: f }, bulkClassify(rows))); }
+    catch (e) { bulkItems.push({ file: f, kind: 'skip', sure: false, why: '엑셀로 읽지 못했어요' }); }
+  }
+  // 같은 칸에 두 파일이 들어가면 표시
+  bulkRender();
+}
+
+function bulkRender() {
+  const panel = document.getElementById('bulkPanel');
+  const e = escapeHTML;
+  const cnt = {}; bulkItems.forEach(it => { if (it.kind !== 'skip') cnt[it.kind] = (cnt[it.kind] || 0) + 1; });
+  const opts = sel => [...BULK_SLOTS, { v: 'setuk', t: '📋 세특 (교과학습발달상황)' }, { v: 'mok', t: '📝 모의고사' }, { v: 'skip', t: '— 올리지 않기' }]
+    .map(o => `<option value="${o.v}"${o.v === sel ? ' selected' : ''}>${e(o.t)}</option>`).join('');
+  const rows = bulkItems.map((it, i) => {
+    const dup = it.kind !== 'skip' && it.kind !== 'mok' && cnt[it.kind] > 1;
+    const badge = it.kind === 'skip' ? '<span style="color:#888;">건너뜀</span>'
+      : dup ? '<span style="color:#c0392b;font-weight:800;">⚠️ 같은 칸 겹침</span>'
+      : it.sure ? '<span style="color:#048a6c;font-weight:800;">✅ 자동</span>' : '<span style="color:#b45309;font-weight:800;">👀 확인</span>';
+    return `<tr>
+      <td style="padding:6px;border-bottom:1px solid #eee;font-size:11px;word-break:break-all;">${e(it.file.name)}<div style="font-size:10px;color:var(--text3);">${e(it.why || '')}</div></td>
+      <td style="padding:6px;border-bottom:1px solid #eee;"><select onchange="bulkItems[${i}].kind=this.value;bulkItems[${i}].sure=true;bulkRender()" style="min-height:36px;max-width:150px;font-size:11px;font-family:inherit;border:1.5px solid var(--border);border-radius:8px;">${opts(it.kind)}</select></td>
+      <td style="padding:6px;border-bottom:1px solid #eee;font-size:11px;white-space:nowrap;">${badge}</td></tr>`;
+  }).join('');
+  const n = bulkItems.filter(it => it.kind !== 'skip').length;
+  panel.innerHTML = `<div style="border:1.5px solid var(--primary);border-radius:10px;padding:10px;background:#fff;">
+    <div style="font-size:12px;font-weight:800;color:var(--text);margin-bottom:6px;">📥 이렇게 넣을게요 <span style="font-weight:500;color:var(--text3);font-size:11px;">(칸이 틀리면 바꿔주세요)</span></div>
+    <table style="width:100%;border-collapse:collapse;">${rows}</table>
+    <div style="display:flex;gap:6px;margin-top:8px;">
+      <button type="button" onclick="bulkCommit()" ${n ? '' : 'disabled'} style="flex:1;min-height:44px;border:none;border-radius:10px;background:var(--primary);color:#fff;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;">✅ 이대로 ${n}개 올리기</button>
+      <button type="button" onclick="bulkItems=[];document.getElementById('bulkPanel').style.display='none'" style="min-height:44px;padding:0 14px;border:1.5px solid var(--border);border-radius:10px;background:#fff;color:var(--text2);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">취소</button>
+    </div>
+    <div style="font-size:10px;color:var(--text3);margin-top:4px;">이미 들어 있는 칸에 올리면 새 파일로 바뀌어요.</div></div>`;
+}
+
+const bulkWait = ms => new Promise(r => setTimeout(r, ms));
+async function bulkCommit() {
+  const order = it => it.kind.startsWith('score_') ? it.kind.replace(/total$/, 'z') : (it.kind === 'setuk' ? 'y1' : 'y2');
+  const todo = bulkItems.filter(it => it.kind !== 'skip').sort((a, b) => order(a).localeCompare(order(b)));
+  let lastG = null;
+  for (const it of todo) {
+    if (it.kind.startsWith('score_')) {
+      const [, g, sm, k] = it.kind.split('_');
+      if (activeGrade !== parseInt(g)) { switchGradeTab(parseInt(g)); await bulkWait(50); }
+      const before = scoreFileNames[it.kind];
+      if (before === it.file.name) scoreFileNames[it.kind] = '';
+      processScoreFile(it.file, it.kind, `zone_${g}_${sm}_${k}`, `name_${g}_${sm}_${k}`);
+      lastG = parseInt(g);
+      // 앞 파일이 다 들어간 뒤 다음 파일 (최대 6초 기다림)
+      for (let t = 0; t < 60 && scoreFileNames[it.kind] !== it.file.name; t++) await bulkWait(100);
+    } else {
+      processFile(it.file, it.kind);
+      await bulkWait(600);
+    }
+  }
+  if (lastG && activeGrade !== lastG) switchGradeTab(lastG);
+  document.getElementById('bulkPanel').style.display = 'none';
+  showToast(`${todo.length}개 파일을 올렸어요 📥`, 'success');
+  bulkItems = [];
+}
 </script>
 </body>
 </html>
