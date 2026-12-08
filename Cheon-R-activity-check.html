@@ -965,5 +965,86 @@ async function rvSubmit(){
 })();
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const o = [...document.querySelectorAll('.ov:not(.hide)')].pop(); if (o) o.click(); });   // ESC로 열린 창 닫기 (맨 위 창부터)
 </script>
+<!-- [추가] ❓ 사용법을 옆 패널(넓은 화면)·아래 시트(폰)로 — 뒤 화면도 계속 쓸 수 있게, 열림 상태 기억 -->
+<style>
+#helpOv.gds{background:transparent;pointer-events:none;z-index:55;padding:0}
+#helpOv.gds .in{pointer-events:auto;position:fixed;max-width:none;max-height:none;overflow:auto;padding-top:0;box-shadow:0 -6px 28px rgba(40,30,70,.18)}
+.gdsBar{position:sticky;top:0;z-index:2;background:#fff;display:flex;align-items:center;gap:6px;padding:12px 0 8px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.gdsBar h2{flex:1;margin:0!important;font-size:17px}
+.gdsBar button{flex:none;min-width:44px;height:44px;border:1px solid var(--line);background:#fff;border-radius:12px;font-size:16px;color:var(--tx2);cursor:pointer;font-family:inherit}
+.gdsT{font-size:13px;font-weight:700;color:var(--mainD);margin:10px 0 2px}
+.gdsSteps{counter-reset:gs}
+.gdsSteps .hl{counter-increment:gs}
+.gdsSteps .hl .ic{position:relative}
+.gdsSteps .hl .ic::after{content:counter(gs);position:absolute;top:-4px;left:-6px;width:17px;height:17px;border-radius:50%;background:var(--main);color:#fff;font-size:11px;font-weight:700;line-height:17px;text-align:center}
+.gdsMemo{background:#FFF8E6;border-radius:12px;padding:8px 10px!important;margin:6px 0;border-bottom:0!important}
+.gdsMore{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.gdsMore summary{cursor:pointer;padding:12px 0;font-size:14px;font-weight:700;color:var(--mainD)}
+@media(min-width:900px){
+  #helpOv.gds .in{top:0;right:0;bottom:0;width:360px;border-radius:0;border-left:1px solid var(--line)}
+  body.gdsOn{padding-right:360px}
+  .gdsBar .gdsMinB{display:none}
+}
+@media(max-width:899px){
+  #helpOv.gds .in{left:0;right:0;bottom:0;height:52vh;border-radius:18px 18px 0 0}
+  #helpOv.gds.min .in{height:auto;overflow:hidden}
+  #helpOv.gds.min .in>*:not(.gdsBar){display:none!important}
+  #helpOv.gds.min .gdsBar{border-bottom:0;margin:0}
+  body.gdsOn{padding-bottom:52vh}
+  body.gdsOn.gdsMin{padding-bottom:72px}
+  .gdsBar{cursor:pointer}
+}
+</style>
+<script>
+(function(){
+  const K = 'ac_stu_gds_v1', ov = document.getElementById('helpOv'); if (!ov) return;
+  const inn = ov.querySelector('.in'), h2 = inn && inn.querySelector('h2'); if (!inn || !h2) return;
+  let st = {open:false, min:false};
+  try { Object.assign(st, JSON.parse(localStorage.getItem(K) || '{}')); } catch(e){}
+  const save = () => { try { localStorage.setItem(K, JSON.stringify(st)); } catch(e){} };
+  const isW = () => matchMedia('(min-width:900px)').matches;
+  // 머리줄: 제목 + ▼ 접기 + ✕ 닫기 (✕는 원래 closeHelp 그대로 사용)
+  const bar = document.createElement('div'); bar.className = 'gdsBar';
+  bar.innerHTML = '<button type="button" class="gdsMinB" title="접기/펴기">▼</button><button type="button" data-act="closeHelp" title="닫기">✕</button>';
+  inn.insertBefore(bar, inn.firstChild); bar.insertBefore(h2, bar.firstChild);
+  // 내용 정리: 순서 5단계 → 📌 꼭 기억해요 → 나머지는 '더 알아보기'로 접기 (글은 그대로, 위치만 옮김)
+  const hls = [...inn.querySelectorAll(':scope > .hl')];
+  const pick = t => hls.find(h => { const b = h.querySelector('b'); return b && b.textContent.trim().indexOf(t) === 0; });
+  const steps = ['로그인', '분류 고르기', '참여 체크', '참여했다면', '진로와 연결'].map(pick), memo = pick('꼭 기억해요');
+  if (steps.every(Boolean)) {
+    const hint = inn.querySelector(':scope > .hint') || bar;
+    const box = document.createElement('div'); box.className = 'gdsSteps';
+    box.innerHTML = '<div class="gdsT">👣 처음엔 이 순서대로 해요</div>';
+    steps.forEach(s => box.appendChild(s));
+    const more = document.createElement('details'); more.className = 'gdsMore';
+    more.innerHTML = '<summary>📖 더 알아보기 · 나머지 자세한 설명</summary>';
+    hls.filter(h => steps.indexOf(h) < 0 && h !== memo).forEach(h => more.appendChild(h));
+    hint.after(box); let last = box;
+    if (memo) { memo.classList.add('gdsMemo'); box.after(memo); last = memo; }
+    last.after(more);
+  }
+  ov.classList.add('gds');
+  function apply(){
+    const open = !ov.classList.contains('hide'), m = open && st.min && !isW();
+    document.body.classList.toggle('gdsOn', open);
+    document.body.classList.toggle('gdsMin', m);
+    ov.classList.toggle('min', m);
+    bar.querySelector('.gdsMinB').textContent = m ? '▲' : '▼';
+  }
+  new MutationObserver(() => {
+    const open = !ov.classList.contains('hide');
+    if (open !== st.open) { st.open = open; if (open) st.min = false; save(); }
+    apply();
+  }).observe(ov, {attributes:true, attributeFilter:['class']});
+  bar.addEventListener('click', e => {
+    const a = e.target.closest('[data-act]'); if (a && bar.contains(a)) return;   // ✕는 원래 닫기
+    if (isW()) return;
+    st.min = !st.min; save(); apply();
+  });
+  window.addEventListener('resize', apply);
+  if (st.open) ov.classList.remove('hide');
+  apply();
+})();
+</script>
 </body>
 </html>
