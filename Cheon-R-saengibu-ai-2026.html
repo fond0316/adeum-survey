@@ -498,6 +498,13 @@ textarea{resize:vertical;}
       <span style="font-size:15px;">☁️</span>
       <span>기기 동기화</span>
     </button>
+    <!-- [점검기] 동기화된 자료를 점검기에서 확인 (누르면 남은 수정 먼저 올리고 새 탭으로 열기) -->
+    <button onclick="openChecker()" id="lc-checker-btn"
+      style="display:flex;align-items:center;gap:6px;padding:10px 14px;background:white;border:1.5px solid #e5e7eb;border-radius:12px;font-size:12px;font-weight:700;color:#374151;cursor:pointer;white-space:nowrap;transition:border-color .15s;"
+      onmouseover="this.style.borderColor='#9B8EC4'" onmouseout="this.style.borderColor='#e5e7eb'">
+      <span style="font-size:15px;">🔎</span>
+      <span>점검기</span>
+    </button>
     <div id="lc-api-saved-badge" style="display:none;padding:3px 10px;border-radius:20px;background:#f0fdf4;color:#16a34a;border:1px solid #86efac;font-size:11px;font-weight:700;white-space:nowrap;">✅ API 키 저장됨</div>
   </div>
   <div style="margin-bottom:16px;display:flex;gap:10px;align-items:center;">
@@ -19569,6 +19576,8 @@ function chars(t){
   if(t.indexOf(TOKEN)>=0){var fs="";try{if(typeof buildReadingFixedSentence==="function")fs=buildReadingFixedSentence()||"";}catch(e){}t=t.split(TOKEN).join(fs||"가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라");}
   return t.replace(/\s/g,"").length;
 }
+/* 교과 목표가 바이트면(동아리·담임과 같게) 길이를 NEIS 바이트로 재되, 기존 글자 수 범위와 맞도록 3.3으로 나눠 씀 */
+var _gCharsRaw=chars;chars=function(t){try{if(typeof window._gByteGoal==="function"&&localStorage.getItem("gyogwa_byte_goal_v1")){var x=String(t||"").replace(/\*\*/g,"");if(x.indexOf(TOKEN)>=0){var fs="";try{if(typeof buildReadingFixedSentence==="function")fs=buildReadingFixedSentence()||"";}catch(e){}x=x.split(TOKEN).join(fs||"가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다");}return Math.round(window._gNeisBytes(x)/3.3);}}catch(e){}return _gCharsRaw(t);};
 function finish(t){
   try{if(typeof window._cFixDa==="function")t=window._cFixDa(t);}catch(e){}
   try{if(typeof window._cPolish==="function")t=window._cPolish(t);}catch(e){}
@@ -20094,8 +20103,75 @@ tick();setInterval(tick,700);
   }
   wrap("cAdjustBytesRule",function(){var r=cGetByteRange();return {text:cResult,n:cCalcBytes(cResult),mn:r[0],mx:r[1],unit:"B"};});
   wrap("dAdjustBytesRule",function(){var r=dGetByteRange();return {text:dResult,n:dCalcBytes(dResult),mn:r[0],mx:r[1],unit:"B"};});
-  wrap("adjustBytesRule",function(){return {text:result,n:stripBold(result).replace(/\s/g,"").length,mn:settings.minChar,mx:settings.maxChar,unit:"자"};});
+  wrap("adjustBytesRule",function(){if(typeof window._gByteGoal==="function"){var g=window._gByteGoal();return {text:result,n:window._gNeisBytes(result),mn:Math.round(g*0.9),mx:Math.round(g*1.1),unit:"B"};}return {text:result,n:stripBold(result).replace(/\s/g,"").length,mn:settings.minChar,mx:settings.maxChar,unit:"자"};});
 })();
+</script>
+<!-- ══ [교과 목표 용량 → 바이트] 동아리·담임과 같은 모양: 제목 줄 '목표 용량 [750바이트 내외 (약 250자)] [750] B', 결과창 'NB ✓ 적정 · 목표: a~bB'. 안쪽 글자 수 설정(4o 심화·빠른 조절용)은 바이트에서 자동 계산, mini는 바이트로 직접 맞춤 (추가만) ══ -->
+<script>
+(function(){
+  var KEY="gyogwa_byte_goal_v1",R=3.3; /* 공백 제외 1자 ≈ NEIS 3.3바이트 (한글 3 + 띄어쓰기·문장부호) */
+  function nb(s){s=String(s||"").replace(/\*\*/g,"");var b=0;for(var i=0;i<s.length;i++)b+=s.charCodeAt(i)>127?3:1;return b;}
+  function goal(){var v=Number(localStorage.getItem(KEY));if(v>0)return v;
+    try{var mn=settings.minChar,mx=settings.maxChar;if(mn&&mx)return Math.min(1500,Math.round((mn+mx)/2*R/10)*10);}catch(e){}return 750;}
+  function apply(v){try{localStorage.setItem(KEY,String(v));settings.minChar=Math.round(v*0.9/R);settings.maxChar=Math.round(v*1.1/R);
+    localStorage.setItem("saengiboo_v5_settings",JSON.stringify(settings));
+    var a=document.getElementById("setting-min-char"),b=document.getElementById("setting-max-char");if(a)a.value=settings.minChar;if(b)b.value=settings.maxChar;}catch(e){}}
+  window._gByteGoal=goal;window._gNeisBytes=nb;
+  /* 처음 한 번: 바이트 목표에 맞춰 글자 수 설정을 맞춰 둠 */
+  try{if(typeof settings!=="undefined")apply(goal());}catch(e){}
+  var PILL="font-size:11px;font-weight:700;padding:2px 10px;border-radius:20px;background:#fef3c7;color:#92400e;white-space:nowrap;";
+  var INP="width:65px;border:1px solid #e0e5ed;border-radius:7px;padding:4px 8px;font-size:11px;outline:none;text-align:center;";
+  function head(){
+    var a=document.getElementById("g-goal-min");if(!a)return;var row=a.parentElement;
+    ["g-goal-pill","g-goal-min","g-goal-max"].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=="none")e.style.display="none";});
+    [a.nextSibling,(document.getElementById("g-goal-max")||{}).nextSibling].forEach(function(e){if(e&&e.nodeType===1&&e.id!=="g-bgoal-pill"&&e.style.display!=="none")e.style.display="none";});
+    var p=document.getElementById("g-bgoal-pill");
+    if(!p){p=document.createElement("span");p.id="g-bgoal-pill";p.style.cssText=PILL;
+      var i=document.createElement("input");i.type="number";i.min="300";i.max="3000";i.step="10";i.id="g-bgoal-input";i.style.cssText=INP;i.title="목표 바이트 (±10%)";
+      i.onchange=function(){var v=Math.max(300,Math.min(3000,Number(this.value)||750));apply(v);paint();};
+      var u=document.createElement("span");u.id="g-bgoal-b";u.textContent="B";u.style.cssText="font-size:11px;color:#9ca3af;";
+      var lbl=document.getElementById("g-goal-lbl");var at=lbl?lbl.nextSibling:row.firstChild;
+      row.insertBefore(p,at);row.insertBefore(i,p.nextSibling);row.insertBefore(u,i.nextSibling);}
+    paint();
+  }
+  function paint(){var g=goal(),p=document.getElementById("g-bgoal-pill"),i=document.getElementById("g-bgoal-input");
+    var tx=g+"바이트 내외 (약 "+Math.round(g/3)+"자)";if(p&&p.textContent!==tx)p.textContent=tx;
+    if(i&&document.activeElement!==i&&String(i.value)!==String(g))i.value=g;}
+  setInterval(function(){try{head();}catch(e){}},700);
+  /* 결과 표시 4곳(결과창·결과창 직접 수정·결과 배지·결과 막대)을 동아리처럼 'NB ✓ 적정' / '목표: a~bB'로 */
+  function st(){var g=goal(),mn=Math.round(g*0.9),mx=Math.round(g*1.1),b=nb(typeof result==="string"?result:"");
+    return {b:b,mn:mn,mx:mx,lbl:b<mn?"⚠ 부족":b>mx?"⚠ 초과":"✓ 적정",col:b<mn?"#dc2626":b>mx?"#d97706":"#16a34a",bg:b<mn?"#fef2f2":b>mx?"#fffbeb":"#f0fdf4"};}
+  function $(id){return document.getElementById(id);}
+  function popup(){var k=st(),L=$("rp-char-info"),Rr=$("rp-byte-info"),bar=$("rp-byte-bar");
+    if(L){L.textContent=k.b+"B "+k.lbl;L.style.color=k.col;L.style.fontWeight="700";}
+    if(Rr){Rr.textContent="목표: "+k.mn+"~"+k.mx+"B";Rr.style.color="#6b7280";Rr.style.fontWeight="400";}
+    if(bar){bar.style.width=Math.min(100,k.b/k.mx*100)+"%";bar.style.background=k.col;}}
+  function statbar(){var k=st(),c=$("result-stat-char"),y=$("result-stat-byte"),f=$("result-stat-bar-fill");
+    if(c){c.textContent=k.b+"B ("+k.lbl+")";c.style.color=k.col;}
+    if(y)y.textContent="목표: "+k.mn+"~"+k.mx+"B";
+    if(f){f.style.width=Math.min(100,k.b/k.mx*100)+"%";f.style.background=k.col;}}
+  function badge(){var e=$("char-badge");if(!e||e.style.display==="none"||!result)return;var k=st(),tx=k.b+"B "+k.lbl;
+    if(e.textContent!==tx){e.textContent=tx;e.style.color=k.col;e.style.background=k.bg;}}
+  function after(name,fn){var o=window[name];if(typeof o!=="function")return;window[name]=function(){var r=o.apply(this,arguments);try{fn();}catch(e){}return r;};}
+  after("renderResultPopup",popup);after("rpOnEdit",popup);after("updateResultStatBar",statbar);
+  setInterval(function(){try{badge();}catch(e){}},700);
+})();
+</script>
+<!-- ══ [점검기] 버튼: 동기화 확인 → 남은 수정 올리기 → 점검기 새 탭 (추가만) ══ -->
+<script>
+window.openChecker=function(){
+  var URL="https://claude.ai/artifact/E9mTB6io8i5mz9zLv8xGu6";
+  var st=typeof window._syncState==="function"?window._syncState():{on:false};
+  if(!st.on){alert("점검기는 기기 동기화로 올라간 자료를 읽어요.\n☁️ 기기 동기화를 먼저 켜 주세요.");if(typeof syncUiOpen==="function")syncUiOpen();return;}
+  if(st.conflict){alert("기기 동기화에 충돌이 있어요. ☁️ 기기 동기화 창에서 먼저 정리해 주세요.");if(typeof syncUiOpen==="function")syncUiOpen();return;}
+  if(!st.dirty&&!st.busy){window.open(URL,"_blank");return;}
+  /* 올릴 게 남아 있으면: 새 탭을 먼저 열어 두고(팝업 차단 방지) 다 올린 뒤 점검기로 이동 */
+  var w=window.open("","_blank");
+  try{if(w)w.document.write('<p style="font-family:sans-serif;padding:24px;">☁️ 마지막 수정 내용을 올리는 중이에요… 끝나면 점검기가 열려요.</p>');}catch(e){}
+  var done=false;function go(){if(done)return;done=true;if(w)w.location.href=URL;else window.open(URL,"_blank");}
+  setTimeout(go,15000);
+  window._syncUploadNow().then(function(ok){if(!ok&&window._syncState().dirty){try{alert("올리기가 끝나지 않았어요. 점검기에는 마지막으로 올린 자료까지만 보여요.");}catch(e){}}go();},function(){go();});
+};
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
@@ -20331,6 +20407,9 @@ tick();setInterval(tick,700);
 
   /* ── 버튼 동작 (onclick용 전역) ── */
   window.syncUiRender=render;
+  /* [점검기] 바깥에서 동기화 상태 확인·지금 올리기 (추가만) */
+  window._syncState=function(){return {on:!!(GAS&&PIN),dirty:!!g(SK.dirty),conflict:!!conflict,busy:!!busy};};
+  window._syncUploadNow=function(){return upload(false);};
   window.syncUiOpen=function(){
     if(!GAS)return openView('connect');
     if(!PIN){api('ping',{}).then(function(d){openView(d&&d.ok&&!d.hasPin?'pinNew':'pin');}).catch(function(){openView('pin');});return;}
