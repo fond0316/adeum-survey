@@ -18934,14 +18934,15 @@ async function twoStep(f,url,opt,x){
     ss.forEach(function(x,i){if(i>0&&i<ss.length-1&&idx.slice(0,2).indexOf(i)<0&&FEEL.test(x))extra.push(i);});
     if(idx.length>2||extra.length){
       var tgt=idx.slice(2).concat(extra).filter(function(v,k,a){return a.indexOf(v)===k;}).sort(function(a,b){return a-b;}),req=tgt.map(function(i,j){return (j+1)+". "+ss[i];}).join("\n");
-      var d5=await call(f,url,key,x.model,[{role:"system",content:"생활기록부 동아리 특기사항의 문장을 고치는 교사입니다. 아래 문장들은 학생이 밝힌 소감을 옮긴 것입니다. 번호마다 한 문장씩, 같은 내용을 교사가 활동에서 본 모습·평가로 바꿔 쓰세요 (예: '~을 깨달았음을 밝힘' → '~하는 모습에서 ~에 대한 이해가 드러남', '~하는 태도가 돋보임'). 끝말은 ~함·~임·~됨, '밝힘·이야기함·말함·느꼈음·깨달았음' 금지, 새 사실 금지, 길이는 원래와 비슷하게, 번호끼리 끝말이 겹치지 않게. 불안·걱정·떨림·설렘 같은 학생의 감정, '기억에 남음', '인상 깊음', '~을 기를 수 있었던 점'은 쓰지 말고 교사가 본 행동으로. 굵게(**…**)는 원래 있던 것만 유지. 출력: '번호. 문장' 줄만 (한 줄이어도 번호를 붙임)."},{role:"user",content:req}],{temperature:0.3});
+      var d5=await call(f,url,key,x.model,[{role:"system",content:"생활기록부 동아리 특기사항의 문장을 고치는 교사입니다. 아래 문장들은 학생이 밝힌 소감을 옮긴 것입니다. 번호마다 한 문장씩, 같은 내용을 교사가 활동에서 본 모습·평가로 바꿔 쓰세요 (예: '~을 깨달았음을 밝힘' → '~하는 모습에서 ~에 대한 이해가 드러남', '~하는 태도가 돋보임'). 끝말은 ~함·~임·~됨, '밝힘·이야기함·말함·느꼈음·깨달았음' 금지, 새 사실 금지, 길이는 원래와 비슷하게, 번호끼리 끝말이 겹치지 않게. 불안·걱정·떨림·설렘 같은 학생의 감정, '기억에 남음', '인상 깊음', '~을 기를 수 있었던 점'은 쓰지 말고 교사가 본 행동으로. '내가·나는·제가' 같은 1인칭 금지. 굵게(**…**)는 새로 넣지 말 것. 출력: '번호. 문장' 줄만 (한 줄이어도 번호를 붙임)."},{role:"user",content:req}],{temperature:0.3});
       addUsage(usage,d5);
       var raw5=String(d5.choices[0].message.content||"").trim(),got={};raw5.split("\n").forEach(function(l){var m=l.match(/^\s*(\d+)[.)]\s*(.+)$/);if(m)got[+m[1]]=m[2].trim();});
       if(tgt.length===1&&!got[1]&&raw5&&raw5.indexOf("\n")<0)got[1]=raw5; /* 한 문장일 때 번호 없이 답해도 받음 */
-      tgt.forEach(function(i,j){var v=got[j+1];if(v&&!/[.]$/.test(v))v+=".";if(v&&!VO.test(v)&&!FEEL.test(v)&&bytes(v)>=bytes(ss[i])*0.5&&bytes(v)<=bytes(ss[i])*2)ss[i]=v;});
+      tgt.forEach(function(i,j){var v=got[j+1];if(v&&!/[.]$/.test(v))v+=".";if(v&&ss[i].indexOf("**")<0)v=v.replace(/\*\*/g,"");if(v&&/(^|\s)(내가|나는|나의|저는|제가|나도)\s/.test(v))v=v.replace(/(^|\s)(내가|제가) /g,"$1").replace(/(^|\s)(나는|저는|나도) /g,"$1");if(v&&!VO.test(v)&&!FEEL.test(v)&&bytes(v)>=bytes(ss[i])*0.5&&bytes(v)<=bytes(ss[i])*2)ss[i]=v;});
       out=ss.join(" ");
     }
   }catch(e){}
+  out=String(out).replace(/([^.])\.{2,}(\s|$)/g,"$1.$2"); /* '드러남..' 같은 마침표 겹침 정리 */
   return {content:out,usage:usage,model:x.model};
 }
 var _f=window.fetch;
@@ -19908,6 +19909,23 @@ tick();setInterval(tick,700);
       t.onclick=function(){t.remove();};document.body.appendChild(t);setTimeout(function(){t.remove();},7000);
     }catch(e){}
   },2500);
+})();
+</script>
+<!-- ══ [동아리 일괄-선택 진행 표시] 고른 학생만 생성할 때 '7/14명' 대신 '1/3명 (7번 김지민)'으로 (추가만) ══ -->
+<script>
+(function(){
+  function fix(){
+    var el=document.getElementById("c-bulk-prog-text");if(!el)return;
+    var t=el.textContent,m=t.match(/^⏳ 생성 중\.\.\. (\d+)\/(\d+)명 \((.*)\)$/);
+    if(!m||typeof _cBulkTargets==="undefined"||!Array.isArray(_cBulkTargets)||!_cBulkTargets.length)return;
+    var n=+m[1],k=_cBulkTargets.indexOf(n-1);if(k<0)return;
+    var tot=_cBulkTargets.length,nm=m[3];
+    el.textContent="⏳ 생성 중... "+(k+1)+"/"+tot+"명 ("+(/^\d+번$/.test(nm)?nm:n+"번 "+nm)+")";
+    var bar=document.getElementById("c-bulk-prog-bar");if(bar)bar.style.width=((k+1)/tot*100)+"%";
+  }
+  function hook(){var el=document.getElementById("c-bulk-prog-text");if(!el){setTimeout(hook,1000);return;}
+    new MutationObserver(fix).observe(el,{childList:true,characterData:true,subtree:true});}
+  hook();
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
