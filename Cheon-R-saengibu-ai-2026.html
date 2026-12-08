@@ -18786,6 +18786,7 @@ function writeSys(mn,mx,exs){
   +"4. [태도] 태도가 보인 행동 한 문장. [인상적]이 이 장면과 이어지면 이 문장 끝을 '~하는 모습이 인상적임.'으로 (억지로 붙이지 말 것, 글 전체 최대 1번)\n"
   +"5. [깨달음]의 두 번째를 '~을 느끼게 되었음을 이야기함.'처럼 (1번과 끝말을 다르게). 학생 소감 문장('~밝힘', '~이야기함')은 글 전체에서 이 2개뿐\n"
   +"5-1. [교사관찰로 바꿀 생각]이 있으면, 학생이 밝힌 말로 쓰지 말고 교사가 본 모습·평가로 바꿔 씀 (예: 학생 소감 '설명하며 이해가 깊어졌다' → '친구에게 설명하며 풀이를 정교하게 다듬는 모습에서 개념 이해의 깊이가 드러남'). 그 밖에 [문제]·[역할]·[태도] 문장 2~3곳의 끝을 교사의 관찰·평가로 맺음 ('~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남' — 같은 끝말 반복 금지)\n"
+  +"5-2. 학생의 감정·생각(아쉬움, 설렘, 뿌듯함, '~하고 싶다는 생각')은 위 소감 2문장에만 담고, 다른 문장에서 '아쉬움이 남음', '~생각을 하게 됨', '~감정을 떠올리게 함'처럼 사실로 쓰지 말 것 (셀프 생기부 금지)\n"
   +"6. 마지막 한 문장: 앞에서 드러난 이 학생만의 구체 강점 하나를 짚어(예: '상대가 이해했는지 확인하며 설명 방식을 바꾸는 배려') 그것을 바탕으로 한 진로·미래 기대 ('~할 것으로 기대됨.'). [진로]가 있으면 그 분야와 자연스럽게 잇고, 없으면 지어내지 말고 앞으로의 배움·삶에 대한 기대로. '다양한 문제를 해결하는 데 기여할 것'처럼 누구에게나 맞는 말, '앞으로의 활동에서도 ~'처럼 다음 활동에 대한 기대 금지\n\n"
   +"## 지킬 것\n"
   +"- 재료에 없는 사실·숫자·활동을 만들지 말 것. 재료 하나는 한 번만 씀 (같은 내용을 표현만 바꿔 다시 쓰지 않음)\n"
@@ -18931,6 +18932,9 @@ async function twoStep(f,url,opt,x){
     ss.forEach(function(x,i){if(i>0&&i<ss.length-1&&VO.test(x.trim()))idx.push(i);});
     /* + 학생 감정을 사실처럼 쓴 문장('기억에 남음', '인상 깊음', 설렘·떨림·불안감 등)과 '기를 수 있었던 점이 인상적임' 같은 어색한 문장도 같이 바꿈 */
     var FEEL=/(기억에 남음|인상 ?깊음|설렘|떨림|불안|걱정|두려움|두려워|긴장감|부담감|수 있(었던|은) 점)/,extra=[];
+    /* 학생 감정·생각을 사실처럼 쓴 문장(셀프 생기부): '아쉬움이 남음', '~생각을 하게 됨', '설레고 떨린 감정' 등 — 교사가 본 모습으로 끝나는 문장은 제외 */
+    var SELF=/(아쉬|설레|떨리|떨린|뿌듯|자부심|보람을|즐거움을|즐거웠|재미를 느|행복|감정을|떠올리게|생각을 하게|생각이 들|마음이 들|싶다는 생각|싶은 마음)/,OBS=/(모습|태도|자세|돋보임|드러남|보임|인상적임|엿보임)[^.]*\.$/;
+    ss.forEach(function(x,i){if(i>0&&i<ss.length-1&&idx.slice(0,2).indexOf(i)<0&&SELF.test(x)&&!OBS.test(x)&&!VO.test(x.trim()))FEEL.test(x)||extra.push(i);});
     ss.forEach(function(x,i){if(i>0&&i<ss.length-1&&idx.slice(0,2).indexOf(i)<0&&FEEL.test(x))extra.push(i);});
     if(idx.length>2||extra.length){
       var tgt=idx.slice(2).concat(extra).filter(function(v,k,a){return a.indexOf(v)===k;}).sort(function(a,b){return a-b;}),req=tgt.map(function(i,j){return (j+1)+". "+ss[i];}).join("\n");
@@ -18938,7 +18942,7 @@ async function twoStep(f,url,opt,x){
       addUsage(usage,d5);
       var raw5=String(d5.choices[0].message.content||"").trim(),got={};raw5.split("\n").forEach(function(l){var m=l.match(/^\s*(\d+)[.)]\s*(.+)$/);if(m)got[+m[1]]=m[2].trim();});
       if(tgt.length===1&&!got[1]&&raw5&&raw5.indexOf("\n")<0)got[1]=raw5; /* 한 문장일 때 번호 없이 답해도 받음 */
-      tgt.forEach(function(i,j){var v=got[j+1];if(v&&!/[.]$/.test(v))v+=".";if(v&&ss[i].indexOf("**")<0)v=v.replace(/\*\*/g,"");if(v&&/(^|\s)(내가|나는|나의|저는|제가|나도)\s/.test(v))v=v.replace(/(^|\s)(내가|제가) /g,"$1").replace(/(^|\s)(나는|저는|나도) /g,"$1");if(v&&!VO.test(v)&&!FEEL.test(v)&&bytes(v)>=bytes(ss[i])*0.5&&bytes(v)<=bytes(ss[i])*2)ss[i]=v;});
+      tgt.forEach(function(i,j){var v=got[j+1];if(v&&!/[.]$/.test(v))v+=".";if(v&&ss[i].indexOf("**")<0)v=v.replace(/\*\*/g,"");if(v&&/(^|\s)(내가|나는|나의|저는|제가|나도)\s/.test(v))v=v.replace(/(^|\s)(내가|제가) /g,"$1").replace(/(^|\s)(나는|저는|나도) /g,"$1");if(v&&!VO.test(v)&&!FEEL.test(v)&&!(SELF.test(v)&&!OBS.test(v))&&bytes(v)>=bytes(ss[i])*0.5&&bytes(v)<=bytes(ss[i])*2)ss[i]=v;});
       out=ss.join(" ");
     }
   }catch(e){}
