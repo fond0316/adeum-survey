@@ -18976,6 +18976,8 @@ async function twoStep(f,url,opt,x){
   }catch(e){}
   out=String(out).replace(/([^.])\.{2,}(\s|$)/g,"$1.$2"); /* '드러남..' 같은 마침표 겹침 정리 */
   try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){} /* 겹치는 구절 빼기 */
+  try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){} /* 내가 → 자신이 */
+  try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:"동아리활동 특기사항",career:M.진로||""});}catch(e){} /* 🎯 마지막 기대 문장 검사 */
   return {content:out,usage:usage,model:x.model};
 }
 var _f=window.fetch;
@@ -19422,6 +19424,8 @@ async function twoStep(f,url,opt,x,tab){
   /* 🔎 [자율] AI 판정 검사 (동아리 mini와 같은 기준): 가운데 문장마다 관찰/소감/셀프 판정 → 셀프와 세 번째 이후 소감만 그 자리에서 교사 관찰로 + 마침표 겹침·새 굵게·1인칭 정리 */
   if(tab==="자율"){try{out=await judgeFix(f,url,key,x.model,out,usage,"담임 자율활동 특기사항");}catch(e){}}
   if(tab==="자율"){try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){}} /* 겹치는 구절 빼기 */
+  try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){} /* 내가 → 자신이 (담임 모든 탭) */
+  if(tab==="자율"){try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:"자율활동 특기사항",career:""});}catch(e){}} /* 🎯 마지막 기대 문장 검사 */
   return {content:out,usage:usage,model:x.model};
 }
 var GROW_OBS="\n- 보태는 문장은 교사가 본 행동·평가로 ('~하는 모습이 돋보임', '~한 태도가 드러남'). 학생 소감 문장('~밝힘', '~이야기함', '~느꼈음')은 새로 만들지 말 것. 학생 소감에서 가져온 내용도 교사가 본 모습으로 바꿔 씀";
@@ -19997,6 +20001,29 @@ tick();setInterval(tick,700);
   function cover(a,b){var A=bg(a),B=bg(b),k,h=0;if(!A.n)return 0;for(k in A.o)if(B.o[k])h++;return h/A.n;} /* a의 글자쌍이 b에 얼마나 들어 있나 */
   function sents(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(function(x){return x.trim();});}
   function clauses(s){return String(s).split(/,\s*/).map(function(c){return c.trim();}).filter(Boolean);}
+  /* 1인칭 → 자신: '내가'→'자신이', '나는'→'자신은', '나의'→'자신의', '나도'→'자신도' (학생 글을 옮기다 남은 1인칭) */
+  window._miniSelfWord=function(t){return String(t).replace(/(^|[\s(])내가 /g,"$1자신이 ").replace(/(^|[\s(])나는 /g,"$1자신은 ").replace(/(^|[\s(])나의 /g,"$1자신의 ").replace(/(^|[\s(])나도 /g,"$1자신도 ").replace(/(^|[\s(])나를 /g,"$1자신을 ");};
+  /* 🎯 마지막 기대 문장 검사: 앞 글에서 드러난 이 학생만의 구체 강점을 짚은 '말이 되는' 기대인지 AI(mini)가 판정 → 부적절하거나 누구에게나 붙는 문장이면 그 한 문장만 다시 씀 */
+  var GENERIC=/(큰 자산|믿어 의심치|지속적으로 발휘|다양한 문제를 해결하는 데 기여|앞으로의 성장에|무궁무진|귀감이 될|기대가 됨\.|발전이 기대됨\.$|성장할 것으로 기대됨\.$)/;
+  window._miniLastFix=async function(ask,text,info){
+    var ss=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(ss.length<3)return text;
+    var last=ss[ss.length-1],body=ss.slice(0,-1).join(" ");
+    var sys="당신은 생활기록부 "+(info.what||"특기사항")+"의 마지막 문장을 검토하는 담임교사입니다.\n"
+      +"마지막 문장은 '앞 글에서 실제로 드러난 이 학생만의 구체 강점 하나'를 짚고, 그 강점이 자연스럽게 이어질 앞으로의 모습을 교사가 기대하는 문장이어야 합니다.\n\n"
+      +"## 부적절한 마지막 문장\n- 앞 글과 이어지지 않거나, 강점과 기대가 말이 안 되게 이어짐 (예: '설명 능력'을 짚고 '수학적 사고를 발전시킬 것'처럼 엉뚱하게 비약)\n"
+      +"- 누구에게나 붙는 말 ('큰 자산이 될 것', '다양한 문제를 해결하는 데 기여', '지속적으로 발휘될 것', '믿어 의심치 않음')\n- '이 태도', '이러한 역량'처럼 무엇인지 모를 말로 시작, 기대 문장이 두 개 이상, 마침표 누락, 1인칭\n\n"
+      +"## 다시 쓸 때\n- 한 문장, 50~90자. '[앞 글의 구체 행동에서 보인 강점]을 바탕으로 [그 강점이 이어질 자연스러운 앞으로의 모습]이 기대됨.' 꼴\n"
+      +"- 강점은 앞 글에 실제로 있는 행동에서만 (새 사실 금지). "+(info.career?"희망 진로 '"+info.career+"'와 자연스럽게 이어지면 연결, 억지면 연결하지 말 것. 특정 학과·직업 단정 금지":"진로를 지어내지 말 것")+"\n"
+      +"- 종결은 '~할 것으로 기대됨.' 또는 '~이 기대됨.' 한 번, 감정어·1인칭·굵게(**) 금지\n\n"
+      +"## 출력 (JSON 하나만)\n{\"적절\": true 또는 false, \"새문장\": \"부적절할 때만 다시 쓴 한 문장\"}";
+    var d=await ask([{role:"system",content:sys},{role:"user",content:"[앞 글]\n"+body+"\n\n[마지막 문장]\n"+last}],{temperature:0.3,response_format:{type:"json_object"}});
+    var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+    var bad=J["적절"]===false||GENERIC.test(last)||(last.match(/기대됨/g)||[]).length>1;
+    var nv=String(J["새문장"]||"").trim().replace(/\*\*/g,"");if(nv&&!/[.]$/.test(nv))nv+=".";
+    if(!bad||!nv)return text;
+    if(GENERIC.test(nv)||/(^|\s)(내가|나는|저는|제가)\s/.test(nv)||nv.split(/(?<=[.])\s+/).length>1||nv.length<25||nv.length>140)return text;
+    ss[ss.length-1]=nv;return ss.join(" ");
+  };
   window._miniClauseDedupe=function(text){
     try{
       var ss=sents(text);if(ss.length<3)return text;
