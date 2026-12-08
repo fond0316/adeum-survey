@@ -12604,5 +12604,352 @@ ${gp ? '보완할 점:\n' + gp : ''}
   initSetukCard = function () { const r = _orig.apply(this, arguments); try { sgbInitCard(); } catch (e) { console.warn('생기부 카드 초기화 실패', e); } return r; };
 })();
 </script>
+<script>
+// ==================== 🎓 진학·입시 탭: 3가지 시나리오 + 대학·학과 입시요강 찾기 ====================
+// · 시나리오: 지금 평균 / 올리면(-0.3, -0.5) / 떨어지면(+0.3, +0.5) → 기존 UNIV_BANDS 구간 그대로 사용 (추정)
+// · 요강 찾기: ① AI 웹검색(Claude web_search / GPT web_search) ② 요강 PDF 올려서 읽기 — 결과는 같은 표로
+// · 같은 검색은 이 기기에 저장해 두고 다시 부르지 않음 (비용 절약)
+const YG_CACHE_KEY = 'admAI_yogang_v1';
+let ygPdfText = '', ygPdfName = '';
+
+function ygCacheAll() { try { return JSON.parse(localStorage.getItem(YG_CACHE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function ygCacheKey(u, m) { return (String(u || '').replace(/\s/g, '') + '|' + String(m || '').replace(/\s/g, '')).toLowerCase(); }
+function ygCacheSave(u, m, entry) {
+  const all = ygCacheAll();
+  all[ygCacheKey(u, m)] = Object.assign({ univ: u, major: m, at: new Date().toLocaleString('ko-KR') }, entry);
+  const keys = Object.keys(all).sort((a, b) => String(all[b].ts || 0).localeCompare(String(all[a].ts || 0)));
+  keys.slice(30).forEach(k => delete all[k]);
+  try { localStorage.setItem(YG_CACHE_KEY, JSON.stringify(all)); } catch (e) {}
+}
+
+function ygBand(avg) { return UNIV_BANDS.find(x => avg <= x.max) || UNIV_BANDS[UNIV_BANDS.length - 1]; }
+
+// ── 시나리오 그래프: 지금까지 시험별 평균(실선) → 다음 학기·그다음 학기 갈래(점선 3개) ──
+// 아듬샘 선택: B안(배경에 대학 구간 색 띠)으로 고정
+let ygLastSlots = [];
+function ygSlotAvg(sl) {
+  const gs = SUBJECTS.map(sb => sl.subjects && sl.subjects[sb] && sl.subjects[sb].grade).filter(g => typeof g === 'number' && g >= 1 && g <= 5);
+  return gs.length ? gs.reduce((a, b) => a + b, 0) / gs.length : null;
+}
+function ygChartSVG(avg) {
+  const e = escapeHTML;
+  const host = document.getElementById('statContent');
+  const W = Math.max(320, ((host && host.clientWidth) || 560) - 74), H = 260;
+  const padL = 48, padR = 150, padT = 14, padB = 44, plotW = W - padL - padR, plotH = H - padT - padB;
+  const slots = (ygLastSlots || []).filter(sl => ygSlotAvg(sl) !== null);
+  const multiG = new Set(slots.map(x => x.g)).size > 1;
+  const past = slots.map(sl => ({ label: slotShortLabel(sl, multiG), v: ygSlotAvg(sl) }));
+  const n = past.length + 2;                                   // + 다음 학기, 그다음 학기
+  const xAt = i => padL + (i + 0.5) / n * plotW;
+  // 세로축은 데이터가 있는 곳까지만 (최소 3등급) — 아래 빈 공간을 줄여 차이가 잘 보이게
+  const yMax = Math.min(5, Math.max(3, Math.ceil(Math.max(avg + 0.5, ...past.map(p => p.v)) + 0.3)));
+  const yAt = v => padT + (Math.min(yMax, Math.max(1, v)) - 1) / (yMax - 1) * plotH;
+  const clamp = v => Math.min(5, Math.max(1, v));
+  let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="max-width:100%;height:auto;display:block;font-family:inherit;">`;
+  // B안: 대학 구간 배경 띠
+  {
+    let lo = 1;
+    UNIV_BANDS.forEach((b, i) => {
+      const hi = Math.min(yMax, b.max); if (hi <= lo) return;
+      const y1 = yAt(lo), y2 = yAt(hi);
+      svg += `<rect x="${padL}" y="${y1}" width="${plotW}" height="${Math.max(0, y2 - y1)}" fill="${b.color}" opacity="${i % 2 ? 0.07 : 0.12}"/>`;
+      if (y2 - y1 >= 11) svg += `<text x="${padL + 4}" y="${(y1 + y2) / 2 + 3}" font-size="9" fill="${b.color}" opacity="0.9">${e(b.short.split(' (')[0])}</text>`;
+      lo = hi;
+    });
+  }
+  [1, 2, 3, 4, 5].filter(t => t <= yMax).forEach(t => {
+    const y = yAt(t);
+    svg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="#eee"/><text x="${padL - 6}" y="${y + 4}" text-anchor="end" font-size="10" fill="#999">${t}등급</text>`;
+  });
+  // x축 이름
+  past.forEach((p, i) => { const sp = String(p.label).split(' '); const l2 = sp.pop(); svg += `<text x="${xAt(i)}" y="${H - padB + 16}" text-anchor="middle" font-size="10" fill="#888">${e(sp.join(' '))}</text><text x="${xAt(i)}" y="${H - padB + 29}" text-anchor="middle" font-size="10" font-weight="700" fill="#5e40a6">${e(l2)}</text>`; });
+  ['다음 학기', '그다음 학기'].forEach((t, j) => { svg += `<text x="${xAt(past.length + j)}" y="${H - padB + 16}" text-anchor="middle" font-size="10" font-weight="700" fill="#7c5cbf">${t}</text>`; });
+  const xNow = past.length ? xAt(past.length - 1) : padL;
+  svg += `<line x1="${(xNow + xAt(past.length)) / 2}" y1="${padT}" x2="${(xNow + xAt(past.length)) / 2}" y2="${padT + plotH}" stroke="#c4b5e8" stroke-dasharray="3 3"/>`;
+  svg += `<text x="${(xNow + xAt(past.length)) / 2}" y="${padT + plotH - 4}" text-anchor="middle" font-size="9" fill="#9e8fb8">← 실제 · 예상 →</text>`;
+  // 실제 선
+  if (past.length) {
+    svg += `<polyline points="${past.map((p, i) => xAt(i) + ',' + yAt(p.v)).join(' ')}" fill="none" stroke="#5e40a6" stroke-width="2.5"/>`;
+    past.forEach((p, i) => { svg += `<circle cx="${xAt(i)}" cy="${yAt(p.v)}" r="4" fill="#fff" stroke="#5e40a6" stroke-width="2"/><text x="${xAt(i)}" y="${yAt(p.v) - 8}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#5e40a6">${p.v.toFixed(2)}</text>`; });
+  }
+  // 갈래 3개 (지금 평균에서 시작)
+  const x0 = xNow, y0 = yAt(avg);
+  const LINES = [
+    { name: '올리면', col: '#048a6c', v: [clamp(avg - 0.3), clamp(avg - 0.5)] },
+    { name: '유지', col: '#7c5cbf', v: [avg, avg] },
+    { name: '떨어지면', col: '#c0392b', v: [clamp(avg + 0.3), clamp(avg + 0.5)] }
+  ];
+  const ends = [];
+  LINES.forEach(L => {
+    svg += `<polyline points="${x0},${y0} ${xAt(past.length)},${yAt(L.v[0])} ${xAt(past.length + 1)},${yAt(L.v[1])}" fill="none" stroke="${L.col}" stroke-width="2" stroke-dasharray="6 4"/>`;
+    svg += `<circle cx="${xAt(past.length + 1)}" cy="${yAt(L.v[1])}" r="3.5" fill="${L.col}"/>`;
+    ends.push({ y: yAt(L.v[1]), L, b: ygBand(L.v[1]) });
+  });
+  // 오른쪽 끝 이름표 (겹치지 않게 아래로 밀기)
+  ends.sort((a, b) => a.y - b.y); let lastY = -99;
+  ends.forEach(t => {
+    const y = Math.max(t.y, lastY + 26); lastY = y;
+    const xl = xAt(past.length + 1) + 10;
+    svg += `<text x="${xl}" y="${y}" font-size="10.5" font-weight="800" fill="${t.L.col}">${t.L.name} ${t.L.v[1].toFixed(2)}</text>`;
+    svg += `<text x="${xl}" y="${y + 12}" font-size="9.5" fill="#666">${e(t.b.short.split(' (')[0])}</text>`;
+  });
+  svg += `<circle cx="${x0}" cy="${y0}" r="5" fill="#5e40a6"/>`;
+  return svg + '</svg>';
+}
+function ygChartBlockHTML(avg) {
+  if (!avg || !(avg > 0)) return '';
+  return `<div id="ygChartWrap" style="margin-top:10px;overflow-x:auto;">${ygChartSVG(avg)}</div>`;
+}
+function ygScenarioHTML(avg) {
+  if (!avg || !(avg > 0)) return '';
+  const e = escapeHTML;
+  const pts = [
+    { d: +0.5, label: '⬇️ 많이 떨어지면', tone: '#c0392b' },
+    { d: +0.3, label: '⬇️ 조금 떨어지면', tone: '#e08030' },
+    { d: 0, label: '📍 지금', tone: 'var(--primary-dark)' },
+    { d: -0.3, label: '⬆️ 조금 올리면', tone: '#38a3a5' },
+    { d: -0.5, label: '⬆️ 많이 올리면', tone: '#048a6c' }
+  ].map(p => { const a = Math.min(5, Math.max(1, Math.round((avg + p.d) * 100) / 100)); return Object.assign({ a, band: ygBand(a) }, p); })
+    .filter(p => p.d === 0 || Math.abs(p.a - avg) >= 0.05); // 이미 1등급·5등급 끝이면 같은 칸은 빼요
+  return `
+  <div style="margin:12px 20px 0;padding:14px 16px;background:#fff;border:1.5px solid var(--border);border-radius:12px;">
+    <div style="font-size:12px;font-weight:800;color:var(--text);margin-bottom:2px;">🎯 성적 시나리오 — 지금 · 올리면 · 떨어지면</div>
+    <div style="font-size:10.5px;color:var(--text3);margin-bottom:8px;">평균 ±0.3 / ±0.5등급일 때 갈 수 있는 대학 구간 (교과전형 기준 추정)</div>
+    <div style="display:grid;grid-template-columns:repeat(${pts.length},minmax(0,1fr));gap:6px;">
+      ${pts.map(p => `<div style="border:${p.d === 0 ? '2px solid var(--primary)' : '1.5px solid var(--border)'};border-radius:10px;padding:8px;background:${p.d === 0 ? 'var(--primary-bg)' : '#fff'};">
+        <div style="font-size:10.5px;font-weight:800;color:${p.tone};">${p.label}</div>
+        <div style="font-size:15px;font-weight:900;color:var(--text);margin:2px 0;">${p.a.toFixed(2)}<span style="font-size:10px;font-weight:600;color:var(--text3);">등급</span></div>
+        <div style="font-size:10.5px;line-height:1.45;color:${p.band.color};font-weight:700;">${e(p.band.short)}</div>
+      </div>`).join('')}
+    </div>
+    ${ygChartBlockHTML(avg)}
+    <div style="font-size:10px;color:var(--text3);margin-top:6px;line-height:1.5;">※ 5등급제 입결이 아직 없어 기존 입결을 환산한 추정이에요. 대학·학과별 실제 기준은 아래 '입시요강 찾기'로 확인하세요.</div>
+  </div>`;
+}
+
+function ygSearchCardHTML() {
+  const e = escapeHTML;
+  const career = document.getElementById('career')?.value?.trim() || '';
+  const recent = Object.values(ygCacheAll()).slice(-8).reverse();
+  const btn = 'min-height:44px;padding:0 14px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;';
+  return `
+  <div class="no-print" id="ygCard" style="margin:12px 20px 0;padding:14px 16px;background:#fff;border:1.5px solid var(--border);border-radius:12px;">
+    <div style="font-size:12px;font-weight:800;color:var(--text);margin-bottom:2px;">🏫 대학·학과 입시요강 찾기</div>
+    <div style="font-size:10.5px;color:var(--text3);margin-bottom:8px;">대학과 학과를 넣으면 2028학년도 전형·수능최저·권장과목을 표로 정리하고, 이 학생 성적과 비교해요.</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <input id="ygUniv" class="text-input" placeholder="대학 (예: 경희대)" style="flex:1;min-width:120px;height:44px;">
+      <input id="ygMajor" class="text-input" value="${e(career)}" placeholder="학과 (예: 간호학과)" style="flex:1;min-width:120px;height:44px;">
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+      <button type="button" onclick="ygSearchWeb()" style="${btn}flex:1;border:none;background:linear-gradient(135deg,#7c5cbf,#9b8ac4);color:#fff;">🔎 AI가 웹에서 찾기</button>
+      <label style="${btn}display:flex;align-items:center;gap:4px;border:1.5px solid var(--border);background:#fff;color:var(--text2);">📎 요강 PDF로 읽기<input type="file" accept="application/pdf,.pdf" style="display:none;" onchange="ygOnPdf(this)"></label>
+    </div>
+    <div style="font-size:10px;color:var(--text3);margin-top:4px;line-height:1.5;">웹 찾기는 검색 비용이 조금 더 들어요 (한 번 찾은 건 이 기기에 저장돼서 다시 눌러도 무료). 요강 PDF는 대학 입학처에서 받은 파일을 올리면 더 정확해요.</div>
+    ${recent.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:8px;">${recent.map(r => `<button type="button" onclick="ygShowCached('${e(ygCacheKey(r.univ, r.major)).replace(/'/g, '&#39;')}')" style="min-height:32px;padding:0 10px;border-radius:999px;border:1.5px solid var(--border);background:#f8f6ff;color:var(--primary-dark);font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;">🕘 ${e(r.univ)} ${e(r.major)}</button>`).join('')}</div>` : ''}
+    <div id="ygLoading" style="display:none;padding:18px;text-align:center;"><div class="loading-spinner" style="margin:0 auto 8px;"></div><div id="ygLoadingMsg" style="font-size:12px;color:var(--text2);"></div></div>
+    <div id="ygResult" style="margin-top:10px;"></div>
+  </div>`;
+}
+
+function ygBuildPrompt(univ, major, sourceText) {
+  let track = ''; try { track = getSetukTrack(); } catch (e) {}
+  const avg = (typeof admitAvgNow === 'number' && admitAvgNow > 0) ? admitAvgNow.toFixed(2) : '모름';
+  const gy = document.getElementById('gradeYearVal')?.value || '1';
+  const src = sourceText
+    ? `아래 [요강 원문]만 근거로 쓰세요. 원문에 없는 내용은 "요강에 없음"으로 적으세요.`
+    : `웹 검색으로 찾으세요. 우선순위: ① 해당 대학 입학처의 2028학년도 대입전형 시행계획·모집요강 ② 대교협 대입정보포털 어디가(adiga.kr) ③ 언론 기사. 2028학년도 자료가 없으면 가장 최근 학년도 자료를 쓰고 year에 그 학년도를 적으세요.`;
+  return `당신은 한국 고등학교 진학 담당 교사이자 입학사정관입니다. ${univ || '(대학 미지정)'} ${major} 의 입시 정보를 정리하세요.
+${src}
+
+[학생] 고${gy} · 현재 내신 평균 ${avg}등급(5등급제, 2028학년도 대입 적용) · 계열 ${track || '미정'}
+
+[지킬 것]
+- 확인되지 않은 숫자(모집인원, 입결, 수능최저)를 지어내지 마세요. 모르면 "확인 필요"라고 적으세요.
+- 지난 입결은 9등급제 숫자예요. last_cut에 반드시 "(9등급제, ○○학년도)"처럼 기준을 적으세요.
+- fit은 5등급제 평균을 9등급 입결과 직접 비교하지 말고, 전형 성격·수능최저·권장과목까지 보고 신중하게 판단하세요.
+- 대학을 비워 두었으면 그 학과가 있는 대표 대학 3~5곳을 tracks 대신 univ_options에 넣으세요.
+
+[출력] 설명 없이 JSON 하나만:
+{
+  "univ": "대학명", "major": "모집단위명", "year": "자료 학년도(예: 2028)",
+  "tracks": [{"type":"학생부교과|학생부종합|논술|실기|정시|지역인재|기타","name":"전형명","quota":"모집인원","method":"반영 방법(교과·서류·면접 비율 등)","csat_min":"수능최저 (없으면 없음)","last_cut":"지난 입결 (기준 표시)","note":"특이사항"}],
+  "subjects": {"core": ["핵심과목"], "recommended": ["권장과목"], "note": "과목 관련 안내"},
+  "fit": {"verdict": "안정|적정|소신|상향|어려움|판단 어려움", "why": "이 학생 기준 한두 문장"},
+  "univ_options": [{"univ":"대학","why":"이유"}],
+  "checklist": ["원서 전에 꼭 확인할 것"],
+  "sources": [{"title":"출처 제목","url":"https://..."}]
+}${sourceText ? `\n\n[요강 원문]\n${sourceText}` : ''}`;
+}
+
+async function ygCallWeb(prompt) {
+  const cites = [];
+  if (selectedModel === 'claude') {
+    const tools = [{ type: 'web_search_20260318', name: 'web_search', max_uses: 6 }];
+    const messages = [{ role: 'user', content: prompt }];
+    let container = null, out = '';
+    for (let i = 0; i < 4; i++) {
+      const body = { model: AI_MODELS.claude, max_tokens: 6000, thinking: { type: 'between_tools' }, tools, messages };
+      if (container) body.container = container;
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify(body)
+      });
+      if (!r.ok) { const er = await r.json().catch(() => ({})); throw new Error(er.error?.message || 'Claude 오류'); }
+      const d = await r.json();
+      if (d.container && d.container.id) container = d.container.id;
+      (d.content || []).forEach(b => {
+        if (b.type === 'text') { out += b.text || ''; (b.citations || []).forEach(c => { if (c.url) cites.push({ title: c.title || c.url, url: c.url }); }); }
+        if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) b.content.forEach(x => { if (x.url) cites.push({ title: x.title || x.url, url: x.url, weak: true }); });
+      });
+      if (d.stop_reason !== 'pause_turn') break;
+      messages.push({ role: 'assistant', content: d.content });
+    }
+    return { text: out, cites };
+  }
+  const r = await fetch('https://api.openai.com/v1/responses', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+    body: JSON.stringify({ model: AI_MODELS.openai, tools: [{ type: 'web_search' }], input: prompt })
+  });
+  if (!r.ok) { const er = await r.json().catch(() => ({})); throw new Error(er.error?.message || 'GPT 오류'); }
+  const d = await r.json();
+  let out = d.output_text || '';
+  (d.output || []).forEach(o => (o.content || []).forEach(c => {
+    if (!d.output_text && c.text) out += c.text;
+    (c.annotations || []).forEach(a => { if (a.url) cites.push({ title: a.title || a.url, url: a.url }); });
+  }));
+  return { text: out, cites };
+}
+
+function ygParse(txt) {
+  const s = String(txt || ''); const a = s.indexOf('{'), b = s.lastIndexOf('}');
+  if (a < 0 || b <= a) throw new Error('AI 답을 표로 바꾸지 못했어요. 다시 시도해주세요.');
+  const o = JSON.parse(s.slice(a, b + 1));
+  ['tracks', 'checklist', 'sources', 'univ_options'].forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
+  if (!o.subjects || typeof o.subjects !== 'object') o.subjects = { core: [], recommended: [], note: '' };
+  if (!o.fit || typeof o.fit !== 'object') o.fit = { verdict: '', why: '' };
+  return o;
+}
+
+function ygInputs() {
+  const u = (document.getElementById('ygUniv')?.value || '').trim();
+  const m = (document.getElementById('ygMajor')?.value || '').trim();
+  return { u, m };
+}
+function ygLoading(on, msg) {
+  const ld = document.getElementById('ygLoading'); if (!ld) return;
+  ld.style.display = on ? 'block' : 'none';
+  if (msg) document.getElementById('ygLoadingMsg').textContent = msg;
+}
+
+async function ygSearchWeb() {
+  const { u, m } = ygInputs();
+  if (!m) { showToast('학과를 입력해 주세요 🙏', 'error'); return; }
+  const cached = ygCacheAll()[ygCacheKey(u, m)];
+  if (cached && cached.via === 'web') { ygRender(cached); showToast('저장해 둔 결과를 보여드려요 (다시 찾으려면 🔄)', ''); return; }
+  await ygRunWeb(u, m);
+}
+async function ygRunWeb(u, m) {
+  if (!apiKey) { showToast('API 키를 먼저 설정해주세요 🔑', 'error'); document.getElementById('apiPanel')?.classList.add('open'); return; }
+  ygLoading(true, `AI가 ${u || ''} ${m} 요강을 웹에서 찾는 중... (30초~1분)`);
+  try {
+    const { text, cites } = await ygCallWeb(ygBuildPrompt(u, m, ''));
+    const result = ygParse(text);
+    const seen = new Set(); const src = [];
+    [...result.sources, ...cites.filter(c => !c.weak), ...cites.filter(c => c.weak)].forEach(c => { if (c && c.url && /^https?:\/\//.test(c.url) && !seen.has(c.url) && src.length < 8) { seen.add(c.url); src.push({ title: c.title || c.url, url: c.url }); } });
+    result.sources = src;
+    const entry = { result, via: 'web', ts: Date.now() };
+    ygCacheSave(u, m, entry);
+    ygRender(Object.assign({ univ: u, major: m, at: new Date().toLocaleString('ko-KR') }, entry));
+  } catch (e) {
+    console.error('요강 찾기 오류', e);
+    showToast('요강 찾기 실패: ' + (e && e.message ? e.message : e), 'error');
+  } finally { ygLoading(false); }
+}
+
+async function ygOnPdf(input) {
+  const file = input.files && input.files[0]; input.value = '';
+  if (!file) return;
+  const { u, m } = ygInputs();
+  if (!m) { showToast('학과를 먼저 입력해 주세요 (요강에서 그 학과 부분을 찾아요)', 'error'); return; }
+  if (!apiKey) { showToast('API 키를 먼저 설정해주세요 🔑', 'error'); return; }
+  ygLoading(true, '요강 PDF를 이 기기 안에서 읽는 중...');
+  try {
+    const { text, pages } = await sgbExtractText(file);
+    if (text.replace(/\s/g, '').length < 200) throw new Error('글자를 거의 못 읽었어요 (스캔본일 수 있어요)');
+    // 요강은 길어서, 학과 이름·전형 관련 쪽 위주로 골라 보내요
+    const pageTexts = text.split(/\n\n/);
+    const mk = m.replace(/(학과|학부|전공)$/, '');
+    const hit = pageTexts.filter(t => (mk && t.includes(mk)) || /수능\s*최저|최저학력|전형\s*방법|반영\s*비율|모집\s*인원|권장\s*과목|핵심\s*과목/.test(t));
+    let picked = (hit.length ? hit : pageTexts).join('\n\n');
+    if (picked.length > 60000) picked = picked.slice(0, 60000);
+    ygLoading(true, `${pages}쪽 중 관련 부분을 AI가 표로 정리하는 중...`);
+    const txt = await sgbCallAI(ygBuildPrompt(u, m, picked), 6000);
+    const result = ygParse(txt);
+    result.sources = [{ title: '📎 ' + file.name + ` (${pages}쪽 PDF)`, url: '' }];
+    const entry = { result, via: 'pdf', ts: Date.now() };
+    ygCacheSave(u, m, entry);
+    ygRender(Object.assign({ univ: u, major: m, at: new Date().toLocaleString('ko-KR') }, entry));
+  } catch (e) {
+    console.error('요강 PDF 오류', e);
+    showToast('요강 PDF 읽기 실패: ' + (e && e.message ? e.message : e), 'error');
+  } finally { ygLoading(false); }
+}
+
+function ygShowCached(key) {
+  const c = ygCacheAll()[key];
+  if (!c) return;
+  const ui = document.getElementById('ygUniv'), mi = document.getElementById('ygMajor');
+  if (ui) ui.value = c.univ || ''; if (mi) mi.value = c.major || '';
+  ygRender(c);
+}
+
+function ygRender(entry) {
+  const box = document.getElementById('ygResult'); if (!box) return;
+  const e = escapeHTML, r = entry.result;
+  const th = 'padding:6px 8px;border:1px solid #e4def2;background:#f3effa;font-size:11px;text-align:left;white-space:nowrap;';
+  const td = 'padding:6px 8px;border:1px solid #eee;font-size:11px;line-height:1.55;vertical-align:top;';
+  const vCol = { 안정: '#048a6c', 적정: '#38a3a5', 소신: '#e08030', 상향: '#c0392b', 어려움: '#888' }[r.fit.verdict] || '#7c5cbf';
+  const chips = (list, col) => (list || []).map(s => `<span style="display:inline-block;margin:0 4px 4px 0;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1.5px solid ${col}55;color:${col};background:#fff;">${e(s)}</span>`).join('');
+  const isOld = r.year && !/2028/.test(String(r.year));
+  box.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <span style="font-size:13px;font-weight:900;color:var(--text);">${e(r.univ || entry.univ)} ${e(r.major || entry.major)}</span>
+      <span style="font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:${isOld ? '#fff4e5' : 'var(--primary-bg)'};color:${isOld ? '#b45309' : 'var(--primary-dark)'};">${e(r.year || '학년도 확인 필요')}학년도 자료${isOld ? ' · 2028 아님 주의' : ''}</span>
+      <span style="font-size:10px;color:var(--text3);">${entry.via === 'pdf' ? '📎 요강 PDF' : '🔎 웹 검색'} · ${e(entry.at || '')}</span>
+      ${entry.via === 'web' ? `<button type="button" onclick="ygRunWeb(${JSON.stringify(entry.univ || '').replace(/"/g, '&quot;')}, ${JSON.stringify(entry.major || '').replace(/"/g, '&quot;')})" style="margin-left:auto;min-height:32px;padding:0 10px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;">🔄 다시 찾기</button>` : ''}
+    </div>
+    ${r.fit.verdict ? `<div style="border-left:4px solid ${vCol};background:#fafafa;border-radius:0 10px 10px 0;padding:8px 12px;margin-bottom:10px;"><b style="color:${vCol};font-size:13px;">${e(r.fit.verdict)}</b> <span style="font-size:12px;color:var(--text2);">${e(r.fit.why || '')}</span></div>` : ''}
+    ${r.tracks.length ? `<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;min-width:620px;"><thead><tr><th style="${th}">유형</th><th style="${th}">전형</th><th style="${th}">인원</th><th style="${th}">반영 방법</th><th style="${th}">수능최저</th><th style="${th}">지난 입결</th></tr></thead><tbody>${
+      r.tracks.map(t => `<tr><td style="${td}font-weight:700;color:#5e40a6;">${e(t.type)}</td><td style="${td}font-weight:700;">${e(t.name)}${t.note ? `<div style="font-size:10px;color:#9e8fb8;font-weight:500;">${e(t.note)}</div>` : ''}</td><td style="${td}">${e(t.quota || '')}</td><td style="${td}">${e(t.method || '')}</td><td style="${td}">${e(t.csat_min || '')}</td><td style="${td}">${e(t.last_cut || '')}</td></tr>`).join('')
+    }</tbody></table></div>` : ''}
+    ${r.univ_options.length ? `<div style="margin-top:8px;font-size:11px;font-weight:800;color:var(--text);">🏫 이 학과가 있는 대학</div>${r.univ_options.map(o => `<div style="font-size:11px;line-height:1.6;">• <b>${e(o.univ)}</b> — ${e(o.why || '')}</div>`).join('')}` : ''}
+    ${(r.subjects.core || []).length || (r.subjects.recommended || []).length ? `<div style="margin-top:10px;"><div style="font-size:11px;font-weight:800;color:var(--text);margin-bottom:4px;">📘 전공 연계 과목</div>
+      ${(r.subjects.core || []).length ? `<div style="font-size:10.5px;color:#c0392b;font-weight:800;margin-bottom:2px;">핵심</div>${chips(r.subjects.core, '#c0392b')}` : ''}
+      ${(r.subjects.recommended || []).length ? `<div style="font-size:10.5px;color:#7c5cbf;font-weight:800;margin-bottom:2px;">권장</div>${chips(r.subjects.recommended, '#7c5cbf')}` : ''}
+      ${r.subjects.note ? `<div style="font-size:11px;color:var(--text2);">${e(r.subjects.note)}</div>` : ''}</div>` : ''}
+    ${r.checklist.length ? `<div style="margin-top:10px;background:#fff8e6;border-radius:8px;padding:8px 12px;"><div style="font-size:11px;font-weight:800;color:#b45309;margin-bottom:2px;">✅ 원서 전에 꼭 확인</div>${r.checklist.map(c => `<div style="font-size:11px;line-height:1.6;">• ${e(c)}</div>`).join('')}</div>` : ''}
+    ${r.sources.length ? `<div style="margin-top:10px;font-size:10.5px;color:var(--text3);"><b>출처</b> ${r.sources.map(s => s.url ? `<a href="${e(s.url)}" target="_blank" rel="noopener" style="color:var(--primary-dark);margin-right:8px;">${e(String(s.title).slice(0, 40))}</a>` : `<span style="margin-right:8px;">${e(s.title)}</span>`).join('')}</div>` : ''}
+    <div style="font-size:10px;color:#b45309;margin-top:6px;">⚠️ AI가 정리한 참고 자료예요. 원서 전에는 반드시 대학 모집요강 원문과 어디가에서 확인하세요.</div>`;
+}
+
+// 진학·입시 탭이 그려진 뒤에 시나리오 + 요강 찾기를 '기준' 안내 바로 아래에 끼워 넣음 (기존 함수는 그대로)
+(function () {
+  if (typeof renderAdmitTab !== 'function') return;
+  const _orig = renderAdmitTab;
+  renderAdmitTab = function () {
+    try { ygLastSlots = arguments[0] || []; } catch (e) {}
+    const r = _orig.apply(this, arguments);
+    try {
+      const sc = document.getElementById('statContent');
+      const anchor = sc && [...sc.querySelectorAll('span')].find(s => /📌 기준:/.test(s.textContent));
+      const host = anchor ? anchor.parentElement : null;
+      if (host) host.insertAdjacentHTML('afterend', ygScenarioHTML(admitAvgNow) + ygSearchCardHTML());
+    } catch (e) { console.warn('입시요강 카드 표시 실패', e); }
+    return r;
+  };
+})();
+</script>
 </body>
 </html>
