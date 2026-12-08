@@ -642,6 +642,7 @@ textarea{resize:vertical;}
       <div style="padding:10px 18px;border-top:1px solid #e5e7eb;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;flex-shrink:0;">
         <button onclick="acClearSaved()" style="padding:8px 14px;border-radius:8px;border:1px solid #e5e7eb;background:white;font-size:12px;color:#6b7280;cursor:pointer;min-height:44px;">🗑 가져온 자료 지우기</button>
         <button onclick="closeAcLoadPopup()" style="padding:8px 18px;border-radius:8px;border:1px solid #e5e7eb;background:white;font-size:12px;color:#374151;cursor:pointer;min-height:44px;">닫기</button>
+        <button onclick="acApplyClose()" style="padding:8px 18px;border-radius:8px;border:none;background:#9B8EC4;color:white;font-size:12px;font-weight:700;cursor:pointer;min-height:44px;">✅ 적용하고 닫기</button>
       </div>
     </div>
   </div>
@@ -19788,6 +19789,17 @@ tick();setInterval(tick,700);
   }
   wrap('openAcLoadPopup','ac-gas-input',window._gasAuto.ac);
   wrap('openCsLoadPopup','cs-gas-input',window._gasAuto.cs);
+  /* ✅ 적용하고 닫기 (액티비티체크 팝업): 보낼 칸 선택은 이미 바로 저장돼요. 담임 화면을 새로 그리고, 칸별 건수를 알려 줘요 */
+  window.acApplyClose=function(){
+    var by={'자율':0,'진로':0,'행발':0,'안보냄':0},n=0;
+    try{var st=acLoad(),gv=st.students||{};Object.keys(gv).forEach(function(k){(gv[k]||[]).forEach(function(e){var d=acDestOf(e);by[d]=(by[d]||0)+1;n++;});});}catch(e){}
+    try{closeAcLoadPopup();}catch(e){}
+    try{if(typeof dRenderAcSection==='function')dRenderAcSection();}catch(e){}
+    var t=document.createElement('div');
+    t.textContent=n?('✅ 적용했어요 · 자율 '+by['자율']+'건 · 진로 '+by['진로']+'건 · 행발 '+by['행발']+'건 — 담임 화면에서 학생을 고르면 보여요'):'가져온 활동 자체점검 자료가 없어요. 먼저 불러오기를 눌러 주세요.';
+    t.style.cssText='position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99999;background:#6b5fa0;color:white;padding:11px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:92vw;text-align:center;';
+    document.body.appendChild(t);setTimeout(function(){t.remove();},3500);
+  };
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
