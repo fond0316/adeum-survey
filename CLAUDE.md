@@ -236,6 +236,7 @@
 | 사용자 등록부 (공용) | 여러 앱 (`Cheon-R-registry-GAS.gs`) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
 | ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@22 기준) |
 | 학년부보드 | `Cheon-R-grade-board.html` | `gas/grade-board/` | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` (@1 기준) |
+| 수행평가 서명부 | `Cheon-R-student-score-signbook.html` | `gas/student-score-signbook/` | `1PNAYICx1nrD4CPpTyEUZ2Xug9LjC7YOOoc9nYxhcxtqvbhgBCFgx-WHB` | `AKfycbyb_zKdBHWbBU8RC04Ckn-k6V-vKLnMFtVAlo9tgPi1F9bx9APnV1NAC5nxCc7Ak6sV6A` (@1 기준) |
 
 ## 📌 Claude가 먼저 알려줄 것 (아듬샘은 기억 안 해도 됨)
 - 앱 GAS 작업을 시작할 때 docs/앱-GAS-목록.md에 스크립트 ID가 비어 있으면: "그 앱 시트 → 확장 프로그램 → Apps Script → 편집기 주소창을 통째로 복사해서 붙여 주세요"라고 안내하고, 주소에서 ID를 뽑아 표를 채운다.

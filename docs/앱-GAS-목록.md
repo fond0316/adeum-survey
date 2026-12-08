@@ -14,6 +14,7 @@
 | CLASS BOARD | `Cheon-R-class-board.html`, `-admin.html` | Cheon_R_CLASS BOARD 2026(1-4) | ✅ | | | 등록부 주소만 | 높음 | |
 | ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | Cheon-R-activity-check-생기부점검 활동기록어플 | ✅ (`gas/activity-check/`) | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | @21 `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` | 등록부 주소만 | 확정 | clasp 등록 완료 · 생기부연동 파일은 아듬샘 시트 전용으로 메인 프로젝트에 같이 있음 |
 | 학년부보드 | `Cheon-R-grade-board.html` | (아듬샘 학년부보드 시트) | ✅ (`gas/grade-board/`, 루트 .gs 없음) | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | @1 `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` | 없음 (?gas=) | 확정 | 2026-12-04 아듬샘이 주소 알려줌 · clasp clone만 함 (push·배포 안 함) |
+| 수행평가 서명부 | `Cheon-R-student-score-signbook.html` | Cheon-R-student-score-signbook | ✅ (루트 `.gs` + `gas/student-score-signbook/`) | `1PNAYICx1nrD4CPpTyEUZ2Xug9LjC7YOOoc9nYxhcxtqvbhgBCFgx-WHB` | @1 `AKfycbyb_zKdBHWbBU8RC04Ckn-k6V-vKLnMFtVAlo9tgPi1F9bx9APnV1NAC5nxCc7Ak6sV6A` | 없음 (?gas=) | 확정 | 2026-12-08 Claude가 clasp로 시트·스크립트 새로 만들고 첫 배포 |
 | 학부모상담예약 | `Cheon-R-consult-booking-2026.html` | Cheon-R-consult-booking-학부모상담-2026 | ✅ | | | 등록부 주소만 | 높음 | |
 | KCSAT 감독 호출 보드 | `Cheon-R-KCSAT-call-board.html` | 시트 2개: Cheon-R-KCSAT-call-board / Cheon-R-KCSAT-call-board(해성교무공용 2026) | ✅ | | | 등록부 주소만 | 보통 | 확인 필요: 지금 쓰는 시트가 어느 쪽인지 |
 | 진로 | `Cheon-R-career.html` | Cheon_R_career | ✅ | | | 없음 | 높음 | |
