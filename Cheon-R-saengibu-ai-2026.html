@@ -20404,6 +20404,171 @@ window.openChecker=function(){
     return r;};
 })();
 </script>
+<!-- ══ [점검기 결과 받기] 🔎 생기부 점검기에서 고친 글을 #chk=CHK2:… 로 받아 저장 (추가만) ══ -->
+<div id="chk-recv-modal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10060;padding:16px;">
+  <div style="background:white;border-radius:16px;width:520px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
+    <div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+      <span style="font-size:15px;font-weight:700;color:#111;">🔎 점검기 결과 받기</span>
+      <button onclick="_chkRecvClose()" style="border:none;background:none;font-size:20px;color:#9ca3af;cursor:pointer;line-height:1;padding:4px 8px;min-width:44px;min-height:44px;">×</button>
+    </div>
+    <div id="chk-recv-body" style="flex:1;overflow-y:auto;padding:16px 18px;font-size:13px;color:#374151;line-height:1.7;"></div>
+    <div style="padding:12px 18px;border-top:1px solid #e5e7eb;display:flex;gap:8px;justify-content:flex-end;flex-shrink:0;">
+      <button onclick="_chkRecvClose()" style="padding:10px 16px;min-height:44px;border-radius:10px;border:1px solid #d1d5db;background:white;color:#374151;font-weight:700;cursor:pointer;font-family:inherit;">취소</button>
+      <button id="chk-recv-go" onclick="_chkRecvApply()" style="padding:10px 18px;min-height:44px;border-radius:10px;border:none;background:#9B8EC4;color:white;font-weight:700;cursor:pointer;font-family:inherit;">받기</button>
+    </div>
+  </div>
+</div>
+<script>
+/* ══ [점검기 결과 받기] ══
+   - 주소 뒤 #chk=CHK2:base64(UTF-8 JSON) 을 읽고 바로 주소에서 지움
+   - JSON: {app:"생기부점검기",v:2,sets:[{kind:"g"|"d"|"c",key,subj,cls,tab,ci,label,items:[{no,base,text}]}]}
+   - 학생마다: 지금 글==점검 결과 → 같음(건너뜀) / 지금 글==base(보낼 때 글) → 바꿈 / 그 밖 → 바뀜(어플에서 고친 글이라 건너뜀)
+   - 최종 확정 학생은 기본 건너뜀(체크하면 덮어쓰고 확정은 유지)
+   - [받기]: 해당 키 백업 JSON 내려받기 → 저장(동기화가 감지해서 올림) → 새로고침 */
+(function(){
+  var pending=null;
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function norm(x){return String(x==null?'':x).replace(/\r\n?/g,'\n').trim();}
+  function decode(code){
+    code=String(code||'').trim();
+    if(code.indexOf('CHK2:')!==0)throw new Error('점검기 코드 형식이 아니에요 (CHK2 아님)');
+    var b=code.slice(5).replace(/\s+/g,'').replace(/-/g,'+').replace(/_/g,'/');
+    while(b.length%4)b+='=';
+    var bin=atob(b),u=new Uint8Array(bin.length);
+    for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    var o=JSON.parse(new TextDecoder('utf-8').decode(u));
+    if(!o||!Array.isArray(o.sets))throw new Error('받을 묶음이 없어요');
+    return o;
+  }
+  function readKey(cache,k){
+    if(!(k in cache)){var raw=localStorage.getItem(k);cache[k]={raw:raw,obj:raw?JSON.parse(raw):null};}
+    return cache[k];
+  }
+  /* 학생 칸 찾기 → {stu,get,set,isFin,keepFin,name} */
+  function slot(set,obj,no){
+    var i=Number(no)-1;if(!(i>=0)||!obj)return null;
+    if(set.kind==='g'){
+      var c=obj[set.subj]&&obj[set.subj][set.cls];var s=c&&c.list&&c.list[i];if(!s)return null;
+      return {name:s.name,get:function(){return s.result;},set:function(t,fin){s.result=t;if(fin)s.finalText=t;},
+        fin:!!(s.result&&s.finalText!=null&&s.finalText===s.result)};
+    }
+    if(set.kind==='d'){
+      var d=Array.isArray(obj)?obj[i]:null;if(!d||!set.tab)return null;
+      return {name:d.name,get:function(){return d.results?d.results[set.tab]:'';},
+        set:function(t,fin){if(!d.results)d.results={};d.results[set.tab]=t;if(fin){if(!d.finalT)d.finalT={};d.finalT[set.tab]=t;}},
+        fin:!!(d.results&&d.results[set.tab]&&d.finalT&&d.finalT[set.tab]!=null&&d.finalT[set.tab]===d.results[set.tab])};
+    }
+    if(set.kind==='c'){
+      var cl=Array.isArray(obj)?obj[Number(set.ci)]:null;var st=cl&&cl.students&&cl.students[i];if(!st)return null;
+      return {name:st.name,get:function(){return st.result;},set:function(t){st.result=t;},fin:!!(st.final&&st.result)};
+    }
+    return null;
+  }
+  var KIND={g:'교과',d:'담임',c:'동아리'},TAB={jaeyul:'자율',jinro:'진로',haengbal:'행발'};
+  function setLabel(set,obj){
+    if(set.label)return set.label;
+    if(set.kind==='g')return '교과 · '+(set.subj||'')+' '+(set.cls||'');
+    if(set.kind==='d')return '담임 · '+(TAB[set.tab]||set.tab||'');
+    var cl=Array.isArray(obj)?obj[Number(set.ci)]:null;return '동아리 · '+((cl&&cl.name)||('#'+set.ci));
+  }
+  function analyze(data){
+    var cache={},rows=[];
+    data.sets.forEach(function(set){
+      var r={set:set,label:'',chg:[],same:0,moved:[],fin:[],miss:0},ent;
+      try{ent=readKey(cache,set.key);}catch(e){ent={obj:null};}
+      r.label=setLabel(set,ent.obj);
+      (set.items||[]).forEach(function(it){
+        var sl=slot(set,ent.obj,it.no);
+        if(!sl){r.miss++;return;}
+        var cur=norm(sl.get()),txt=norm(it.text),base=norm(it.base);
+        var nm=it.no+'번 '+(sl.name||'');
+        if(!txt||cur===txt){r.same++;return;}
+        if(cur!==base){r.moved.push(nm);return;}
+        if(sl.fin){r.fin.push({sl:sl,text:it.text,nm:nm});return;}
+        r.chg.push({sl:sl,text:it.text,nm:nm});
+      });
+      rows.push(r);
+    });
+    return {cache:cache,rows:rows};
+  }
+  function render(){
+    var a=pending.an,finN=0,chgN=0,h='';
+    h+='<div style="font-size:12px;color:#6b7280;margin-bottom:10px;">보낼 때 글과 지금 글을 비교해서, 그대로인 학생만 점검 결과로 바꿔요. 같은 결과를 두 번 받아도 겹치지 않아요.</div>';
+    h+='<table style="width:100%;border-collapse:collapse;font-size:12.5px;"><tr style="background:#F4F2FA;color:#6b5fa0;"><th style="text-align:left;padding:6px 8px;">묶음</th><th style="padding:6px;">바꿀</th><th style="padding:6px;">같음</th><th style="padding:6px;">바뀜</th><th style="padding:6px;">확정</th></tr>';
+    a.rows.forEach(function(r){
+      chgN+=r.chg.length;finN+=r.fin.length;
+      h+='<tr style="border-bottom:1px solid #f0eef7;"><td style="padding:6px 8px;font-weight:700;">'+esc(r.label)+(r.miss?'<div style="font-size:11px;color:#dc2626;font-weight:400;">학생 칸을 못 찾음 '+r.miss+'명</div>':'')+'</td>'
+        +'<td style="text-align:center;color:#6b5fa0;font-weight:700;">'+r.chg.length+'명</td><td style="text-align:center;">'+r.same+'명</td>'
+        +'<td style="text-align:center;color:'+(r.moved.length?'#b45309':'#9ca3af')+';">'+r.moved.length+'명</td><td style="text-align:center;color:#9ca3af;">'+r.fin.length+'명</td></tr>';
+    });
+    h+='</table>';
+    var mv=[];a.rows.forEach(function(r){r.moved.forEach(function(n){mv.push(r.label+' · '+n);});});
+    if(mv.length)h+='<details style="margin-top:10px;"><summary style="cursor:pointer;color:#b45309;font-weight:700;">바뀜 '+mv.length+'명 — 어플에서 고친 글이라 건너뛰어요</summary><div style="font-size:12px;color:#6b7280;margin-top:6px;">'+mv.map(esc).join('<br>')+'</div></details>';
+    if(finN)h+='<label style="display:flex;gap:8px;align-items:center;margin-top:10px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;cursor:pointer;"><input type="checkbox" id="chk-recv-fin" onchange="_chkRecvCount()" style="width:18px;height:18px;"> 🔒 최종 확정한 학생 '+finN+'명도 덮어쓰기 (확정은 유지)</label>';
+    h+='<div style="margin-top:12px;font-size:12px;color:#6b7280;">💾 받기 전에 지금 자료를 백업 파일로 내려받아요.<br>⚠️ 생기부 AI가 열린 다른 탭(창)은 닫아 주세요. 다른 탭이 나중에 저장하면 받은 글을 덮어쓸 수 있어요.</div>';
+    document.getElementById('chk-recv-body').innerHTML=h;
+    window._chkRecvCount();
+  }
+  window._chkRecvCount=function(){
+    var a=pending&&pending.an;if(!a)return;
+    var f=document.getElementById('chk-recv-fin'),n=0;
+    a.rows.forEach(function(r){n+=r.chg.length+(f&&f.checked?r.fin.length:0);});
+    var b=document.getElementById('chk-recv-go');
+    b.textContent=n?('받기 ('+n+'명)'):'바꿀 학생 없음';b.disabled=!n;b.style.opacity=n?'1':'.5';b.style.cursor=n?'pointer':'default';
+  };
+  window._chkRecvClose=function(){pending=null;document.getElementById('chk-recv-modal').style.display='none';};
+  function backup(keys){
+    try{
+      var o={};keys.forEach(function(k){o[k]=localStorage.getItem(k);});
+      var blob=new Blob([JSON.stringify({v:1,keys:o})],{type:'application/json'});
+      var d=new Date(),p=function(x){return String(x).padStart(2,'0');};
+      var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+      a.download='생기부AI_점검기받기전_백업_'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes())+'.json';
+      document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1000);
+    }catch(e){}
+  }
+  window._chkRecvApply=function(){
+    var a=pending&&pending.an;if(!a)return;
+    var f=document.getElementById('chk-recv-fin'),withFin=!!(f&&f.checked),n=0,keys={};
+    a.rows.forEach(function(r){
+      var list=r.chg.concat(withFin?r.fin:[]);
+      if(list.length)keys[r.set.key]=1;
+    });
+    keys=Object.keys(keys);if(!keys.length)return;
+    backup(keys);
+    a.rows.forEach(function(r){
+      r.chg.forEach(function(x){x.sl.set(x.text,false);n++;});
+      if(withFin)r.fin.forEach(function(x){x.sl.set(x.text,true);n++;});
+    });
+    try{
+      keys.forEach(function(k){localStorage.setItem(k,JSON.stringify(a.cache[k].obj));});
+    }catch(e){alert('저장하지 못했어요: '+e.message+'\n내려받은 백업 파일은 그대로 있어요.');return;}
+    var msg='🔎 점검기 결과 '+n+'명을 받아 저장했어요.';
+    var done=function(extra){try{sessionStorage.setItem('saengiboo_sync_toast',msg+(extra||''));}catch(e){}setTimeout(function(){location.reload();},1200);}; // 백업 파일 내려받기가 끝날 틈을 두고 새로고침
+    var b=document.getElementById('chk-recv-go');b.disabled=true;b.textContent='저장 중…';
+    var st=typeof window._syncState==='function'?window._syncState():{on:false};
+    if(st.on&&!st.conflict&&typeof window._syncUploadNow==='function'){
+      b.textContent='시트에 올리는 중…';
+      Promise.resolve(window._syncUploadNow()).then(function(ok){done(ok?'\n☁️ 시트에도 올렸어요.':'\n☁️ 시트 올리기는 다음에 자동으로 다시 해요.');},function(){done('\n☁️ 시트 올리기는 다음에 자동으로 다시 해요.');});
+    }else done('');
+  };
+  window._chkReceive=function(code){
+    var data;
+    try{data=decode(code);}catch(e){alert('🔎 점검기 결과를 읽지 못했어요.\n'+e.message);return;}
+    pending={data:data,an:analyze(data)};
+    render();
+    document.getElementById('chk-recv-modal').style.display='flex';
+  };
+  function boot(){
+    var h=location.hash||'',m=/[#&]chk=([^&]*)/.exec(h);if(!m)return;
+    var code=m[1];try{code=decodeURIComponent(code);}catch(e){}
+    try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+    setTimeout(function(){window._chkReceive(code);},600);
+  }
+  boot();
+  window.addEventListener('hashchange',boot); // 이미 열린 탭에 주소만 바뀌어 들어온 경우
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
