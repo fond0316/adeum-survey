@@ -45,8 +45,63 @@ async function loadSync(){
   }
   throw lastErr||new Error("불러오지 못했어요");
 }
+
+/* ── 아듬샘 계정 저장 (claude.ai 저장소, 본인만 볼 수 있는 칸) ──
+   고친 글·Claude 수정안·반영 내용을 결과(srcId)마다 문서 하나로 자동 저장. 꺼도 남고 다른 PC에서도 이어서 작업 */
+var CLOUD={db:null,uid:"",dirty:{},timer:null,state:"",at:0};
+function cloudDocId(id){return "w_"+String(id).replace(/[^0-9A-Za-z가-힣_-]/g,"_").slice(0,120);}
+function cloudBadge(){var el=document.getElementById("cloudBadge");
+  if(!el){var v=document.querySelector(".ver");if(!v)return;el=document.createElement("span");el.id="cloudBadge";el.style.cssText="font-size:11px;color:#8a83a3;margin-left:6px";v.parentNode.insertBefore(el,v.nextSibling);}
+  var t=CLOUD.at?new Date(CLOUD.at):null,hm=t?String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0"):"";
+  el.textContent=CLOUD.state==="saving"?"☁️ 저장 중…":CLOUD.state==="saved"?"☁️ 자동 저장됨 "+hm:CLOUD.state==="off"?"⚠️ 계정 저장 안 됨 (이 브라우저에만 저장)":CLOUD.state==="err"?"⚠️ 계정 저장 실패 · 다시 시도해요":"";}
+async function cloudInit(){
+  if(CLOUD.db)return true;
+  try{var db=await window.claude.use("db"),us=await window.claude.use("user");
+    if(!db||!us){CLOUD.state="off";cloudBadge();return false;}
+    CLOUD.uid=await us.id();CLOUD.db=db;return true;}
+  catch(e){CLOUD.state="off";cloudBadge();return false;}
+}
+function cloudCol(){return CLOUD.db.collection("data/users/"+CLOUD.uid);}
+async function cloudLoad(){
+  if(!(await cloudInit()))return;
+  var done=false,to=new Promise(function(r){setTimeout(function(){r(null);},10000);});
+  try{var snap=await Promise.race([cloudCol().get(),to]);if(!snap){toast("계정 저장소 응답이 늦어요. 이 브라우저 저장본으로 열었어요");return;}
+    W.t=W.t||{};
+    (snap.docs||[]).forEach(function(d){var o=d.data()||{};
+      if(d.id==="meta"){if(o.last&&!W.last)W.last=o.last;return;}
+      var id=o.srcId;if(!id)return;
+      if(!W.t[id]||(o.t||0)>W.t[id]){ // 계정 쪽이 더 최신이면 가져오기
+        if(o.work)W.work[id]=o.work;else delete W.work[id];
+        if(o.ai)W.ai[id]=o.ai;else delete W.ai[id];
+        if(o.snap)W.snap[id]=o.snap;else delete W.snap[id];
+        W.t[id]=o.t||0;}
+      else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
+    saveWLocal();CLOUD.state=CLOUD.state||"saved";CLOUD.at=CLOUD.at||Date.now();cloudBadge();
+    if(Object.keys(CLOUD.dirty).length)cloudFlush();
+  }catch(e){CLOUD.state="err";cloudBadge();}
+}
+async function cloudFlush(){
+  CLOUD.timer=null;if(!(await cloudInit()))return;
+  var ids=Object.keys(CLOUD.dirty);if(!ids.length)return;CLOUD.dirty={};
+  CLOUD.state="saving";cloudBadge();
+  try{
+    for(var i=0;i<ids.length;i++){var id=ids[i];
+      await cloudCol().doc(cloudDocId(id)).set({srcId:id,t:(W.t&&W.t[id])||Date.now(),work:W.work[id]||null,ai:W.ai[id]||null,snap:W.snap[id]||null});}
+    if(W.last)await cloudCol().doc("meta").set({last:W.last});
+    CLOUD.state="saved";CLOUD.at=Date.now();cloudBadge();
+  }catch(e){ids.forEach(function(id){CLOUD.dirty[id]=1;});CLOUD.state="err";cloudBadge();
+    if(!CLOUD.timer)CLOUD.timer=setTimeout(cloudFlush,15000);}
+}
+function saveW(){
+  var id=S&&S.srcId;W.t=W.t||{};
+  if(id){W.t[id]=Date.now();CLOUD.dirty[id]=1;}
+  saveWLocal();
+  if(CLOUD.timer)clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(cloudFlush,1500);
+}
+window.addEventListener("pagehide",function(){if(Object.keys(CLOUD.dirty).length)cloudFlush();});
 async function init(isReload){
   status("불러오는 중…");
+  status("계정에 저장해 둔 작업을 불러오는 중…");await cloudLoad();
   try{APP=await loadSync();SYNC.msg="";var m=SYNC.modified?new Date(SYNC.modified):null;SYNC.at=m?(m.getMonth()+1)+"/"+m.getDate()+" "+String(m.getHours()).padStart(2,"0")+":"+String(m.getMinutes()).padStart(2,"0")+" 동기화본":"";}
   catch(e){
     APP={};var c=e&&e.code;

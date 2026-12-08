@@ -48,6 +48,9 @@ rep('var src=srcById(S.srcId);XLSX.writeFile(wb,safeName("점검_"+KIND_LABEL[S.
 rep('saveBlob(blob,x.fileName.replace(/\\.xlsx$/i,"")+"_점검.xlsx");toast("⬇️ "+w.length+"명 채워서 내려받았어요");',
     'saveBlob(blob,x.fileName.replace(/\\.xlsx$/i,"")+"_점검.xlsx");')
 rep('''window.addEventListener("storage",function(e){if(e.key&&/^(saengiboo_v5_data_|damin_v2_students_|club_v1_data_)/.test(e.key))toast("생기부어플 결과가 바뀌었어요. 🔄 다시 불러오기를 눌러 주세요");});\n''','')
+# saveW → 이 브라우저 저장(saveWLocal) + 계정 저장(extra.js의 saveW)
+rep('function saveW(){try{localStorage.setItem("adum_checker_v1",JSON.stringify(W));}catch(e){toast("⚠️ 저장 공간이 부족해요");}}',
+    'function saveWLocal(){try{localStorage.setItem("adum_checker_v1",JSON.stringify(W));}catch(e){toast("⚠️ 저장 공간이 부족해요");}}')
 # init replaced
 old_init=s[s.index('function init(){'):s.index('init();\n</script>')]
 new_init=open(EXTRA).read()
