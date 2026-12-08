@@ -20173,6 +20173,140 @@ window.openChecker=function(){
   window._syncUploadNow().then(function(ok){if(!ok&&window._syncState().dirty){try{alert("올리기가 끝나지 않았어요. 점검기에는 마지막으로 올린 자료까지만 보여요.");}catch(e){}}go();},function(){go();});
 };
 </script>
+<!-- ══ [수업활동 파일 한 번에 올리기] 여러 엑셀을 한꺼번에 끌어다 놓으면 파일마다 반·활동(스타터발표·문제발표·독서탐구보고서)을 알아내 미리보기 → 체크된 것만 기존 업로드 기능으로 각 반에 넣음 (추가만) ══ -->
+<script>
+(function(){
+  var TYPES={starter:{n:"스타터발표",fn:"uploadStarterExcel",c:"#2563eb"},problem:{n:"문제발표",fn:"uploadProblemExcel",c:"#7c3aed"},reading:{n:"독서탐구보고서",fn:"uploadReportExcel",c:"#0891b2"},extra:{n:"추가발표",fn:"",c:"#db2777"}};
+  var EXTRA_NAME="추가발표";
+  /* 과목별 추가발표 내용: 공통수학1=독서탐구 추가 발표, 공통수학2=로고디자인·인생그래프그리기 수행평가 추가 발표 */
+  function extraText(date){var sj=String(curName||"").replace(/\s/g,""),d=date?" "+date+"에":"";
+    if(/공통수학2/.test(sj))return "수행평가(로고 디자인, 인생 그래프 그리기) 추가 발표자로 선정되어"+d+" 학급 앞에서 수행평가 결과물을 약 5~10분간 추가 발표함. 기존 수행평가 자료를 보완하고 추가 자료를 더해 발표를 준비함.";
+    return "수학 탐구 기반 독서 추가 발표자로 선정되어"+d+" 학급 앞에서 독서탐구보고서 내용을 약 5~10분간 추가 발표함. 기존 수행평가 자료를 보완하고 추가 자료를 더해 발표를 준비함.";}
+  /* 추가발표자 명단(반|번호|이름|발표날짜 묶음이 옆으로 여러 개) → [{cls,num,name,date}] */
+  function parseExtra(data,hi){var head=data[hi].map(function(c){return String(c||"").replace(/\s/g,"");}),blocks=[];
+    for(var j=0;j<head.length;j++)if(head[j]==="반")blocks.push(j);
+    var out=[];data.slice(hi+1).forEach(function(r){blocks.forEach(function(j){var c=String(r[j]||"").trim(),n=parseInt(r[j+1]),nm=String(r[j+2]||"").trim(),d=String(r[j+3]||"").trim();
+      if(/^\d+$/.test(c)&&n>0&&nm)out.push({cls:"1-"+Number(c),num:n,name:nm,date:d});});});return out;}
+  function applyExtra(x){
+    var by={},log=[];x.list.forEach(function(e){(by[e.cls]=by[e.cls]||[]).push(e);});
+    var cls=[];try{cls=getClasses(curName);}catch(e){}
+    Object.keys(by).sort().forEach(function(c){
+      if(cls.length&&cls.indexOf(c)<0){log.push("⚠️ "+c+" 추가발표 — 지금 과목에 이 반이 없어요");return;}
+      var cd=getClsData(c),put=0,miss=[];
+      cd.list.forEach(function(stu){ensureActsInit(stu);var a=stu.input.classActs.acts.find(function(y){return y.type==="custom"&&y.name===EXTRA_NAME;});
+        if(!a){a={id:"custom_extra_"+c,type:"custom",name:EXTRA_NAME,on:false,content:"",files:[]};stu.input.classActs.acts.push(a);}});
+      by[c].forEach(function(e){var stu=cd.list[e.num-1];if(!stu){miss.push(e.num+"번 "+e.name);return;}
+        if(stu.name&&stu.name.replace(/\s/g,"")!==e.name.replace(/\s/g,"")){miss.push(e.num+"번 "+e.name+"(앱엔 "+stu.name+")");return;}
+        if(!stu.name)stu.name=e.name;
+        var a=stu.input.classActs.acts.find(function(y){return y.type==="custom"&&y.name===EXTRA_NAME;});
+        if(!a.content)a.content=extraText(e.date);
+        a.on=true;put++;});
+      log.push((miss.length?"⚠️ ":"✓ ")+c+" 추가발표 — "+put+"명 켬"+(miss.length?" · 못 맞춘 학생: "+miss.join(", "):""));
+    });
+    return log;
+  }
+  var items=[];
+  function $(id){return document.getElementById(id);}
+  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function readWb(file){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(e){try{res(XLSX.read(e.target.result,{type:"binary"}));}catch(err){rej(err);}};r.onerror=rej;r.readAsBinaryString(file);});}
+  function analyze(file,wb){
+    var it={file:file,name:file.name,type:"",cls:"",rows:0,on:false,why:""};
+    var nm=file.name.normalize("NFC");
+    var sn=wb.SheetNames.find(function(n){return n.indexOf("보고서")>=0||n.indexOf("데이터")>=0;})||wb.SheetNames[0];
+    var data=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:""});
+    var hi=-1,head="";
+    for(var i=0;i<Math.min(5,data.length);i++){var h=data[i].map(function(c){return String(c||"").replace(/\s/g,"");}).join("|");if(h.indexOf("이름")>=0){hi=i;head=h;break;}}
+    if(hi<0){it.why="이름 칸을 못 찾음";return it;}
+    var hd0=String(data[0].join(" "));
+    if(head.indexOf("발표날짜")>=0){it.type="extra";it.list=parseExtra(data,hi);it.rows=it.list.length;
+      var cs={};it.list.forEach(function(e){cs[e.cls]=1;});it.cls=Object.keys(cs).sort().map(function(c){return c.split("-")[1];}).join("·")+"반";
+      it.why="";it.on=it.rows>0;return it;}
+    if(head.indexOf("도서명")>=0)it.type="reading";
+    else if(head.indexOf("준비과정")>=0||head.indexOf("문항번호")>=0)it.type="problem";
+    else if(head.indexOf("스타터")>=0||head.indexOf("선정한이유")>=0||nm.indexOf("스타터")>=0)it.type="starter";
+    else if(nm.indexOf("문제")>=0&&nm.indexOf("발표")>=0)it.type="problem";
+    if(!it.type){it.why="어떤 활동인지 모르겠어요";return it;}
+    var body=data.slice(hi+1).filter(function(r){return r&&r.some(function(c){return String(c).trim();});});
+    it.rows=body.length;
+    /* 반: 파일 이름 끝의 1-1 → 없으면 학번(10101)에서 */
+    var m=nm.replace(/\.xlsx?$/i,"").match(/(\d)\s*-\s*(\d{1,2})(?!.*\d\s*-\s*\d)/);
+    if(m)it.cls=m[1]+"-"+Number(m[2]);
+    else{var cnt={};body.forEach(function(r){var v=String(r[0]||"").trim();if(/^\d{5}$/.test(v)){var k=v[0]+"-"+Number(v.slice(1,3));cnt[k]=(cnt[k]||0)+1;}});
+      var best="",bn=0;Object.keys(cnt).forEach(function(k){if(cnt[k]>bn){bn=cnt[k];best=k;}});it.cls=best;}
+    if(nm.indexOf("양식")>=0&&!m){it.why="빈 양식(예시)이라 기본은 빼 둘게요";it.on=false;return it;}
+    if(!it.cls){it.why="몇 반인지 모르겠어요";return it;}
+    var cls=[];try{cls=getClasses(curName);}catch(e){}
+    if(cls.length&&cls.indexOf(it.cls)<0){it.why="지금 과목에 "+it.cls+"반이 없어요";return it;}
+    it.on=it.rows>0;return it;
+  }
+  function list(){
+    var box=$("g-bulk-list");if(!box)return;
+    if(!items.length){box.innerHTML="";return;}
+    var order={"starter":0,"problem":1,"reading":2,"extra":3,"":4};
+    items.sort(function(a,b){return (order[a.type]-order[b.type])||a.cls.localeCompare(b.cls)||a.name.localeCompare(b.name);});
+    var ok=items.filter(function(x){return x.on;}).length;
+    box.innerHTML='<div style="font-size:11px;color:#6b7280;margin:8px 0 4px;">📋 <b>'+esc(curName)+'</b>에 넣어요 · 체크 해제한 파일은 빼고 넣어요</div>'+
+      items.map(function(x,i){var t=TYPES[x.type];var bad=!t||!x.cls||x.why&&!x.on&&x.why.indexOf("양식")<0;
+        return '<label style="display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 8px;border-bottom:1px solid #f3f4f6;font-size:12px;cursor:'+(bad?'default':'pointer')+';">'+
+          '<input type="checkbox" '+(x.on?'checked ':'')+(bad?'disabled ':'')+'onchange="_gBulkTog('+i+',this.checked)" style="width:16px;height:16px;accent-color:#9B8EC4;">'+
+          '<span style="min-width:34px;font-weight:700;color:#374151;">'+esc(x.cls||"?")+'</span>'+
+          '<span style="min-width:92px;font-weight:700;color:'+(t?t.c:'#9ca3af')+';">'+(t?t.n:'—')+'</span>'+
+          '<span style="flex:1;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="'+esc(x.name)+'">'+esc(x.name)+(x.rows?' · '+x.rows+'줄':'')+'</span>'+
+          (x.why?'<span style="color:#d97706;font-size:11px;white-space:nowrap;">'+esc(x.why)+'</span>':'')+'</label>';}).join("")+
+      '<div style="display:flex;gap:6px;justify-content:flex-end;margin-top:8px;">'+
+      '<button onclick="_gBulkClear()" style="min-height:36px;padding:6px 12px;border:1px solid #e5e7eb;border-radius:8px;background:white;font-size:12px;cursor:pointer;">비우기</button>'+
+      '<button id="g-bulk-go" onclick="_gBulkApply()" '+(ok?'':'disabled ')+'style="min-height:36px;padding:6px 14px;border:none;border-radius:8px;background:'+(ok?'#9B8EC4':'#d1d5db')+';color:white;font-size:12px;font-weight:700;cursor:'+(ok?'pointer':'default')+';">✅ 체크한 '+ok+'개 넣기</button></div>'+
+      '<div id="g-bulk-msg" style="font-size:11px;color:#047857;margin-top:6px;white-space:pre-line;"></div>';
+  }
+  window._gBulkTog=function(i,v){if(items[i])items[i].on=v;list();};
+  window._gBulkClear=function(){items=[];list();};
+  window._gBulkFiles=function(files){
+    files=[].slice.call(files||[]).filter(function(f){return /\.xlsx?$/i.test(f.name);});
+    if(!files.length){alert("엑셀(.xlsx) 파일만 올릴 수 있어요.");return;}
+    var box=$("g-bulk-list");if(box)box.innerHTML='<div style="font-size:12px;color:#6b7280;padding:8px;">파일 읽는 중…</div>';
+    Promise.all(files.map(function(f){return readWb(f).then(function(wb){return analyze(f,wb);},function(){return {file:f,name:f.name,type:"",cls:"",rows:0,on:false,why:"파일을 못 읽었어요"};});})).then(function(a){
+      a.forEach(function(x){items=items.filter(function(y){return y.name!==x.name;});items.push(x);});list();});
+  };
+  window._gBulkApply=function(){
+    var todo=items.filter(function(x){return x.on&&TYPES[x.type];});if(!todo.length)return;
+    var btn=$("g-bulk-go");if(btn){btn.disabled=true;btn.textContent="넣는 중…";}
+    try{if(!bulkMode)saveCurrentInput();}catch(e){}
+    var orig=activeClass,origStu=selStu,oa=window.alert,log=[];
+    function one(x){if(x.type==="extra")return Promise.resolve(applyExtra(x));return new Promise(function(res){
+      var done=false;var t=setTimeout(function(){if(!done){done=true;res("⏱ 시간 초과");}},20000);
+      window.alert=function(m){if(done)return;done=true;clearTimeout(t);res(String(m||""));};
+      try{activeClass=x.cls;selStu=0;window[TYPES[x.type].fn]({target:{files:[x.file],value:""}});}catch(e){done=true;clearTimeout(t);res("오류: "+e.message);}
+    });}
+    var p=Promise.resolve();
+    todo.forEach(function(x){p=p.then(function(){return one(x).then(function(m){if(Array.isArray(m)){log=log.concat(m);return;}
+      var mm=m.match(/(\d+)명 반영/),sk=m.match(/(\d+)명 미매칭/);
+      log.push((/오류|초과|없습니다|찾을 수/.test(m)?"⚠️ ":"✓ ")+x.cls+" "+TYPES[x.type].n+" — "+(mm?mm[1]+"명 반영":m.split("\n")[0])+(sk&&Number(sk[1])?" · "+sk[1]+"명 못 찾음":""));
+    });});});
+    p.then(function(){
+      window.alert=oa;activeClass=orig;selStu=origStu;
+      try{saveClassData();}catch(e){}
+      try{var st=getClsData(activeClass).list[selStu];if(st&&!bulkMode)restoreInput(st);renderClassTabs();renderStudentList();renderHeader();}catch(e){}
+      items=items.filter(function(x){return !(x.on&&TYPES[x.type]);});list();
+      var msg=$("g-bulk-msg");if(msg)msg.textContent="다 넣었어요 ✅ 학생마다 수업활동 토글이 켜져 있어요. 빼고 싶은 활동은 토글을 끄면 돼요.\n"+log.join("\n");
+      else alert("다 넣었어요 ✅\n"+log.join("\n"));
+    });
+  };
+  function mount(){
+    if($("g-bulk-zone"))return;var anchor=$("act-starter");if(!anchor)return;
+    var d=document.createElement("div");d.id="g-bulk-zone";d.style.cssText="margin-bottom:10px;";
+    d.innerHTML='<div id="g-bulk-drop" onclick="document.getElementById(\'g-bulk-file\').click()" style="display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 14px;border:1.5px dashed #9B8EC4;border-radius:10px;background:#F4F2FA;cursor:pointer;">'+
+      '<span style="font-size:18px;">📂</span><div><div style="font-size:12px;font-weight:700;color:#6b5fa0;">수업활동 파일 한 번에 올리기</div>'+
+      '<div style="font-size:10px;color:#9ca3af;">스타터발표·문제발표·독서탐구보고서 엑셀을 반 상관없이 여러 개 끌어다 놓으세요 · 반과 활동은 알아서 나눠요</div></div>'+
+      '<input type="file" id="g-bulk-file" accept=".xlsx,.xls" multiple style="display:none;" onchange="_gBulkFiles(this.files);this.value=\'\'"/></div><div id="g-bulk-list"></div>';
+    anchor.parentNode.insertBefore(d,anchor);
+    var z=$("g-bulk-drop");
+    z.addEventListener("dragover",function(e){e.preventDefault();z.style.background="#e9e5f5";});
+    z.addEventListener("dragleave",function(){z.style.background="#F4F2FA";});
+    z.addEventListener("drop",function(e){e.preventDefault();z.style.background="#F4F2FA";_gBulkFiles(e.dataTransfer.files);});
+  }
+  setInterval(function(){try{mount();}catch(e){}},700);
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
