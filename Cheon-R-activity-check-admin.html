@@ -5211,7 +5211,7 @@ function ov1(el, e){ const ov = el.classList.contains('ov') ? el : el.closest('.
 /* ===== 📋 명단 대조표 (현황 탭 보기) — 명단 ↔ 학생 기록(참여·보고서·요약)을 활동별로 한눈에, 엑셀·출력 가능 ===== */
 const CMP = { only:false, hideDone:false, sel:null, sort:null };
 const CMP_ORD2 = { miss:0, rep:1, ok:2, extra:3 };   // 판정 열 정렬용
-const CMP_LB = { miss:'📋 기록 안 함', extra:'⚠️ 명단에 없음', rep:'🟡 보고서 아직', ok:'✅ 일치' }, CMP_ORD = { miss:0, extra:1, rep:2, ok:3 };
+const CMP_LB = { miss:'📋 앱에 아직 안 씀', extra:'⚠️ 명단에 없음', rep:'🟡 보고서 아직', ok:'✅ 일치' }, CMP_ORD = { miss:0, extra:1, rep:2, ok:3 };
 const rcOf = (iid, sid) => (DATA.rchk || []).find(x => x.iid === iid && x.sid === sid) || null;
 const rexcOf = (iid, sid) => (DATA.rexc || []).find(x => x.iid === iid && x.sid === sid) || null;
 function cmpRows(){
@@ -5240,7 +5240,7 @@ function cmpBoard(body){
   const G = cmpRows(), c = cmpSum();
   if (!(DATA.roster || []).length){ body.innerHTML = '<div class="card hint" style="text-align:center">📋 아직 올려 둔 참여 명단이 없어요.<br>항목 탭의 <b>참여 명단</b> 카드에서 부서 명단을 올리면, 여기서 학생 기록과 비교해 볼 수 있어요.<br><button class="btn sm" data-a="rsManage" style="margin-top:10px">📋 명단 올리러 가기</button></div>'; return; }
   const tag = k => `<span class="cmpk cmpk-${k}">${CMP_LB[k]}</span>`;
-  let h = `<div class="card"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">📋 명단 대조표</b><span class="hint">확인 필요 <b>${c.miss + c.extra + c.rep}건</b> (기록 안 함 ${c.miss} · 명단에 없음 ${c.extra} · 보고서 아직 ${c.rep}) · 확인함 ${c.done} · 일치 ${c.ok}</span></div>
+  let h = `<div class="card"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:15px">📋 명단 대조표</b><span class="hint">확인 필요 <b>${c.miss + c.extra + c.rep}건</b> (앱에 아직 안 씀 ${c.miss} · 명단에 없음 ${c.extra} · 보고서 아직 ${c.rep}) · 확인함 ${c.done} · 일치 ${c.ok}</span></div>
     <div class="chips" style="margin:8px 0 0"><button class="chip${CMP.only ? ' on' : ''}" data-a="cmpTog" data-k="only">불일치만 보기</button><button class="chip${CMP.hideDone ? ' on' : ''}" data-a="cmpTog" data-k="hideDone">확인한 것 숨기기</button><button class="btn sm sub" data-a="exportCmpXlsx">📥 엑셀</button>${(DATA.rexc || []).length ? `<button class="btn sm sub" data-a="exlOpen">🚫 뺀 학생 ${(DATA.rexc || []).length}명</button>` : ''}<button class="btn sm sub" data-a="printCmp">🖨️ 출력 (확인 필요만)</button></div>
     <p class="hint" style="margin:8px 0 0">🟡 보고서 아직 = 명단에도 있고 학생도 참여로 적었는데, 보고서가 필요한 활동에서 보고서가 아직인 경우예요. 학생과 이야기한 뒤 <b>확인함</b>을 체크하고 메모를 남기면 표시가 흐려지고, 명단을 다시 올려도 남아 있어요.</p></div>`;
   const need = g => g.rows.filter(r => r.k !== 'ok' && !(r.ck && r.ck.chk)).length;
@@ -5250,7 +5250,7 @@ function cmpBoard(body){
   G.filter(g => CMP.sel === '*' || g.it.id === CMP.sel).forEach(g => {
     const cnt = { miss:0, extra:0, rep:0, ok:0 }; g.rows.forEach(r => cnt[r.k]++);
     let rows = cmpSorted(g.rows.filter(r => !(CMP.only && r.k === 'ok') && !(CMP.hideDone && r.ck && r.ck.chk)));
-    h += `<div class="card cmpc"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline"><b style="font-size:15px">${esc(g.it.title)}</b><span class="tag ${CATCLS[g.it.cat] || ''}">${esc(g.it.cat)}</span><span class="hint">명단 ${g.inN}명 · 일치 ${cnt.ok} · 기록 안 함 ${cnt.miss} · 명단에 없음 ${cnt.extra} · 보고서 아직 ${cnt.rep}${g.it.rtype === '없음' ? ' · (보고서 없는 활동)' : ''}</span>${selBtn(g.it.id)}<button type="button" class="btn sm sub" data-a="ntOpen" data-iid="${esc(g.it.id)}" title="기록 안 한 학생에게 선생님 한마디로 알려요">📣 안 한 학생에게 알리기</button><button type="button" class="btn sm sub" data-a="rsDelIid" data-iid="${esc(g.it.id)}" style="color:#C0392B" title="이 활동의 참여 명단을 모든 파일에서 지워요">🗑️ 이 활동 명단 삭제</button></div>`;
+    h += `<div class="card cmpc"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:baseline"><b style="font-size:15px">${esc(g.it.title)}</b><span class="tag ${CATCLS[g.it.cat] || ''}">${esc(g.it.cat)}</span><span class="hint">명단 ${g.inN}명 · 일치 ${cnt.ok} · 앱에 아직 안 씀 ${cnt.miss} · 명단에 없음 ${cnt.extra} · 보고서 아직 ${cnt.rep}${g.it.rtype === '없음' ? ' · (보고서 없는 활동)' : ''}</span>${selBtn(g.it.id)}<button type="button" class="btn sm sub" data-a="ntOpen" data-iid="${esc(g.it.id)}" title="기록 안 한 학생에게 선생님 한마디로 알려요">📣 안 한 학생에게 알리기</button><button type="button" class="btn sm sub" data-a="rsDelIid" data-iid="${esc(g.it.id)}" style="color:#C0392B" title="이 활동의 참여 명단을 모든 파일에서 지워요">🗑️ 이 활동 명단 삭제</button></div>`;
     h += rows.length ? `<div style="overflow-x:auto"><table class="cmpt"><thead><tr><th><input type="checkbox" class="cmpsel" data-a="excAll" data-iid="${esc(g.it.id)}" title="이 활동 전체 선택" aria-label="이 활동 전체 선택"></th><th>${cmpTh('sid','학번')}</th><th>${cmpTh('name','이름')}</th><th>명단 내용</th><th>학생 기록</th><th>보고서</th><th>요약</th><th>${cmpTh('k','판정')}</th><th>확인</th><th>메모</th><th>명단</th></tr></thead><tbody>${rows.map(r => `<tr class="${r.ck && r.ck.chk ? 'cmpdone' : ''}"><td style="text-align:center">${r.inR ? `<input type="checkbox" class="cmpsel" data-a="excPick" data-iid="${esc(g.it.id)}" data-sid="${esc(r.s.sid)}"${EXC_SEL.has(g.it.id + '|' + r.s.sid) ? ' checked' : ''} aria-label="${esc(r.s.name)} 선택">` : ''}</td><td>${esc(r.s.sid)}</td><td><b>${esc(r.s.name)}</b></td><td class="cmptx">${esc(r.txt)}</td><td>${r.rec}</td><td>${r.rep}</td><td>${r.sum}</td><td>${tag(r.k)}${r.ex ? `<small class="excw">🚫 뺀 학생: ${esc(r.ex.why || '이유 없음')}</small>` : ''}</td><td style="text-align:center"><input type="checkbox" class="cmpck" data-iid="${esc(g.it.id)}" data-sid="${esc(r.s.sid)}"${r.ck && r.ck.chk ? ' checked' : ''} ${r.k === 'ok' ? 'disabled' : ''}></td><td><input type="text" class="cmpm" maxlength="300" data-iid="${esc(g.it.id)}" data-sid="${esc(r.s.sid)}" value="${esc(r.ck ? r.ck.memo : '')}" placeholder="${r.k === 'ok' ? '' : '메모'}" ${r.k === 'ok' ? 'disabled' : ''}></td><td>${r.inR ? `<button type="button" class="btn sm sub" data-a="excOne" data-iid="${esc(g.it.id)}" data-sid="${esc(r.s.sid)}" style="white-space:nowrap">🚫 빼기</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="hint" style="margin:8px 0 0">✅ 이 활동은 확인할 게 없어요.</p>';
     const hidN = g.rows.length - rows.length; if (hidN > 0) h += `<p class="hint" style="margin:8px 0 0">👀 숨겨진 학생 ${hidN}명 (일치 ${g.rows.filter(r => r.k === 'ok').length}명 · 확인함 ${g.rows.filter(r => r.ck && r.ck.chk && r.k !== 'ok').length}명) <button type="button" class="btn sm sub" data-a="cmpAllShow">모두 보기</button></p>`;
     h += '</div>';
@@ -5281,7 +5281,7 @@ document.addEventListener('change', e => {
 });
 function exportCmpXlsx(){
   const G = cmpRows(); if (!G.length){ toast('올려 둔 명단이 없어요'); return; }
-  const head = ['분류','활동','학번','이름','명단 내용','명단 출처','학생 기록','보고서','요약','판정','확인함','확인 메모'], rows = [head], sum = [['분류','활동','명단 인원','일치','기록 안 함','명단에 없음','보고서 아직','확인함']];
+  const head = ['분류','활동','학번','이름','명단 내용','명단 출처','학생 기록','보고서','요약','판정','확인함','확인 메모'], rows = [head], sum = [['분류','활동','명단 인원','일치','앱에 아직 안 씀','명단에 없음','보고서 아직','확인함']];
   G.forEach(g => { const c = { ok:0, miss:0, extra:0, rep:0 }; let dn = 0;
     g.rows.forEach(r => { c[r.k]++; if (r.ck && r.ck.chk) dn++; rows.push([g.it.cat, g.it.title, r.s.sid, r.s.name, r.txt, r.src, r.rec, r.rep, r.sum, CMP_LB[r.k], r.ck && r.ck.chk ? 'O' : '', r.ck ? r.ck.memo : '']); });
     sum.push([g.it.cat, g.it.title, g.inN, c.ok, c.miss, c.extra, c.rep, dn]); });
@@ -6214,10 +6214,10 @@ function ntDraw(){
   const { g, all, rows } = ntRows(), box = $('ntBox'); if (!g){ $('ntOv').classList.add('hide'); return; }
   const nm = all.filter(r => r.k === 'miss').length, nr = all.filter(r => r.k === 'rep').length, sel = rows.filter(r => NT.sel.has(r.s.sid));
   let h = `<h3 style="margin:0 0 2px">📣 안 한 학생에게 알리기</h3><div class="hint" style="margin:0 0 8px"><b>${esc(g.it.title)}</b> · 학생 화면에 <b>💬 선생님 한마디</b>로 떠요. 학생이 봤는지(👀)·반영했는지(✅)도 볼 수 있어요.</div>`
-    + `<div class="chips" style="margin:0 0 8px"><button type="button" class="chip${NT.grp.miss ? ' on' : ''}" data-a="ntGrp" data-g="miss">기록 안 함 ${nm}명</button>${g.it.rtype === '없음' ? '' : `<button type="button" class="chip${NT.grp.rep ? ' on' : ''}" data-a="ntGrp" data-g="rep">보고서 아직 ${nr}명</button>`}<button type="button" class="chip" data-a="ntAll">전체 선택</button><button type="button" class="chip" data-a="ntNone">모두 해제</button></div>`;
+    + `<div class="chips" style="margin:0 0 8px"><button type="button" class="chip${NT.grp.miss ? ' on' : ''}" data-a="ntGrp" data-g="miss">앱에 아직 안 씀 ${nm}명</button>${g.it.rtype === '없음' ? '' : `<button type="button" class="chip${NT.grp.rep ? ' on' : ''}" data-a="ntGrp" data-g="rep">보고서 아직 ${nr}명</button>`}<button type="button" class="chip" data-a="ntAll">전체 선택</button><button type="button" class="chip" data-a="ntNone">모두 해제</button></div>`;
   h += rows.length ? `<div style="max-height:200px;overflow:auto;border:1px solid var(--line,#E4DFF2);border-radius:10px;padding:4px 8px;margin-bottom:8px">` + rows.map(r => {
     const b = ntBase(r.s.sid, r.it.id), has = !!(b && b.tmemo);
-    return `<label style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-a="ntPick" data-sid="${esc(r.s.sid)}"${NT.sel.has(r.s.sid) ? ' checked' : ''} style="width:18px;height:18px"> <span>${esc(r.s.sid)} <b>${esc(r.s.name)}</b></span> <small style="color:#777">${r.k === 'miss' ? '기록 안 함' : '보고서 아직'}${has ? ' · 한마디 있음 → 뒤에 이어 붙여요' : ''}</small></label>`;
+    return `<label style="display:flex;gap:8px;align-items:center;min-height:36px"><input type="checkbox" data-a="ntPick" data-sid="${esc(r.s.sid)}"${NT.sel.has(r.s.sid) ? ' checked' : ''} style="width:18px;height:18px"> <span>${esc(r.s.sid)} <b>${esc(r.s.name)}</b></span> <small style="color:#777">${r.k === 'miss' ? '앱에 아직 안 씀' : '보고서 아직'}${has ? ' · 한마디 있음 → 뒤에 이어 붙여요' : ''}</small></label>`;
   }).join('') + `</div>` : `<div class="hint" style="text-align:center;margin:10px 0">알릴 학생이 없어요 🎉</div>`;
   h += `<textarea id="ntTxt" maxlength="200" rows="3" style="width:100%;box-sizing:border-box" placeholder="학생에게 보낼 말">${esc(NT.msg)}</textarea>`
     + `<div class="hint" style="margin:2px 0 6px"><span id="ntCnt">${NT.msg.length}</span>/200자 · <b>{이름}</b> <b>{활동}</b>은 학생마다 자동으로 바뀌어요. 이미 한마디가 있는 학생은 <b>기존 문구 뒤에 이어서</b> 보내요(200자가 넘으면 가장 오래된 문구부터 정리).</div>`
@@ -7888,6 +7888,48 @@ gdpInit();
 /* 탭 줄이 새로 그려질 때(새로고침·저장 후)도 📘 가이드 버튼 모양을 다시 맞춰요 */
 { const nav = document.getElementById('nav'); if (nav) new MutationObserver(() => { try{ gdpInit(); }catch(e){} }).observe(nav, { childList:true }); }
 }
+</script>
+<!-- [추가] 📋 명단 대조 표에 '📎 교사 자료' 칸 — 📝 문구 있음 / 💬 소감 있음 배지만 (누르면 📂 받은 자료의 그 학생·활동으로) -->
+<style>
+.cmpt td.cmpgv{white-space:nowrap}
+.cmpt td.cmpgv .e{color:var(--tx3)}
+.cmpgvb{display:inline-block;border:0;border-radius:10px;padding:3px 8px;margin:1px 2px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;min-height:26px}
+.cmpgvb.g{background:#FFF4D6;color:#8A5A00}
+.cmpgvb.s{background:#E8F1FF;color:#2F5C9E}
+.cmpgvb:hover{filter:brightness(.95)}
+.rvc.cmpFlash{box-shadow:0 0 0 3px var(--main);transition:box-shadow .3s}
+</style>
+<script>
+(function(){
+  const gvOf = (iid, sid) => (DATA.roster || []).filter(r => r && r.iid === iid && String(r.sid) === String(sid));
+  function cmpGvDecorate(){
+    const body = $('statBody'); if (!body) return;
+    body.querySelectorAll('.cmpc').forEach(card => {
+      const all = card.querySelector('[data-a="excAll"]'), tb = card.querySelector('table.cmpt'); if (!all || !tb || tb.dataset.gv) return;
+      tb.dataset.gv = 1; const iid = all.dataset.iid;
+      const hr = tb.querySelector('thead tr'); if (hr && hr.children[3]) hr.children[3].insertAdjacentHTML('afterend', '<th>📎 교사 자료</th>');
+      tb.querySelectorAll('tbody tr').forEach(tr => {
+        const td = tr.children[3]; if (!td) return;
+        const sid = (tr.children[1] || {}).textContent || '', rs = gvOf(iid, sid.trim());
+        const g = rs.filter(r => r.giv), s = rs.filter(r => r.sv);
+        const b = (cls, t, tip) => `<button type="button" class="cmpgvb ${cls}" data-a="cmpGvGo" data-iid="${esc(iid)}" data-sid="${esc(sid.trim())}" title="${esc(tip.slice(0, 200))}${tip.length > 200 ? '…' : ''}\n(누르면 📂 받은 자료에서 전체를 봐요)">${t}</button>`;
+        td.insertAdjacentHTML('afterend', `<td class="cmpgv">${g.length ? b('g', '📝 문구 있음', g.map(r => r.giv).join(' / ')) : ''}${s.length ? b('s', '💬 소감 있음', s.map(r => r.sv).join(' / ')) : ''}${!g.length && !s.length ? '<span class="e">—</span>' : ''}</td>`);
+      });
+    });
+  }
+  const r0 = renderStat;
+  renderStat = function(){ const r = r0.apply(this, arguments); try{ if (typeof statMode !== 'undefined' && statMode === 'cmp') cmpGvDecorate(); }catch(e){} return r; };
+  ACT.cmpGvGo = el => {
+    const iid = el.dataset.iid, sid = el.dataset.sid;
+    const q = s => document.querySelector(s), b = q('#p-stat .stmode [data-m="recv"]'); if (!b){ toast('📂 받은 자료를 찾지 못했어요'); return; }
+    b.click();   // 📂 받은 자료 → 👤 학생별 → 그 학생 → 그 활동 카드 (화면 버튼을 차례로 눌러요)
+    const v = q('#statBody [data-a="rvView"][data-v="stu"]'); if (v && !v.classList.contains('on')) v.click();
+    const s = q(`#statBody [data-a="rvStu"][data-v="${CSS.escape(sid)}"]`); if (s && !s.classList.contains('on')) s.click();
+    const c = q(`#statBody .rvc[data-k="s:${CSS.escape(iid)}"]`); if (!c){ toast('받은 자료에서 이 학생 자료를 찾지 못했어요'); return; }
+    if (!c.classList.contains('open')){ const h = c.querySelector(':scope>.rvh'); if (h) h.click(); }
+    c.scrollIntoView({ behavior:'smooth', block:'center' }); c.classList.add('cmpFlash'); setTimeout(() => c.classList.remove('cmpFlash'), 1600);
+  };
+})();
 </script>
 </body>
 </html>
