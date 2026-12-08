@@ -187,7 +187,8 @@ function ingest(arr,silent,failNo){
     (r["고침"]||[]).forEach(function(f){var n=parseInt(f["문장"],10),from=ss[n-1];if(!from)return;
       var to=String(f["수정"]==null?"":f["수정"]).replace(/\*\*/g,"").trim();if(to===from)return;
       var missing=curFlat.indexOf(from)<0;if(missing)miss++;
-      (items[no]=items[no]||[]).push({k:"k"+(seq++),n:n,type:f["종류"]||"",from:from,to:to,missing:missing});cnt++;});});
+      var alts=(Array.isArray(f["다른안"])?f["다른안"]:[]).map(function(v){return String(v==null?"":v).replace(/\*\*/g,"").trim();}).filter(function(v,i,a){return v&&v!==from&&v!==to&&a.indexOf(v)===i;}).slice(0,2);
+      (items[no]=items[no]||[]).push({k:"k"+(seq++),n:n,type:f["종류"]||"",from:from,to:to,alts:alts,missing:missing});cnt++;});});
   var failMsg=failNo&&failNo.length?'<div class="warnbox">'+failNo.join(", ")+'은 Claude 답을 읽지 못했어요. 다시 점검하면 돼요.</div>':'';
   if(!cnt){if(!silent)openModal("🤖 Claude 점검 끝",'<div class="okbox">Claude가 고칠 문장이 없다고 했어요 👍</div>'+failMsg,'<button class="btn main" onclick="closeModal()">확인</button>');return;}
   W.ai[S.srcId]={at:Date.now(),items:items};saveW();

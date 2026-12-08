@@ -93,9 +93,24 @@ mark.dot{background:#7dd3fc}
 .dhead .who{font-size:16px;font-weight:700}
 .dhead .bytes{margin-left:auto;font-size:12px;color:#6b7280}
 .dhead .bytes.over{color:#dc2626;font-weight:700}
+div.ed{border:1.5px solid #9B8EC4;background:#fff;min-height:220px;outline:none;cursor:text}
 textarea.ed{width:100%;min-height:220px;border:1px solid #d6d0ea;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.8;resize:vertical}
+/* AI가 고치자는 문장 표시 (시안: A 노란 형광펜 / B 굵게+밑줄 / C 연두 형광펜) */
+.ai-no{display:inline-block;font-size:10.5px;font-weight:800;color:#fff;background:#9B8EC4;border-radius:8px;padding:0 5px;margin-right:3px;vertical-align:1px;line-height:16px}
+.hl-A .ai-hl{background:linear-gradient(transparent 35%,#fde047 35%);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.hl-B .ai-hl{font-weight:700;text-decoration:underline;text-decoration-color:#9B8EC4;text-decoration-thickness:2px;text-underline-offset:4px}
+.hl-C .ai-hl{background:linear-gradient(transparent 35%,#bbf7d0 35%);box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.hlpick{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:#6b7280;margin:0 0 8px}
+.hlpick button{font:inherit;border:1px solid #d6d0ea;background:#fff;border-radius:12px;padding:2px 9px;cursor:pointer}
+.hlpick button.on{background:#9B8EC4;color:#fff;border-color:#9B8EC4}
 .sug{margin-top:12px;border:1px solid #ddd6fe;background:#faf8ff;border-radius:10px;padding:10px 12px}
 .sug h3{font-size:13.5px;margin-bottom:6px;color:#5b4b99}
+.sg .alt{display:flex;gap:6px;align-items:flex-start;padding:3px 0;cursor:pointer;color:#374151}
+.sg .alt input{margin-top:3px}
+.sg>.sgc{align-self:flex-start;margin-top:3px}
+.sg .fin:focus{outline:none;border-color:#7c6fb0}
+.sg .alt b{font-size:11px;color:#7c6fb0;white-space:nowrap;margin-top:1px}
+.sg .fin{width:100%;min-height:0;height:auto;margin-top:6px;border:1.5px solid #9B8EC4;border-radius:8px;padding:6px 9px;font:inherit;font-size:13px;line-height:1.6;resize:vertical;background:#fff}
 .sg{display:flex;gap:8px;padding:8px 0;border-top:1px solid #ece8f8;font-size:13px}
 .sg:first-of-type{border-top:none}
 .sg .o{color:#6b7280;text-decoration:line-through;text-decoration-color:#d1d5db}
@@ -130,7 +145,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.08 20:30</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.09 08:05</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -396,9 +411,10 @@ function renderDetail(){
   var h='<div class="dhead"><span class="who">'+st.no+'번 '+esc(st.name)+'</span>'+tags+'<span class="bytes'+(st.bytes>S.limit?" over":"")+'">'+st.bytes+'B / '+S.limit+'B</span></div>';
   if(!hasText(st.cur)){D.innerHTML=h+'<div class="empty-box">생기부어플에 아직 결과가 없어요.</div>';return;}
   if(S.editing){
-    h+='<textarea class="ed" id="edBox">'+esc(st.cur)+'</textarea><div class="bar" style="margin:8px 0 0"><button class="btn main" onclick="saveEdit()">✓ 고친 글 저장</button><button class="btn gray" onclick="S.editing=false;renderDetail()">취소</button><span class="h">굵게(**)는 그대로 둬도 돼요</span></div>';
+    h+='<div class="ed txt hl-'+HL+'" id="edBox" contenteditable="plaintext-only" spellcheck="false" style="white-space:pre-wrap;height:auto;overflow:auto">'+edHtml(st)+'</div><div class="bar" style="margin:8px 0 0"><button class="btn main" onclick="saveEdit()">✓ 고친 글 저장</button><button class="btn gray" onclick="S.editing=false;renderDetail()">취소</button><span class="h">굵게(**)는 그대로 둬도 돼요</span></div>';
   }else{
-    h+='<div class="txt">'+st.sents.map(function(x,i){return '<span class="sn">'+(i+1)+'</span>'+hlSent(x);}).join(" ")+'</div>';
+    var aiAt={};stuAi(st).forEach(function(a){var j=st.sents.findIndex(function(y){return norm(y.s)===norm(a.from||"");});if(j>=0)aiAt[j]=1;});
+    h+='<div class="txt hl-'+HL+'">'+st.sents.map(function(x,i){return aiAt[i]?'<span class="ai-no" title="AI 수정안이 있는 문장">💡'+(i+1)+'</span><span class="ai-hl">'+hlSent(x)+'</span>':'<span class="sn">'+(i+1)+'</span>'+hlSent(x);}).join(" ")+'</div>';
     h+='<div class="bar" style="margin:8px 0 0"><button class="btn sm" onclick="S.editing=true;renderDetail()">✏️ 직접 고치기</button>'
       +'<button class="btn gray sm" onclick="copyOne()">📋 이 글 복사</button>'
       +(st.cur!==st.orig?'<button class="btn gray sm" onclick="S.showOrig=!S.showOrig;renderDetail()">'+(S.showOrig?"원문 숨기기":"🕘 원문 보기")+'</button><button class="btn red sm" onclick="resetOne()">원래대로</button>':'')+'</div>';
@@ -408,16 +424,37 @@ function renderDetail(){
   var sg=stuAi(st);
   if(sg.length){
     h+='<div class="sug"><h3>💡 AI 수정안 '+sg.length+'개 — 체크한 것만 반영돼요</h3>';
+    h+='<div class="hlpick">AI 문장 표시: '+[["B","굵게+밑줄"],["C","연두 형광펜"]].map(function(o){return '<button data-v="'+o[0]+'" class="'+(HL===o[0]?"on":"")+'" onclick="setHL(\''+o[0]+'\')">'+o[1]+'</button>';}).join("")
+      +'</div>';
     sg.forEach(function(x){var k=x.k;
-      h+='<label class="sg"><input type="checkbox" class="sgc" data-k="'+k+'" checked/><div><div class="why">'+esc(x.n)+'번째 문장 · '+esc(x.type||"수정")+(x.missing?' · ⚠️ 원래 문장을 못 찾음(이미 바뀐 듯)':'')+'</div><div class="o">'+esc(x.from)+'</div><div class="n'+(x.to?"":" del")+'">'+(x.to?esc(x.to):"(이 문장 빼기)")+'</div></div></label>';});
+      var op=[x.to].concat(x.alts||[]),pk=x.pick||0,fv=aiFinal(x);
+      h+='<div class="sg"><input type="checkbox" class="sgc" data-k="'+k+'" checked/><div style="flex:1"><div class="why">'+esc(x.n)+'번째 문장 · '+esc(x.type||"수정")+(x.missing?' · ⚠️ 원래 문장을 못 찾음(이미 바뀐 듯)':'')+'</div><div class="o">'+esc(x.from)+'</div>'
+        +(op.length>1?op.map(function(t,i){return '<label class="alt"><input type="radio" name="alt_'+k+'" '+(i===pk?"checked":"")+' onchange="aiPick(\''+k+'\','+i+')"/><b>안 '+(i+1)+'</b><span'+(t?'':' style="color:#b91c1c;font-style:italic"')+'>'+(t?esc(t):"(이 문장 빼기)")+'</span></label>';}).join(""):'')
+        +'<textarea class="fin" rows="2" id="fin_'+k+'" placeholder="비워 두면 이 문장을 빼요" oninput="aiEdit(\''+k+'\',this.value)">'+esc(fv)+'</textarea>'
+        +'<div style="font-size:11px;color:#9ca3af">✏️ 위 칸이 반영될 문장이에요. 고른 안을 여기서 더 고쳐도 돼요.</div></div></div>';});
     h+='<div class="bar" style="margin:8px 0 0"><button class="btn main sm" onclick="applyAi(false)">✓ 체크한 것 반영</button><button class="btn gray sm" onclick="dropAi()">수정안 버리기</button></div></div>';
   }
   D.innerHTML=h;
 }
+var HL=(function(){try{var v=localStorage.getItem("adum_checker_hl");return v==="C"?"C":"B";}catch(e){return "B";}})();
+function setHL(v){HL=v;try{localStorage.setItem("adum_checker_hl",v);}catch(e){}
+  // 고치는 중인 글이 날아가지 않게 다시 그리지 않고 표시만 바꿈
+  document.querySelectorAll(".hl-A,.hl-B,.hl-C").forEach(function(el){el.classList.remove("hl-A","hl-B","hl-C");el.classList.add("hl-"+v);});
+  document.querySelectorAll(".hlpick button").forEach(function(b){b.classList.toggle("on",b.getAttribute("data-v")===v);});}
+/* 편집칸 HTML: 원래 글(굵게 ** 포함) 그대로 두고 AI 수정안 문장만 표시 */
+function edHtml(st){
+  var raw=String(st.cur||""),nm="",map=[],sp=false;
+  for(var i=0;i<raw.length;i++){if(raw[i]==="*"&&raw[i+1]==="*"){i++;continue;}
+    if(/\s/.test(raw[i])){if(!sp&&nm.length){nm+=" ";map.push(i);}sp=true;continue;}sp=false;nm+=raw[i];map.push(i);}
+  var rs=[];stuAi(st).forEach(function(a){var f=norm(a.from||"");if(!f)return;var j=nm.indexOf(f);if(j<0)return;rs.push([map[j],map[j+f.length-1]+1]);});
+  rs.sort(function(a,b){return a[0]-b[0];});var out="",at=0;
+  rs.forEach(function(r){if(r[0]<at)return;out+=esc(raw.slice(at,r[0]))+'<span class="ai-hl">'+esc(raw.slice(r[0],r[1]))+'</span>';at=r[1];});
+  return out+esc(raw.slice(at));
+}
 function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i;});}
 function renderAll(){renderSrc();renderSummary();renderList();renderDetail();
   document.getElementById("barHint").textContent=S.srcId?"이름은 빼고 번호만 복사돼요":"";}
-function saveEdit(){var st=S.students[S.sel];setCur(st,document.getElementById("edBox").value.trim());S.editing=false;runChecks();renderAll();toast("저장했어요 (점검기 안에서만)");}
+function saveEdit(){var st=S.students[S.sel],eb=document.getElementById("edBox");setCur(st,(eb.value!=null?eb.value:eb.innerText).trim());S.editing=false;runChecks();renderAll();toast("저장했어요 (점검기 안에서만)");}
 function resetOne(){var st=S.students[S.sel];if(!confirm(st.no+"번 글을 생기부어플 원문으로 되돌릴까요?"))return;setCur(st,st.orig);runChecks();renderAll();}
 function copyOne(){var st=S.students[S.sel];navigator.clipboard.writeText(strip(st.cur)).then(function(){toast("복사했어요");});}
 
@@ -446,7 +483,8 @@ function buildPrompt(onlyBad){
    +"- [프로그램 점검]에 '분량 부족'이 있는 학생은 문장을 빼지(\"\") 말고 고쳐 쓰기만 할 것\n"
    +"- 감정어·1인칭·따옴표·굵게(**) 쓰지 말 것\n- 길이는 원래 문장과 비슷하게. 빼는 게 낫다면 \"수정\"을 빈 문자열 \"\"로\n- 고친 문장끼리 끝말이 겹치지 않게\n- 문제 없는 문장은 출력하지 말 것\n\n"
    +"## 출력 형식 — 아래 JSON 하나만, 다른 설명 없이\n"
-   +'{"결과":[{"번호":2,"고침":[{"문장":4,"종류":"반복","수정":"고친 문장"}]}]}\n'
+   +'{"결과":[{"번호":2,"고침":[{"문장":4,"종류":"반복","수정":"고친 문장","다른안":["다르게 고친 문장 1","다르게 고친 문장 2"]}]}]}\n'
+   +"(다른안: 같은 문제를 다른 표현으로 고친 안 2개. 수정·다른안 세 개가 서로 표현과 끝말이 겹치지 않게. 수정이 \"\"(빼기)여도 다른안에는 고쳐 쓴 문장을 넣기)\n"
    +"(종류: 셀프 / 소감과다 / 반복 / 어색함 / 독서표기 중 하나. 고칠 문장이 없는 학생은 빼기)\n\n## 점검할 글\n";
   var snap={};
   pick.forEach(function(st){var ss=splitSents(norm(st.cur));snap[st.no]=ss;
@@ -495,7 +533,8 @@ function doPaste(){
     (r["고침"]||[]).forEach(function(f){var n=parseInt(f["문장"],10),from=ss[n-1];if(!from)return;
       var to=String(f["수정"]==null?"":f["수정"]).replace(/\*\*/g,"").trim();if(to===from)return;
       var missing=curFlat.indexOf(from)<0;if(missing)miss++;
-      (items[no]=items[no]||[]).push({k:"k"+(seq++),n:n,type:f["종류"]||"",from:from,to:to,missing:missing});cnt++;});});
+      var alts=(Array.isArray(f["다른안"])?f["다른안"]:[]).map(function(v){return String(v==null?"":v).replace(/\*\*/g,"").trim();}).filter(function(v,i,a){return v&&v!==from&&v!==to&&a.indexOf(v)===i;}).slice(0,2);
+      (items[no]=items[no]||[]).push({k:"k"+(seq++),n:n,type:f["종류"]||"",from:from,to:to,alts:alts,missing:missing});cnt++;});});
   if(!cnt){msg.innerHTML='<div class="okbox">AI가 고칠 문장이 없다고 답했어요 👍</div>';return;}
   W.ai[S.srcId]={at:Date.now(),items:items};saveW();closeModal();
   S.filter="ai";var first=S.students.findIndex(function(s){return items[s.no];});if(first>=0)S.sel=first;
@@ -503,10 +542,15 @@ function doPaste(){
   openModal("💡 수정안 "+cnt+"개를 불러왔어요",'<div>'+Object.keys(items).length+'명의 수정안이 왼쪽 목록에 💡로 표시돼요. 학생마다 확인하고 체크한 것만 반영하거나, 아래 버튼으로 한 번에 반영할 수 있어요.</div>'+(miss?'<div class="warnbox">'+miss+'개는 복사한 뒤 글이 바뀌어서 원래 문장을 못 찾았어요. 그 수정안은 반영되지 않아요.</div>':''),
     '<button class="btn gray" onclick="closeModal()">하나씩 볼게요</button><button class="btn main" onclick="applyAi(true);closeModal()">모두 한 번에 반영</button>');
 }
+/* 수정안 고르기·고쳐 쓰기: 반영할 문장 = 직접 고친 글 > 고른 안 */
+function aiItem(k){var a=W.ai[S.srcId],st=S.students[S.sel];return ((a&&a.items[st.no])||[]).filter(function(x){return x.k===k;})[0];}
+function aiFinal(x){if(x.edit!=null)return x.edit;var op=[x.to].concat(x.alts||[]);return op[x.pick||0]||"";}
+function aiPick(k,i){var x=aiItem(k);if(!x)return;x.pick=i;delete x.edit;var t=document.getElementById("fin_"+k);if(t)t.value=aiFinal(x);saveW();}
+var aiEditT=null;function aiEdit(k,v){var x=aiItem(k);if(!x)return;x.edit=v;clearTimeout(aiEditT);aiEditT=setTimeout(saveW,600);}
 function applyOne(st,list){
   var raw=splitSents(st.cur),done=0;
   list.forEach(function(x){if(x.missing)return;
-    for(var i=0;i<raw.length;i++){if(norm(raw[i])===x.from){raw[i]=x.to;done++;x.done=true;return;}}
+    for(var i=0;i<raw.length;i++){if(norm(raw[i])===x.from){raw[i]=aiFinal(x).trim();done++;x.done=true;return;}}
     x.missing=true;});
   if(done)setCur(st,raw.filter(function(s){return s&&s.trim();}).join(" "));
   return done;
