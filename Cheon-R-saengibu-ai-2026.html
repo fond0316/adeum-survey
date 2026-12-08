@@ -18963,6 +18963,7 @@ window._cTwoStepLast=LAST;
 window._cTwoStepFirst=firstSentence;
 /* 📋 프롬프트 보기·수정 — 4o-mini: ①재료 정리·②작성 지시문을 보고 고쳐 저장하면 다음 생성부터 반영 / 4o용 심화: 마지막으로 보낸 지시문 보기·복사 */
 var CKEY="club_mini_prompt_v1";
+window._miniTpl=window._miniTpl||{};window._miniTpl.c={key:CKEY,plan:function(){return tplPlan();},write:function(){return tplWrite();}}; /* 업데이트 알림용 (추가만) */
 function custom(){try{return JSON.parse(localStorage.getItem(CKEY))||{};}catch(e){return {};}}
 function saveCustom(o){try{localStorage.setItem(CKEY,JSON.stringify(o));}catch(e){}}
 function tplPlan(){return planSys(["{역량목록}"],[]);}
@@ -19168,6 +19169,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 (function(){
 "use strict";
 var KEY="damim_two_step_v1",CKEY="damim_mini_prompt_v1";
+window._miniTpl=window._miniTpl||{};window._miniTpl.d={key:CKEY,plan:function(){return tplPlan(typeof dActiveTab==="string"?dActiveTab:"자율");},write:function(){return tplWrite(typeof dActiveTab==="string"?dActiveTab:"자율");}}; /* 업데이트 알림용 (추가만) */
 function on(){try{return localStorage.getItem(KEY)!=="0";}catch(e){return true;}}
 var HEAD={자율:"자율활동 특기사항",진로:"진로활동 특기사항",행발:"행동특성 및 종합의견"};
 var LAST={};
@@ -19475,6 +19477,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 (function(){
 "use strict";
 var KEY="gyogwa_two_step_v1",CKEY="gyogwa_mini_prompt_v1";
+window._miniTpl=window._miniTpl||{};window._miniTpl.g={key:CKEY,plan:function(){return planSys();},write:function(){return tplWrite();}}; /* 업데이트 알림용 (추가만) */
 var GPRE="당신은 대한민국 고등학교 생활기록부 작성 전문 장학사입니다. 2022 개정 교육과정 수학과의 과목세부능력";
 var TOKEN="[[독서탐구고정문장]]";
 function on(){try{return localStorage.getItem(KEY)!=="0";}catch(e){return true;}}
@@ -19815,6 +19818,92 @@ tick();setInterval(tick,700);
     t.style.cssText='position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99999;background:#6b5fa0;color:white;padding:11px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:92vw;text-align:center;';
     document.body.appendChild(t);setTimeout(function(){t.remove();},3500);
   };
+})();
+</script>
+<!-- ══ [mini 프롬프트 업데이트 알림] 내가 고친 mini 지시문이 있을 때, 기본 지시문에 새로 생기거나 바뀐 줄을 보여 주고 골라서 덧붙이기 (동아리·담임·교과 공통, 추가만) ══ -->
+<script>
+(function(){
+  var SEEN="mini_prompt_seen_v1";
+  var V=[{a:"c",box:"c-prompt-viewer",p:"cpv-plan",w:"cpv-write",name:"동아리"},{a:"d",box:"d-mini-viewer",p:"dpv-plan",w:"dpv-write",name:"담임"},{a:"g",box:"g-mini-viewer",p:"gpv-plan",w:"gpv-write",name:"교과"}];
+  function seen(){try{return JSON.parse(localStorage.getItem(SEEN))||{};}catch(e){return {};}}
+  function addSeen(keys){var s=seen();keys.forEach(function(k){s[k]=1;});try{localStorage.setItem(SEEN,JSON.stringify(s));}catch(e){}}
+  function norm(x){return String(x).replace(/\s+/g," ").trim();}
+  function bg(x){x=String(x).replace(/\s/g,"");var o={};for(var i=0;i<x.length-1;i++)o[x.substr(i,2)]=1;return o;}
+  function sim(a,b){var A=bg(a),B=bg(b),n=0,t=0,k;for(k in A){t++;if(B[k])n++;}for(k in B)if(!A[k])t++;return t?n/t:0;}
+  function tabOf(){return typeof dActiveTab==="string"?dActiveTab:"자율";}
+  /* 기본(지금 코드) 지시문과 내 수정본 비교 → [{part,line,old}] (old가 있으면 '바뀐 줄', 없으면 '새 줄') */
+  function diff(a){
+    var T=window._miniTpl&&window._miniTpl[a];if(!T)return [];
+    var cu={};try{cu=JSON.parse(localStorage.getItem(T.key))||{};}catch(e){}
+    if(a==="d")cu=cu[tabOf()]||{};
+    var s=seen(),out=[];
+    ["plan","write"].forEach(function(part){
+      var mine=cu[part];if(!mine)return;
+      var def;try{def=T[part]();}catch(e){return;}
+      var mineLines=String(mine).split("\n").map(norm).filter(Boolean),mineSet={};mineLines.forEach(function(l){mineSet[l]=1;});
+      var prevDef="";
+      String(def).split("\n").forEach(function(l){
+        l=norm(l);var pv=prevDef;if(l)prevDef=l;if(l.length<8||mineSet[l])return;
+        var key=a+(a==="d"?"/"+tabOf():"")+"|"+part+"|"+l;if(s[key])return;
+        var best="",bs=0;mineLines.forEach(function(m){var v=sim(l,m);if(v>bs){bs=v;best=m;}});
+        /* 같은 번호('5.', '5-1.')로 시작하는 줄이 내 수정본에 있으면 그 줄이 바뀐 것으로 봄 */
+        var num=(l.match(/^(\d+(?:-\d+)?\.)\s/)||[])[1];
+        if(num){var nm=mineLines.filter(function(m){return m.indexOf(num+" ")===0;});if(nm.length===1){best=nm[0];bs=1;}}
+        out.push({part:part,line:l,old:bs>=0.5?best:"",key:key,prev:pv});
+      });
+    });
+    return out;
+  }
+  window._miniPromptUpdates=diff;
+  function esc(x){return String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  function inject(v){
+    var box=document.getElementById(v.box);if(!box||box.style.display==="none")return;
+    var w=document.getElementById(v.w);if(!w||box.querySelector(".mpu-box"))return;
+    var list=diff(v.a);if(!list.length)return;
+    var d=document.createElement("div");d.className="mpu-box";
+    d.style.cssText="background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12px;line-height:1.6;color:#374151;";
+    d.innerHTML='<div style="font-weight:700;color:#b45309;margin-bottom:4px;">🆕 기본 지시문이 업데이트됐어요 — 내가 고친 버전에는 아직 없는 줄 '+list.length+'개</div>'
+      +'<div style="color:#6b7280;margin-bottom:6px;">넣을 줄만 체크해서 <b>덧붙이기</b>를 누르면 내 수정본에 반영하고 바로 저장해요. <b>바뀐 줄</b>은 내 수정본의 비슷한 줄을 새 줄로 바꿔요. 넘긴 줄은 다시 묻지 않아요.</div>'
+      +list.map(function(it,i){return '<label style="display:flex;gap:6px;align-items:flex-start;padding:5px 0;border-top:1px dashed #fde68a;cursor:pointer;"><input type="checkbox" data-i="'+i+'" checked style="margin-top:3px;flex-shrink:0;">'
+        +'<span><span style="font-size:11px;font-weight:700;color:'+(it.old?'#7c3aed':'#047857')+';">['+(it.part==="plan"?"① 재료 정리":"② 작성")+' · '+(it.old?'바뀐 줄':'새 줄')+']</span> '+esc(it.line)
+        +(it.old?'<br><span style="font-size:11px;color:#9ca3af;">지금 내 수정본: '+esc(it.old)+'</span>':'')+'</span></label>';}).join("")
+      +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px;"><button type="button" data-mpu="skip" style="padding:7px 12px;border-radius:8px;border:1px solid #e5e7eb;background:#fff;color:#6b7280;font-size:12px;font-weight:700;cursor:pointer;min-height:36px;">넘기기</button>'
+      +'<button type="button" data-mpu="add" style="padding:7px 12px;border-radius:8px;border:none;background:#7c3aed;color:#fff;font-size:12px;font-weight:700;cursor:pointer;min-height:36px;">✅ 체크한 줄 덧붙이기</button></div>';
+    var first=box.querySelector("#"+v.p)||w;var anchor=first.previousElementSibling||first;anchor.parentNode.insertBefore(d,anchor);
+    d.addEventListener("click",function(e){
+      var b=e.target.closest&&e.target.closest("[data-mpu]");if(!b)return;e.stopPropagation();
+      var k=b.getAttribute("data-mpu"),picked=[],keys=list.map(function(it){return it.key;});
+      d.querySelectorAll("input[data-i]").forEach(function(c){if(c.checked)picked.push(list[+c.getAttribute("data-i")]);});
+      if(k==="add"&&picked.length){
+        ["plan","write"].forEach(function(part){
+          var ta=document.getElementById(part==="plan"?v.p:v.w);if(!ta)return;
+          var lines=ta.value.split("\n"),adds=[];
+          picked.filter(function(it){return it.part===part;}).forEach(function(it){
+            var j=-1;if(it.old)for(var q=0;q<lines.length;q++){if(norm(lines[q])===it.old){j=q;break;}}
+            if(j<0&&it.prev)for(var q2=0;q2<lines.length;q2++){if(norm(lines[q2])===it.prev){lines.splice(q2+1,0,it.line);j=-2;break;}} /* 기본 지시문에서 바로 앞 줄 뒤에 넣기 */
+            if(j>=0)lines[j]=it.line;else if(j===-1)adds.push(it.line);
+          });
+          if(adds.length){var o=-1;for(var q=lines.length-1;q>=0;q--){if(/^##\s*출력/.test(lines[q].trim())){o=q;break;}}
+            if(o>0)lines.splice(o,0,adds.join("\n"));else lines.push(adds.join("\n"));}
+          ta.value=lines.join("\n");
+        });
+      }
+      addSeen(keys);d.remove();
+      if(k==="add"&&picked.length){var sv=box.querySelector('[data-a="save"]');if(sv)sv.click();}
+    });
+  }
+  setInterval(function(){V.forEach(function(v){try{inject(v);}catch(e){}});},700);
+  /* 처음 열 때 한 번: 업데이트가 있으면 아래에 안내 */
+  setTimeout(function(){
+    try{
+      var n=[];V.forEach(function(v){var c=diff(v.a).length;if(c)n.push(v.name+" "+c+"줄");});
+      if(!n.length)return;
+      var t=document.createElement("div");
+      t.textContent="🆕 mini 지시문 업데이트가 있어요 ("+n.join(" · ")+") — 📋 mini 프롬프트 보기·수정에서 확인해 주세요";
+      t.style.cssText="position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99999;background:#b45309;color:#fff;padding:11px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:92vw;text-align:center;cursor:pointer;";
+      t.onclick=function(){t.remove();};document.body.appendChild(t);setTimeout(function(){t.remove();},7000);
+    }catch(e){}
+  },2500);
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
