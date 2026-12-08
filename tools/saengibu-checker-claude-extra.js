@@ -69,6 +69,7 @@ async function cloudLoad(){
     W.t=W.t||{};
     (snap.docs||[]).forEach(function(d){var o=d.data()||{};
       if(d.id==="meta"){if(o.last&&!W.last)W.last=o.last;return;}
+      if(d.id.indexOf("tpl_")===0){if(o.key&&o.b64&&(!MYTPL[o.key]||(o.savedAt||0)>(MYTPL[o.key].savedAt||0)))MYTPL[o.key]={name:o.name,key:o.key,savedAt:o.savedAt,b64:o.b64};return;}
       var id=o.srcId;if(!id)return;
       if(!W.t[id]||(o.t||0)>W.t[id]){ // 계정 쪽이 더 최신이면 가져오기
         if(o.work)W.work[id]=o.work;else delete W.work[id];
@@ -76,7 +77,7 @@ async function cloudLoad(){
         if(o.snap)W.snap[id]=o.snap;else delete W.snap[id];
         W.t[id]=o.t||0;}
       else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
-    saveWLocal();CLOUD.state=CLOUD.state||"saved";CLOUD.at=CLOUD.at||Date.now();cloudBadge();
+    saveWLocal();myTplSaveLocal();CLOUD.state=CLOUD.state||"saved";CLOUD.at=CLOUD.at||Date.now();cloudBadge();
     if(Object.keys(CLOUD.dirty).length)cloudFlush();
   }catch(e){CLOUD.state="err";cloudBadge();}
 }
@@ -97,6 +98,19 @@ function saveW(){
   if(id){W.t[id]=Date.now();CLOUD.dirty[id]=1;}
   saveWLocal();
   if(CLOUD.timer)clearTimeout(CLOUD.timer);CLOUD.timer=setTimeout(cloudFlush,1500);
+}
+/* 점검기가 기억하는 나이스 양식도 계정에 (양식 하나 = 문서 하나) */
+function myTplSave(key){
+  myTplSaveLocal();
+  (async function(){if(!(await cloudInit()))return;var ref=cloudCol().doc("tpl_"+cloudDocId(key).slice(2));
+    try{var t=MYTPL[key];if(t)await ref.set({key:key,name:t.name,savedAt:t.savedAt,b64:t.b64});else await ref.delete();CLOUD.state="saved";CLOUD.at=Date.now();cloudBadge();}
+    catch(e){CLOUD.state="err";cloudBadge();toast("⚠️ 양식을 계정에 기억하지 못했어요 (이 브라우저에는 기억됨)");}})();
+}
+/* 동기화본이 오래됐으면 알려 주기 */
+function staleNote(){
+  if(!SYNC.modified)return "";var m=(Date.now()-new Date(SYNC.modified).getTime())/60000;if(!(m>=60))return "";
+  var ago=m<1440?Math.floor(m/60)+"시간":Math.floor(m/1440)+"일";
+  return '<div class="linked no" style="margin-top:6px">🕐 '+ago+' 전 동기화본이에요. 생기부어플에서 그 뒤에 고쳤다면, 생기부어플에서 ☁️ 동기화를 누른 다음 🔄 시트에서 다시 불러오기를 눌러 주세요.</div>';
 }
 window.addEventListener("pagehide",function(){if(Object.keys(CLOUD.dirty).length)cloudFlush();});
 async function init(isReload){

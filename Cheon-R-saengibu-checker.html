@@ -130,7 +130,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.08 16:00</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.08 20:10</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -287,6 +287,11 @@ function commonRuns(a,b,minN){
       if(k>=minN){runs.push({ai:i,bj:j,n:k});for(var q=0;q<k;q++)usedA[i+q]=1;break;}}}
   return runs;
 }
+function goalRange(){ // 생기부어플에 정해 둔 목표 (없으면 null)
+  try{if(S.area==="교과"){var g=lsGet("saengiboo_v5_settings");if(g&&Number(g.minChar))return {unit:"자",min:Number(g.minChar),max:Number(g.maxChar)||0};return null;}
+    var v=S.area==="동아리"?Number(lsGet("club_v1_byte_goal")):Number((lsGet("damin_v2_byte_goals")||{})[S.area]);
+    if(!v)return null;var m=Math.round(v*0.1);return {unit:"B",min:v-m,max:v+m};}catch(e){return null;}
+}
 function runChecks(){
   var all=S.students;
   // 반 전체 반복용: 5어절 어간 묶음 → 학생 수
@@ -331,6 +336,9 @@ function runChecks(){
       st.iss.push({t:"dot",m:"마침표 겹침·띄어진 마침표"});}
     // ⑧ 바이트
     if(st.bytes>S.limit)st.iss.push({t:"byte",m:st.bytes+"B / 한도 "+S.limit+"B"});
+    // ⑧-2 분량 부족 (생기부어플 목표 기준: 교과는 공백 뺀 글자수, 담임·동아리는 바이트 목표의 -10%)
+    var gr=goalRange();if(gr){var amt=gr.unit==="자"?strip(st.cur).replace(/\s/g,"").length:st.bytes;
+      if(amt<gr.min)st.iss.push({t:"byte",m:"분량 부족 "+amt+gr.unit+" / 목표 "+gr.min+"~"+gr.max+gr.unit});}
   });
 }
 
@@ -426,6 +434,7 @@ function buildPrompt(onlyBad){
    +"아래 학생 글을 문장 번호 단위로 점검하고, 고쳐야 할 문장만 고쳐 쓰세요.\n\n"
    +"## 점검 기준\n"
    +"1. 셀프 생기부: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: 뿌듯함을 느낌, 아쉬움이 남음, ~하고 싶다는 생각을 하게 됨, 자신감을 얻음, 기억에 남음, 사고의 폭을 넓히게 됨), 1인칭(나는·내가·저는)이 든 문장\n"
+   +"   단, 글 마지막의 '~할 것으로 기대됨', '~하는 모습이 기대됨'처럼 교사의 기대를 밝히는 마무리 문장은 셀프가 아니니 고치지 말 것\n"
    +"2. 소감 과다: '~을 밝힘', '~을 이야기함'처럼 학생이 말한 것으로 전하는 소감 문장은 글 전체에서 2개까지만 허용. 세 번째부터 고침. 2개 이하면 소감 문장은 고치지 말 것\n"
    +"3. 반복: 한 글 안에서 앞 문장과 같은 내용·같은 어구가 다시 나오는 문장 (예: '필요한 물품을 준비하고'가 두 번). 뒤 문장을 다른 관찰 내용으로 바꾸거나, 겹치는 부분을 빼고 다듬음\n"
    +"4. 어색함: '~이 드러남', '~이 돋보임', '~이 뛰어남' 같은 끝말이 반복되거나 뜻이 어색한 문장, 주어 노출(학생은·자신의), 마침표 겹침\n"
@@ -433,6 +442,7 @@ function buildPrompt(onlyBad){
    +"6. 각 학생 아래 [프로그램 점검]은 프로그램이 미리 찾은 문제예요. 꼭 확인하세요.\n\n"
    +"## 고쳐 쓰기 규칙\n"
    +"- 교사가 관찰한 행동·역할·태도로 씀\n- 글에 없는 새 사실·활동·숫자를 지어내지 말 것\n- 문장 끝은 ~함·~임·~음 형태, 과거형(~했음, ~였음) 금지. 단, '~밝힘·~이야기함'으로 전하는 학생 소감 문장 안의 과거형(예: 당황했지만, 뿌듯했음을 이야기함)은 학생이 한 말이라 그대로 둠\n"
+   +"- [프로그램 점검]에 '분량 부족'이 있는 학생은 문장을 빼지(\"\") 말고 고쳐 쓰기만 할 것\n"
    +"- 감정어·1인칭·따옴표·굵게(**) 쓰지 말 것\n- 길이는 원래 문장과 비슷하게. 빼는 게 낫다면 \"수정\"을 빈 문자열 \"\"로\n- 고친 문장끼리 끝말이 겹치지 않게\n- 문제 없는 문장은 출력하지 말 것\n\n"
    +"## 출력 형식 — 아래 JSON 하나만, 다른 설명 없이\n"
    +'{"결과":[{"번호":2,"고침":[{"문장":4,"종류":"반복","수정":"고친 문장"}]}]}\n'
@@ -573,15 +583,16 @@ function openNeis(){
   NX=null;renderNeis();
 }
 function renderNeis(){
-  var b='<div style="color:#6b7280;margin-bottom:8px">나이스에서 내려받은 빈 업로드 양식(.xlsx)을 올리면, 원본 서식 그대로 <b>점검기에서 고친 글</b>을 채워 드려요. 번호와 이름이 모두 맞는 학생만 들어가요. 양식 파일은 저장되지 않아요.</div>'
+  var b='<div style="color:#6b7280;margin-bottom:8px">나이스에서 내려받은 빈 업로드 양식(.xlsx)을 올리면, 원본 서식 그대로 <b>점검기에서 고친 글</b>을 채워 드려요. 번호와 이름이 모두 맞는 학생만 들어가요. 올린 양식은 아듬샘만 볼 수 있는 곳에 기억해 둬요 (🗑로 지우기).</div>'
     +'<button class="btn green" onclick="document.getElementById(\'neisFile\').click()">📂 나이스 양식 선택</button>';
-  var tp=lsGet("neis_ext_tpl_v1")||{},tk=Object.keys(tp);
-  if(!NX&&tk.length){
-    b+='<div style="margin-top:12px;font-weight:700">📌 생기부어플에 저장해 둔 양식 (올리지 않고 바로 쓰기)</div>';
-    tk.forEach(function(k,i){var t=tp[k],d=new Date(t.savedAt||0);
-      b+='<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid #f3f4f6"><span style="flex:1">📄 '+esc(t.name)+' <span style="color:#9ca3af">('+esc([t.type,t.label,t.subj].filter(Boolean).join(" · ")||"-")+' · '+(d.getMonth()+1)+'/'+d.getDate()+' 저장)</span></span><button class="btn green sm" onclick="neisStored('+i+')">이 양식 쓰기</button></div>';});
+  var nl=neisList();
+  if(!NX&&nl.length){
+    b+='<div style="margin-top:12px;font-weight:700">📌 기억해 둔 양식 (올리지 않고 바로 쓰기)</div>';
+    nl.forEach(function(t,i){var d=new Date(t.savedAt||0);
+      b+='<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid #f3f4f6"><span style="flex:1">'+(t.match?'⭐ ':'📄 ')+esc(t.name)+' <span style="color:#9ca3af">('+esc(t.info||"-")+' · '+(d.getMonth()+1)+'/'+d.getDate()+' · '+(t.mine?'점검기에 기억':'생기부어플에 저장')+')</span></span><button class="btn green sm" onclick="neisStored('+i+')">이 양식 쓰기</button>'+(t.mine?'<button class="btn gray sm" title="기억한 양식 지우기" onclick="myTplDel(\''+esc(t.key).replace(/'/g,"\\'")+'\')">🗑</button>':'')+'</div>';});
+    b+='<div style="margin-top:6px;font-size:12px;color:#6b7280">📂 새 양식을 올리면 이 결과('+esc(myTplKey().replace("|"," · "))+')용으로 기억해 둬요. 다음부터는 위에서 바로 골라요.</div>';
   }else if(!NX){
-    b+='<div style="margin-top:10px;font-size:12px;color:#6b7280">💡 생기부어플의 🏫 나이스 양식 창에서 "양식 저장: 이 기기에만 저장"을 켜 두면, 여기서 양식을 다시 올리지 않고 바로 쓸 수 있어요.</div>';
+    b+='<div style="margin-top:10px;font-size:12px;color:#6b7280">💡 양식을 한 번 올리면 점검기가 기억해 둬요. 다음부터는 다시 올리지 않고 바로 골라 쓸 수 있어요.</div>';
   }
   var f='<button class="btn gray" onclick="closeModal()">닫기</button>';
   if(NX){
@@ -596,10 +607,25 @@ function renderNeis(){
   }
   openModal("🏫 나이스 양식으로 내보내기",b,f);
 }
+/* 점검기가 기억하는 나이스 양식 (한 번 올리면 결과마다 기억 · 동아리처럼 생기부어플이 저장 못 하는 양식용) */
+var MYTPL=(function(){try{return JSON.parse(localStorage.getItem("adum_checker_tpl_v1")||"{}")||{};}catch(e){return {};}})();
+function myTplSave(key){try{localStorage.setItem("adum_checker_tpl_v1",JSON.stringify(MYTPL));}catch(e){toast("⚠️ 양식을 기억할 공간이 부족해요");}}
+function myTplKey(){var src=srcById(S.srcId);return S.area+"|"+(src?src.label:"");}
+function myTplRemember(file){
+  var r=new FileReader();r.onload=function(){var b=String(r.result||"").replace(/^data:[^,]*,/,"");if(!b)return;
+    var key=myTplKey();MYTPL[key]={name:file.name,key:key,savedAt:Date.now(),b64:b};myTplSave(key);};
+  r.readAsDataURL(file);
+}
+function myTplDel(key){delete MYTPL[key];myTplSave(key);renderNeis();toast("🗑 기억한 양식을 지웠어요");}
+function neisList(){ // 이 결과에 맞는 점검기 양식 → 다른 점검기 양식 → 생기부어플 양식
+  var out=[],mk=myTplKey(),tp=lsGet("neis_ext_tpl_v1")||{};
+  Object.keys(MYTPL).sort(function(a,b){return (b===mk)-(a===mk);}).forEach(function(k){var t=MYTPL[k];out.push({mine:1,match:k===mk,key:k,name:t.name,info:k.replace("|"," · "),savedAt:t.savedAt,b64:t.b64});});
+  Object.keys(tp).forEach(function(k){var t=tp[k];out.push({key:k,name:t.name,info:[t.type,t.label,t.subj].filter(Boolean).join(" · "),savedAt:t.savedAt,b64:t.b64});});
+  return out;
+}
 function neisStored(i){
-  var tp=lsGet("neis_ext_tpl_v1")||{},t=tp[Object.keys(tp)[i]];if(!t||!t.b64)return;
-  var bin=atob(t.b64),u=new Uint8Array(bin.length);for(var q=0;q<bin.length;q++)u[q]=bin.charCodeAt(q);
-  neisPick({files:[new File([u],t.name||"나이스양식.xlsx")],value:""});
+  var t=neisList()[i];if(t&&t.b64){var bin0=atob(t.b64),u0=new Uint8Array(bin0.length);for(var q0=0;q0<bin0.length;q0++)u0[q0]=bin0.charCodeAt(q0);
+    neisPick({files:[new File([u0],t.name||"나이스양식.xlsx")],value:"",fromStore:1});}
 }
 async function neisPick(inp){
   var file=inp.files&&inp.files[0];inp.value="";if(!file)return;
@@ -609,6 +635,7 @@ async function neisPick(inp){
     x.c={no:col(["번호"]),banno:col(["반/번호"]),name:col(["성명","이름"])};
     x.col=S.area==="교과"?col(null,function(h){return h.indexOf("세부능력")>=0;}):S.area==="행발"?col(null,function(h){return h.indexOf("행동특성")>=0;}):col(null,function(h){return h.indexOf("특기사항")>=0&&h.indexOf("세부능력")<0;});
     x.ow=false;NX=x;neisCalc();renderNeis();
+    if(!inp.fromStore&&x.col)myTplRemember(file);
   }catch(e){alert("'"+file.name+"' 읽기 오류: "+e.message);}
 }
 function neisCalc(){
