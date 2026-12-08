@@ -19284,6 +19284,8 @@ var ORDER={
    +"3. [역할] 맡은 역할과 그 역할로 한 행동 1~2문장\n"
    +"4. [태도] 한 문장. [인상적]이 이 장면과 이어지면 끝을 '~하는 모습이 인상적임.'으로 (억지로 붙이지 말 것, 글 전체 최대 1번)\n"
    +"5. [소감]이 있으면 1개만 '~을 느꼈음을 밝힘.' 또는 '~을 이야기함.'으로\n"
+   +"5-1. [활동]·[역할]·[태도] 문장 2~3곳의 끝을 교사의 관찰·평가로 맺음 ('~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남' — 같은 끝말 반복 금지)\n"
+   +"5-2. 학생의 감정·생각(아쉬움, 설렘, 뿌듯함, '~하고 싶다는 생각')은 소감 문장에만 담고, 다른 문장에서 '아쉬움이 남음', '~생각을 하게 됨', '~감정을 느낌'처럼 사실로 쓰지 말 것 (셀프 생기부 금지)\n"
    +"6. 마지막 한 문장: [강점]을 짚어 그것을 바탕으로 한 기대 ('~할 것으로 기대됨.')\n",
  진로:"1. 첫 문장: [진로]와 이어진 이 학생의 구체 행동 장면. 소개·일반론('진로에 관심이 많은 학생으로')으로 시작하지 않음. [진로]가 비었으면 가장 구체적인 활동 장면으로 시작\n"
    +"2. [활동]마다 '계기 → 한 일·탐색 → 변화'를 2~3문장으로 이어 씀 (계기·변화는 재료에 있을 때만). 진로와의 연결은 자연스러울 때만\n"
@@ -19402,7 +19404,7 @@ async function twoStep(f,url,opt,x,tab){
   var out=finish(list.join(" "));
   for(var gi=0;gi<2&&bytes(out)<mn;gi++){ /* 모자라면 보충 최대 2번 */
     try{
-      var d4=await call(f,url,key,x.model,[{role:"system",content:growSys(mn,mx)},{role:"user",content:"[지금 글]\n"+out+"\n\n[학생 입력 자료 원문]\n"+userNoEx.slice(0,6000)}],{temperature:0.3});
+      var d4=await call(f,url,key,x.model,[{role:"system",content:growSys(mn,mx)+(tab==="자율"?GROW_OBS:"")},{role:"user",content:"[지금 글]\n"+out+"\n\n[학생 입력 자료 원문]\n"+userNoEx.slice(0,6000)}],{temperature:0.3});
       addUsage(usage,d4);
       var gr=String(d4.choices[0].message.content||"").trim();
       if(gr){var gl2=dedupe(sents(gr));try{if(typeof window._cCapReal==="function")gl2=window._cCapReal(gl2,mn);}catch(e){}gr=finish(gl2.join(" "));if(bytes(gr)>bytes(out)&&bytes(gr)<=mx*1.08)out=gr;}
@@ -19416,7 +19418,33 @@ async function twoStep(f,url,opt,x,tab){
       if(tr&&bytes(tr)<bytes(out)&&bytes(tr)>=mn*0.85)out=finish(tr);
     }catch(e){}
   }
+  /* 🔎 [자율] AI 판정 검사 (동아리 mini와 같은 기준): 가운데 문장마다 관찰/소감/셀프 판정 → 셀프와 세 번째 이후 소감만 그 자리에서 교사 관찰로 + 마침표 겹침·새 굵게·1인칭 정리 */
+  if(tab==="자율"){try{out=await judgeFix(f,url,key,x.model,out,usage,"담임 자율활동 특기사항");}catch(e){}}
   return {content:out,usage:usage,model:x.model};
+}
+var GROW_OBS="\n- 보태는 문장은 교사가 본 행동·평가로 ('~하는 모습이 돋보임', '~한 태도가 드러남'). 학생 소감 문장('~밝힘', '~이야기함', '~느꼈음')은 새로 만들지 말 것. 학생 소감에서 가져온 내용도 교사가 본 모습으로 바꿔 씀";
+async function judgeFix(f,url,key,model,out,usage,what){
+  var js=sents(out);if(js.length<=3)return out;
+  var mid=js.slice(1,-1),jq=mid.map(function(t,i){return (i+1)+". "+t;}).join("\n");
+  var jsys="당신은 생활기록부 "+what+"을 검토하는 교사입니다. 번호 문장마다 종류를 판정하고, 고칠 문장만 고쳐 쓰세요.\n\n"
+    +"## 종류\n- 관찰: 교사가 본 학생의 행동·역할·태도·평가 ('~함', '~을 수행함', '~하는 모습이 돋보임', '~한 태도가 드러남')\n"
+    +"- 소감: 학생이 밝힌 생각·깨달음을 학생이 말한 것으로 전달 ('~을 깨달았음을 밝힘', '~을 느꼈음을 이야기함')\n"
+    +"- 셀프: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: '아쉬움이 남음', '~하고 싶다는 생각을 하게 됨', '설레고 떨린 감정을 떠올리게 함', '뿌듯함을 느낌', '기억에 남음', '~을 이해함', '자신감을 얻음'), 1인칭('내가·나는')이 든 문장, '~을 기를 수 있었던 점이 인상적임'처럼 어색한 문장\n\n"
+    +"## 고쳐 쓰기\n- 셀프 문장 전부와, 소감 문장 중 세 번째 이후는 같은 사실을 교사가 활동에서 본 모습·평가로 바꿈 ('~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남' — 서로 끝말이 겹치지 않게)\n"
+    +"- 감정어(아쉬움·설렘·뿌듯함·불안 등)·'밝힘·이야기함'·1인칭 금지, 새 사실 금지, 길이는 원래와 비슷하게, 굵게(**) 새로 넣지 말 것\n"
+    +"- 관찰 문장과 앞의 소감 2개는 고치지 않음\n\n"
+    +"## 출력 (JSON 하나만)\n{\"판정\":[{\"n\":1,\"종류\":\"관찰\"}, …], \"고침\":{\"번호\":\"고친 문장\"}}";
+  var d6=await call(f,url,key,model,[{role:"system",content:jsys},{role:"user",content:jq}],{temperature:0.2,response_format:{type:"json_object"}});
+  addUsage(usage,d6);
+  var J=JSON.parse(String(d6.choices[0].message.content||"{}")),pj=Array.isArray(J["판정"])?J["판정"]:[],fx=J["고침"]||{};
+  if(!pj.length)return out;
+  var kinds={},vcount=0,need=[];pj.forEach(function(o){if(o&&o.n)kinds[+o.n]=String(o["종류"]||"");});
+  mid.forEach(function(t,i){var k=kinds[i+1]||"";if(k.indexOf("셀프")>=0)need.push(i);else if(k.indexOf("소감")>=0){vcount++;if(vcount>2)need.push(i);}});
+  var BAD=/(밝힘|이야기함|말함|언급함)\.$|(^|\s)(내가|나는|나의|저는|제가)\s|아쉬움이 남|생각을 하게 됨|감정을 떠올/;
+  need.forEach(function(i){var v=String(fx[String(i+1)]||fx[i+1]||"").trim();if(!v)return;if(!/[.]$/.test(v))v+=".";
+    if(mid[i].indexOf("**")<0)v=v.replace(/\*\*/g,"");
+    if(!BAD.test(v)&&bytes(v)>=bytes(mid[i])*0.5&&bytes(v)<=bytes(mid[i])*2)mid[i]=v;});
+  return [js[0]].concat(mid,[js[js.length-1]]).join(" ").replace(/([^.])\.{2,}(\s|$)/g,"$1.$2");
 }
 var _f=window.fetch;
 window.fetch=async function(url,opt){
