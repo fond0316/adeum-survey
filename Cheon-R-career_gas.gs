@@ -13,8 +13,9 @@
  *   ※ '새 배포'를 하면 주소가 바뀌어서 모든 기기에서 다시 연결해야 해요.
  *
  *  [비밀번호]
- *   처음 비밀번호는 아래 DEFAULT_PASSWORD 값이에요. 앱 설정에서 바꿀 수 있어요.
- *   잊어버렸으면 함수 선택에서 resetPassword 를 실행하면 처음 값으로 돌아가요.
+ *   처음 비밀번호는 코드에 적지 않고 '스크립트 속성'에 넣어요.
+ *   → 프로젝트 설정(⚙️) > 스크립트 속성 > 속성 추가: 이름 ADMIN_PW / 값 = 처음 비밀번호
+ *   앱 설정에서 바꿀 수 있어요. 잊어버렸으면 함수 선택에서 resetPassword 를 실행하면 처음 값(ADMIN_PW)으로 돌아가요.
  *
  *  [시트 탭]  기록 / 경력학력 / 설정
  *   탭을 통째로 지우지 마세요. 실수로 지웠다면 setup 을 다시 실행하면 빈 탭과 머리글이 복구돼요.
@@ -26,7 +27,6 @@
 
 const APP_NAME = '경력 노트';
 const GAS_VERSION = 1;
-const DEFAULT_PASSWORD = '0413';
 const TZ = 'Asia/Seoul';
 const CHUNK_TTL = 600;          // 분할 전송 조각 보관 시간(초)
 const HEADER_BG = '#EDEAF7';
@@ -141,10 +141,12 @@ function route(action, p) {
 /* ───────── 비밀번호 ───────── */
 
 function getPassword() {
-  return PropertiesService.getScriptProperties().getProperty('APP_PASSWORD') || DEFAULT_PASSWORD;
+  const props = PropertiesService.getScriptProperties();
+  return props.getProperty('APP_PASSWORD') || props.getProperty('ADMIN_PW') || '';
 }
 function checkPassword(pw) {
-  return String(pw || '') === String(getPassword());
+  const real = getPassword();
+  return !!real && String(pw || '') === String(real);   // 비밀번호가 하나도 없으면 아무도 못 들어와요
 }
 function setPassword(newPw) {
   newPw = String(newPw || '').trim();
@@ -567,5 +569,6 @@ function setup() {
   ensureTable('records');
   ensureTable('affs');
   ensureSettings();
+  if (!getPassword()) Logger.log('⚠️ 비밀번호가 아직 없어요. 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.');
   Logger.log('준비 완료! 이제 배포 → 새 배포(웹 앱)를 진행해 주세요.');
 }

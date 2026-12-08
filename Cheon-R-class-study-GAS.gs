@@ -35,11 +35,12 @@ function 승인용_드라이브권한() {
   Logger.log('드라이브 권한 승인 완료: ' + f.getName());
 }
 
-// ★★ 관리자 암호 (v8) — 따옴표 사이에 암호를 적고 "수정 배포"하세요. (예: 'mypass1234')
+// ★★ 관리자 암호 — 코드에는 적지 않고 '스크립트 속성'에만 넣어요.
+//    · 프로젝트 설정(⚙️) > 스크립트 속성 > 속성 추가: 이름 ADMIN_PW / 값 = 쓸 암호 → 저장
 //    · 앱 관리자 화면의 "관리자 암호"에 같은 값을 입력하면 '주제별 보기'와 '저장하기'를 쓸 수 있어요.
 //    · 비워두면 '주제별 보기'는 막혀요. 학생 답변을 읽는 기능이라 꼭 설정해 주세요.
-//    · 학생이 볼 수 있는 HTML에는 이 암호가 들어 있지 않아요. (기본값 0413은 쓰지 마세요)
-const ADMIN_PW = '0413';
+//    · 학생이 볼 수 있는 HTML에는 이 암호가 들어 있지 않아요.
+const ADMIN_PW = PropertiesService.getScriptProperties().getProperty('ADMIN_PW') || '';
 
 function getSettingsSheet(ss) {
   let sheet = ss.getSheetByName(SHEET_SETTINGS);
@@ -676,7 +677,7 @@ function checkSubmit(ss, p) {
 // v8 추가: 관리자 '주제별 보기' — 선택한 주제의 제출 내용만 읽어 보내요 (관리자 암호 필수)
 // ============================================================
 function adminTopicView(ss, d) {
-  if (!ADMIN_PW) return { status: 'auth', message: 'GAS 파일 맨 위 ADMIN_PW에 암호를 먼저 적고 "수정 배포"해 주세요.' };
+  if (!ADMIN_PW) return { status: 'auth', message: '관리자 암호가 아직 없어요. GAS 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.' };
   if (String(d.pw || '') !== ADMIN_PW) {
     adminFail();   // v11: 틀린 암호 기록(+지연)
     return { status: 'auth', message: '관리자 암호가 달라요.' };
@@ -725,7 +726,7 @@ function getFilesSheet(ss) {
 
 // v9 추가: 관리자가 올린 PDF·사진을 내 구글드라이브 폴더에 저장하고 "링크가 있는 사람은 보기"로 공유해요
 function uploadHubFile(ss, d) {
-  if (!ADMIN_PW) return { status: 'auth', message: 'GAS 파일 맨 위 ADMIN_PW에 암호를 먼저 적고 "수정 배포"해 주세요.' };
+  if (!ADMIN_PW) return { status: 'auth', message: '관리자 암호가 아직 없어요. GAS 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.' };
   if (String(d.pw || '') !== ADMIN_PW) {
     adminFail();   // v11: 틀린 암호 기록(+지연)
     return { status: 'auth', message: '관리자 암호가 달라요.' };
@@ -757,7 +758,7 @@ function uploadHubFile(ss, d) {
 
 // 주제별 제출 현황판: 주제마다 제출한 학생 수와 마지막 제출 시각 (제출로그 기준, 같은 학생의 수정 제출은 1명으로 계산)
 function adminTopicSummary(ss, d) {
-  if (!ADMIN_PW) return { status: 'auth', message: 'GAS 파일 맨 위 ADMIN_PW에 암호를 먼저 적고 "수정 배포"해 주세요.' };
+  if (!ADMIN_PW) return { status: 'auth', message: '관리자 암호가 아직 없어요. GAS 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.' };
   if (String(d.pw || '') !== ADMIN_PW) {
     adminFail();   // v11: 틀린 암호 기록(+지연)
     return { status: 'auth', message: '관리자 암호가 달라요.' };
@@ -962,7 +963,7 @@ function getMySubmission(ss, d) {
 
 // 관리자: 학생 핀 초기화 (학생이 다음 제출·조회 때 새 핀을 만들 수 있어요)
 function adminResetPin(ss, d) {
-  if (!ADMIN_PW) return { status: 'auth', message: 'GAS 파일 맨 위 ADMIN_PW에 암호를 먼저 적고 "수정 배포"해 주세요.' };
+  if (!ADMIN_PW) return { status: 'auth', message: '관리자 암호가 아직 없어요. GAS 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.' };
   if (String(d.pw || '') !== ADMIN_PW) {
     adminFail();   // v11: 틀린 암호 기록(+지연)
     return { status: 'auth', message: '관리자 암호가 달라요.' };
@@ -992,7 +993,7 @@ function adminLockedOut() {
   return Number(CacheService.getScriptCache().get('adm_fail') || 0) >= ADMIN_MAX_FAIL;
 }
 function adminLogin(d) {
-  if (!ADMIN_PW) return { status: 'auth', message: 'GAS 파일 맨 위 ADMIN_PW에 암호를 먼저 적고 "수정 배포"해 주세요.' };
+  if (!ADMIN_PW) return { status: 'auth', message: '관리자 암호가 아직 없어요. GAS 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.' };
   if (String(d.pw || '') !== ADMIN_PW) { adminFail(); return { status: 'auth', message: '관리자 암호가 달라요.' }; }
   CacheService.getScriptCache().remove('adm_fail');
   return { status: 'ok' };
