@@ -282,6 +282,7 @@
 | 24 | 삿포로쇼핑 | `Cheon-R-sapporo-shopping.html` | 삿포로 쇼핑리스트 |
 | 25 | 등록부 | `Cheon-R-registry-GAS.gs` (공용 원본 · clasp 폴더 `gas/registry/` → 2-1 참조) | 사용자 등록부 GAS |
 | 26 | 학년부보드 | `Cheon-R-grade-board.html` (GAS는 `gas/grade-board/`) | GRADE BOARD · 1학년부 보드 |
+| 27 | 수행평가서명부 | `Cheon-R-student-score-signbook.html` (+`.gs`) | 수행평가 서명부 (채점 확인 전자서명) |
 
 ---
 

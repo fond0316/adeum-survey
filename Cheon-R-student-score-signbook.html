@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>수행평가 서명부</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --main:#9B8EC4; --main-d:#7B6DB0; --soft:#ECE8F6; --bg:#F4F2FA; --line:#DDD8EC; --tx:#2B2840; --sub:#7A7690;
+  --ok:#2E8F62; --ok-l:#E6F5EC; --red:#C9424E; --red-l:#FBE9EB; --amber:#A86B12; --amber-l:#FFF4DC;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-text-size-adjust:100%}
+button,input,select{font-family:inherit;font-size:1rem;color:inherit}
+.hide{display:none!important}
+.btn{min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--main);color:#fff;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sub{background:var(--soft);color:var(--tx)}
+.btn.line{background:#fff;color:var(--main-d);border:1.5px solid var(--main)}
+.btn.red{background:var(--red)}
+.btn.sm{min-height:44px;padding:0 12px;font-size:.92rem;border-radius:10px}
+.btn.grow{flex:1}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],input[type=password]{width:100%;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+input:focus{outline:2px solid var(--main);border-color:var(--main)}
+.card{background:#fff;border-radius:16px;box-shadow:0 2px 10px rgba(60,50,100,.06);padding:18px;margin:0 0 14px}
+.card h2{margin:0 0 4px;font-size:1.1rem}
+.hint{color:var(--sub);font-size:.9rem;line-height:1.55}
+.msg{font-size:.9rem;margin-top:8px;color:var(--sub);min-height:1.2em}
+.msg.err{color:var(--red)} .msg.ok{color:var(--ok)}
+.wrap{max-width:860px;margin:0 auto;padding:16px}
+.center{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:16px}
+.panel{width:100%;max-width:520px;background:#fff;border-radius:18px;padding:26px;box-shadow:0 4px 20px rgba(60,50,100,.08)}
+.logo{font-size:1.45rem;font-weight:800;color:var(--main-d);margin:0 0 4px}
+label.f{display:block;font-weight:700;margin:12px 0 6px;font-size:.92rem}
+footer.ft{text-align:center;color:var(--sub);font-size:.82rem;padding:18px 12px 26px}
+footer.ft a{color:var(--main-d)}
+.top{display:flex;align-items:center;gap:10px;padding:12px 18px;background:var(--main);color:#fff;flex-wrap:wrap}
+.top h1{font-size:1.1rem;margin:0;font-weight:700}
+.top .meta{font-size:.85rem;opacity:.92}
+.top .sp{flex:1}
+.top .btn{background:rgba(255,255,255,.2);min-height:44px;padding:0 12px;font-size:.88rem}
+.pill{background:rgba(255,255,255,.22);border-radius:99px;padding:6px 12px;font-size:.88rem;font-weight:700}
+details.acc{border:1px solid var(--line);border-radius:12px;margin:8px 0;background:#fff}
+details.acc summary{padding:12px 14px;cursor:pointer;font-weight:700;min-height:44px}
+details.acc .in{padding:0 14px 14px;line-height:1.7;font-size:.93rem}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2B2840;color:#fff;padding:12px 20px;border-radius:24px;font-weight:600;z-index:90;max-width:90vw}
+.ov{position:fixed;inset:0;background:rgba(30,25,50,.45);display:flex;align-items:center;justify-content:center;z-index:80;padding:16px}
+.ov .box{background:#fff;border-radius:16px;padding:22px;max-width:480px;width:100%;max-height:92vh;overflow:auto}
+/* 일람표 목록 */
+.sheetrow{background:#fff;border-radius:14px;border-left:6px solid var(--main);padding:14px 16px;margin-bottom:10px;box-shadow:0 2px 8px rgba(60,50,100,.05)}
+.sheetrow .t1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sheetrow .ti{font-weight:800;font-size:1.05rem;flex:1;min-width:160px}
+.sheetrow .t2{color:var(--sub);font-size:.86rem;margin:4px 0 10px}
+.prog{height:8px;border-radius:8px;background:var(--soft);overflow:hidden;margin:6px 0 10px}
+.prog i{display:block;height:100%;background:var(--ok)}
+.tag{display:inline-block;padding:2px 9px;border-radius:9px;font-size:.8rem;font-weight:700;background:var(--soft);color:var(--main-d)}
+.tag.ok{background:var(--ok-l);color:var(--ok)}
+/* 서명 모드 (A 좌우 분할) */
+#scrSign .body{display:grid;grid-template-columns:260px 1fr;gap:16px;padding:16px;max-width:1180px;margin:0 auto}
+@media (max-width:760px){ #scrSign .body{grid-template-columns:1fr} #slist{max-height:34vh!important} }
+.legend{display:flex;gap:14px;margin:0 0 10px;font-size:.84rem;color:var(--sub)}
+#slist{display:flex;flex-direction:column;gap:6px;max-height:calc(100dvh - 150px);overflow:auto;padding:4px}
+.it{display:flex;align-items:center;gap:8px;border:0;background:#fff;border-radius:10px;padding:0 12px;min-height:46px;font-size:1rem;width:100%;text-align:left;color:var(--tx);cursor:pointer}
+.it .no{font-weight:800;min-width:30px;color:var(--main-d)}
+.it .st{margin-left:auto;font-size:.78rem;font-weight:700;color:#bbb}
+.it.done{background:var(--ok-l)} .it.done .st{color:var(--ok)}
+.it.out{opacity:.4;cursor:default}
+.it.sel{outline:3px solid var(--main)}
+.who{font-size:1.4rem;font-weight:800;margin:0 0 2px}
+.who small{font-size:1rem;color:var(--sub);font-weight:600;margin-left:6px}
+.stbl{width:100%;border-collapse:collapse;margin:12px 0 14px;font-size:.9rem}
+.stbl th,.stbl td{border:1px solid var(--line);padding:8px 6px;text-align:center}
+.stbl th{background:var(--soft);font-weight:600;font-size:.8rem;line-height:1.35}
+.stbl td{font-size:1.15rem;font-weight:700}
+.stbl td.sum{color:var(--main-d)}
+.padwrap{position:relative;border:2px dashed var(--main);border-radius:14px;background:#fff;height:220px;touch-action:none}
+.padwrap canvas{width:100%;height:100%;display:block;border-radius:12px;touch-action:none}
+.padwrap .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#bbb;font-size:1.1rem;pointer-events:none}
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--sub);min-height:380px;font-size:1rem;text-align:center}
+.empty .big{font-size:2.8rem}
+.donebox{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:380px;text-align:center}
+.donebox .ck{width:80px;height:80px;border-radius:50%;background:var(--ok-l);color:var(--ok);display:flex;align-items:center;justify-content:center;font-size:2.6rem}
+/* 결과 보기 */
+.sheetview{overflow:auto;background:#e9e6f2;border-radius:12px;padding:14px;max-height:75vh}
+.paper{background:#fff;margin:0 auto;box-shadow:0 2px 12px rgba(0,0,0,.12);transform-origin:top left}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 10px;border-radius:10px;background:var(--soft);font-size:.86rem}
+.chip.no{background:var(--red-l);color:var(--red);padding:4px 10px}
+.chip img{height:22px;background:#fff;border-radius:4px}
+.chip button{border:0;background:#fff;border-radius:8px;min-width:32px;min-height:32px;cursor:pointer;color:var(--red);font-weight:700}
+/* 일람표 그리기 (엑셀 모양 그대로) */
+table.xl{border-collapse:collapse;table-layout:fixed;font-family:'Pretendard',sans-serif;color:#000;background:#fff}
+table.xl td{padding:0 1px;overflow:hidden;line-height:1.15;vertical-align:middle;position:relative}
+table.xl td.nw{white-space:nowrap;overflow:visible}
+table.xl td.wr .cv{overflow:hidden}
+table.xl td.wr{white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+table.xl .sig{position:absolute;inset:1px;display:flex;align-items:center;justify-content:center}
+table.xl .sig img{max-width:100%;max-height:100%;object-fit:contain}
+#printRoot{display:none}
+@media print{
+  @page{size:A4 portrait;margin:8mm}
+  body{background:#fff;padding:0}
+  body > *:not(#printRoot){display:none!important}
+  #printRoot{display:block!important}
+  #printRoot .pg{page-break-after:always;break-after:page}
+  #printRoot .pg:last-child{page-break-after:auto;break-after:auto}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ 처음 설정 (연결 주소 없음) ============ -->
+<div id="scrNeed" class="hide"><div class="wrap">
+  <div class="panel" style="max-width:none">
+    <p class="logo">수행평가 서명부 · 처음 설정</p>
+    <p class="hint" style="margin:0 0 10px">처음 한 번만 하면 돼요. 아래 순서대로 만든 뒤 받은 주소를 붙여넣어 주세요.</p>
+    <label class="f">연결 주소 (구글 앱스 스크립트 웹 앱 URL)</label>
+    <input type="text" id="gasIn" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <div class="row" style="margin-top:12px"><button class="btn" onclick="connectGas()">연결 확인하고 시작</button></div>
+    <div class="msg" id="needMsg"></div>
+    <div id="guideWrap"></div>
+  </div>
+  <footer class="ft"></footer>
+</div></div>
+
+<!-- ============ 로그인 ============ -->
+<div id="scrLogin" class="center hide"><div class="panel">
+  <p class="logo">수행평가 서명부</p>
+  <p class="hint" style="margin:0 0 10px">비밀번호를 입력해 주세요.</p>
+  <input type="password" id="pwIn" autocomplete="off" aria-label="비밀번호" onkeydown="if(event.key==='Enter')doLogin()">
+  <div class="row" style="margin-top:12px"><button class="btn" id="loginBtn" onclick="doLogin()">들어가기</button></div>
+  <div class="msg" id="loginMsg"></div>
+  <p class="hint">처음 비밀번호는 앱 이름 <b>수행평가서명부</b>(띄어쓰기 없이)예요. 처음 들어가면 바로 바꾸게 돼요.</p>
+  <div class="row" style="margin-top:8px"><button class="btn sub sm" onclick="resetConn()">🔌 연결 주소 다시 설정</button></div>
+  <footer class="ft" style="padding-bottom:0"></footer>
+</div></div>
+
+<!-- ============ 첫 비밀번호 변경 ============ -->
+<div id="scrPw" class="center hide"><div class="panel">
+  <p class="logo">새 비밀번호 정하기</p>
+  <p class="hint" style="margin:0 0 6px">처음 비밀번호는 누구나 알 수 있어요. 나만 아는 비밀번호로 바꿔 주세요. (4자 이상)</p>
+  <label class="f">새 비밀번호</label><input type="password" id="npw1" autocomplete="off">
+  <label class="f">새 비밀번호 확인</label><input type="password" id="npw2" autocomplete="off" onkeydown="if(event.key==='Enter')changeFirstPw()">
+  <div class="row" style="margin-top:12px"><button class="btn" id="npwBtn" onclick="changeFirstPw()">바꾸고 시작하기</button><button class="btn sub" onclick="logout()">나가기</button></div>
+  <div class="msg" id="npwMsg"></div>
+</div></div>
+
+<!-- ============ 홈: 일람표 목록 ============ -->
+<div id="scrHome" class="hide">
+  <div class="top">
+    <h1>수행평가 서명부</h1>
+    <span class="sp"></span>
+    <button class="btn" onclick="loadHome(true)">↻ 새로고침</button>
+    <button class="btn" onclick="openSettings()">⚙ 설정</button>
+  </div>
+  <div class="wrap">
+    <div class="card">
+      <h2>📥 나이스 일람표 올리기</h2>
+      <p class="hint" style="margin:0 0 12px">나이스에서 내려받은 <b>수행평가 강의실별 일람표(.xlsx)</b>를 그대로 올려요. 반마다 파일 하나씩, 여러 개를 한 번에 골라도 돼요. 원본 양식은 한 글자도 바꾸지 않아요.</p>
+      <input type="file" id="fileIn" accept=".xlsx" multiple class="hide" onchange="onFiles(this.files)">
+      <button class="btn" onclick="$('fileIn').click()">＋ 일람표 파일 고르기</button>
+    </div>
+    <div id="homeList"></div>
+    <footer class="ft"></footer>
+  </div>
+</div>
+
+<!-- ============ 서명 받기 (A 좌우 분할) ============ -->
+<div id="scrSign" class="hide">
+  <div class="top">
+    <h1 id="sgTitle">수행평가 채점 확인 서명</h1>
+    <span class="meta" id="sgMeta"></span>
+    <span class="sp"></span>
+    <span class="pill" id="sgCnt">서명 0 / 0</span>
+    <button class="btn" onclick="exitSign()">🔒 끝내기</button>
+  </div>
+  <div class="body">
+    <div>
+      <div class="legend"><span>🟢 서명 완료</span><span>흐림 = 서명 대상 아님</span></div>
+      <div id="slist"></div>
+    </div>
+    <div class="card" id="spanel" style="margin:0"></div>
+  </div>
+</div>
+
+<!-- ============ 결과 보기 ============ -->
+<div id="scrView" class="hide">
+  <div class="top">
+    <h1 id="vwTitle">결과 보기</h1>
+    <span class="sp"></span>
+    <button class="btn" onclick="backHome()">← 목록</button>
+  </div>
+  <div class="wrap" style="max-width:1000px">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div><h2 id="vwLabel" style="margin:0"></h2><div class="hint" id="vwSub"></div></div>
+        <div class="row">
+          <button class="btn sm" onclick="doPrint()">🖨 인쇄</button>
+          <button class="btn sm" onclick="savePdf()">📄 PDF 저장</button>
+          <button class="btn sm" onclick="saveXlsx()">📊 엑셀 저장</button>
+        </div>
+      </div>
+      <div class="msg" id="vwMsg"></div>
+    </div>
+    <div class="card">
+      <h2>미리보기</h2>
+      <p class="hint" style="margin:0 0 10px">나이스 일람표 모양 그대로, 비고 칸에 서명이 들어가요. 인쇄·PDF·엑셀 모두 이 모양이에요.</p>
+      <div class="sheetview"><div id="vwPaper" class="paper"></div></div>
+    </div>
+    <div class="card">
+      <h2>서명 정리</h2>
+      <p class="hint" style="margin:0 0 8px">잘못 들어간 서명은 ✕로 지운 뒤 [서명 받기]에서 다시 받으면 돼요.</p>
+      <div id="vwSigned"></div>
+      <h2 style="margin-top:14px">아직 서명 안 한 학생</h2>
+      <div id="vwUnsigned" class="chips" style="margin-top:6px"></div>
+    </div>
+    <footer class="ft"></footer>
+  </div>
+</div>
+
+<div id="ovWrap"></div>
+<div id="printRoot"></div>
+
+<script>
+/* =================================================================
+ * 수행평가 서명부 · 프론트엔드
+ * Made by Cheon_R
+ *  - 나이스 "수행평가 강의실별 일람표" xlsx 원본을 그대로 보관하고,
+ *    선생님 태블릿에서 학생 한 명씩 점수 확인 → 서명을 받아요.
+ *  - 결과는 원본 양식 그대로(비고 칸에 서명) 인쇄 / PDF / 엑셀로 내보내요.
+ * ================================================================= */
+const APP = '수행평가 서명부';
+const MAIL = 'fond7509@naver.com';
+const NEED_GAS = 1;                    // GAS 코드가 이 버전 이상이어야 해요
+const GAS_FILE = 'Cheon-R-student-score-signbook.gs';  // 같은 폴더의 GAS 코드 파일 (설치 가이드 복사용)
+const K = { gas:'scoresign_gas_v1' };
+const SK = { pw:'scoresign_pw_v1' };
+const CHUNK = 3500;                    // 한 번에 보내는 글자 수 (주소 길이 제한 대비)
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function lsGet(k, d){ try{ const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); }catch(e){ return d; } }
+function lsSet(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function ssGet(k){ try{ return sessionStorage.getItem(k) || ''; }catch(e){ return ''; } }
+function ssSet(k, v){ try{ v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); }catch(e){} }
+
+const QP = new URLSearchParams(location.search);
+(function(){ const g = QP.get('gas'); if (g && g.trim()) lsSet(K.gas, g.trim()); })();
+let GAS = lsGet(K.gas, '');
+let PW = ssGet(SK.pw);
+
+/* ===== JSONP ===== */
+let jpSeq = 0;
+function jsonp(params, base, timeout){
+  return new Promise((resolve, reject) => {
+    const B = base || GAS;
+    if (!B) return reject(new Error('연결 주소가 없어요. [설정]에서 연결 주소를 먼저 넣어 주세요.'));
+    const cb = '__ss' + Date.now() + (jpSeq++);
+    const s = document.createElement('script');
+    const t = setTimeout(() => { cleanup(); reject(new Error('서버 응답이 없어요. 인터넷 연결을 확인하고 다시 눌러 주세요.')); }, timeout || 30000);
+    function cleanup(){ clearTimeout(t); delete window[cb]; s.remove(); }
+    window[cb] = res => { cleanup(); res && res.ok ? resolve(res) : reject(new Error((res && res.error) || '요청에 실패했어요.')); };
+    const q = new URLSearchParams({ ...params, callback: cb, _: Date.now() });
+    s.src = B + (B.includes('?') ? '&' : '?') + q.toString();
+    s.onerror = () => { cleanup(); reject(new Error('서버에 연결하지 못했어요. 주소와 인터넷 연결을 확인해 주세요.')); };
+    document.body.appendChild(s);
+  });
+}
+// 긴 글은 조각으로 나눠 먼저 보내고, 본 요청에는 조각 번호만 실어 보내요.
+async function jsonpBig(params, key, data){
+  if (data.length <= CHUNK) return jsonp({ ...params, [key]: data });
+  const uid = 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const n = Math.ceil(data.length / CHUNK);
+  const jobs = [];
+  for (let i = 0; i < n; i++) jobs.push(jsonp({ action:'chunk', pw:PW, uid, i, d: data.substr(i * CHUNK, CHUNK) }));
+  await Promise.all(jobs);
+  return jsonp({ ...params, [key + 'Uid']: uid, [key + 'N']: n });
+}
+const api = (action, extra) => jsonp({ action, pw:PW, ...(extra || {}) });
+
+/* ===== 공통 UI ===== */
+function msg(id, text, ok){ const el = $(id); if (!el) return; el.textContent = text; el.className = 'msg' + (text ? (ok ? ' ok' : ' err') : ''); }
+function toast(t){ const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function confirmBox(title, body, okText, danger){
+  return new Promise(res => {
+    const w = $('ovWrap');
+    w.innerHTML = `<div class="ov"><div class="box"><h3 style="margin:0 0 8px">${esc(title)}</h3><p class="hint" style="margin:0 0 16px;white-space:pre-line">${esc(body)}</p><div class="row" style="justify-content:flex-end"><button class="btn sub" id="cfNo">취소</button><button class="btn ${danger?'red':''}" id="cfYes">${esc(okText || '확인')}</button></div></div></div>`;
+    $('cfNo').onclick = () => { w.innerHTML = ''; res(false); };
+    $('cfYes').onclick = () => { w.innerHTML = ''; res(true); };
+  });
+}
+function promptBox(title, body, def, okText, isPw){
+  return new Promise(res => {
+    const w = $('ovWrap');
+    w.innerHTML = `<div class="ov"><div class="box"><h3 style="margin:0 0 8px">${esc(title)}</h3><p class="hint" style="margin:0 0 10px;white-space:pre-line">${esc(body||'')}</p><input type="${isPw?'password':'text'}" id="pbIn" value="${esc(def||'')}" autocomplete="off"><div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn sub" id="pbNo">취소</button><button class="btn" id="pbYes">${esc(okText||'확인')}</button></div></div></div>`;
+    const inp = $('pbIn'); setTimeout(() => { inp.focus(); inp.select(); }, 30);
+    inp.onkeydown = e => { if (e.key === 'Enter') $('pbYes').click(); };
+    $('pbNo').onclick = () => { w.innerHTML = ''; res(null); };
+    $('pbYes').onclick = () => { const v = inp.value; w.innerHTML = ''; res(v); };
+  });
+}
+const SCREENS = ['scrNeed','scrLogin','scrPw','scrHome','scrSign','scrView'];
+function show(id){ SCREENS.forEach(s => $(s).classList.toggle('hide', s !== id)); window.scrollTo(0, 0); }
+function fillFooters(){
+  const href = `mailto:${MAIL}?subject=${encodeURIComponent('[' + APP + '] 문의')}`;
+  document.querySelectorAll('footer.ft').forEach(f => f.innerHTML = `Made by Cheon_R · 문의 <a href="${href}">${MAIL}</a>`);
+}
+function download(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const safeName = s => String(s || '일람표').replace(/[\\/:*?"<>|]+/g, '_').trim();
+
+/* ===== 시작 ===== */
+function boot(){
+  fillFooters();
+  if (!GAS) return showNeed();
+  if (PW) return tryAutoLogin();
+  show('scrLogin'); setTimeout(() => $('pwIn').focus(), 50);
+}
+async function tryAutoLogin(){
+  try{ const r = await jsonp({ action:'login', pw:PW }); if (r.role === 'admin'){ checkVer(r); return loadHome(); } }catch(e){}
+  PW = ''; ssSet(SK.pw, ''); show('scrLogin');
+}
+let gasOld = false;
+function checkVer(r){ gasOld = (r.gasVer || 0) < NEED_GAS; }
+
+function showNeed(){ $('guideWrap').innerHTML = guideHtml(); if (GAS) $('gasIn').value = GAS; show('scrNeed'); }
+function guideHtml(){
+  return `<details class="acc" open><summary>📘 설치 가이드 (처음 한 번)</summary><div class="in"><ol style="margin:0;padding-left:20px">
+  <li>구글 드라이브에서 <b>새 구글 시트</b>를 만들어요. (이름 예: 수행평가 서명부)</li>
+  <li>시트 메뉴 <b>확장 프로그램 → Apps Script</b>를 열어요.</li>
+  <li>기본 코드를 모두 지우고, 아래 <b>[코드 전체 복사]</b>로 복사한 코드를 붙여넣은 뒤 💾 저장해요.
+    <div class="row" style="margin:8px 0"><button class="btn sm" onclick="copyGas()">📋 코드 전체 복사</button><span class="msg" id="gasCopyMsg" style="margin:0"></span></div></li>
+  <li>오른쪽 위 <b>배포 → 새 배포 → 유형: 웹 앱</b> · 실행 계정 <b>나</b> · 액세스 권한 <b>모든 사용자</b> → 배포 (권한 요청이 나오면 허용)</li>
+  <li>나온 <b>웹 앱 URL</b>(…/exec로 끝나요)을 위 칸에 붙여넣어요.</li>
+  <li>⚠️ 나중에 코드를 고칠 때는 <b>배포 → 배포 관리 → ✏️ 수정 → 새 버전</b>으로만 다시 배포해요. ("새 배포"를 누르면 주소가 바뀌어 연결이 끊겨요.)</li>
+  </ol></div></details>
+  <details class="acc"><summary>🛠 연결이 안 될 때</summary><div class="in"><ul style="margin:0;padding-left:20px">
+  <li>주소가 <b>/exec</b>로 끝나는지 확인해요. (/dev로 끝나면 안 돼요)</li>
+  <li>배포 설정의 <b>액세스 권한이 "모든 사용자"</b>인지 확인해요.</li>
+  <li>코드를 고친 뒤에는 <b>수정 → 새 버전</b>으로 다시 배포해야 반영돼요.</li></ul></div></details>`;
+}
+let gasText = '';
+async function copyGas(){
+  msg('gasCopyMsg', '코드를 불러오는 중…', true);
+  try{
+    if (!gasText){ const r = await fetch(GAS_FILE + '?_=' + Date.now()); if (!r.ok) throw 0; gasText = await r.text(); }
+    await navigator.clipboard.writeText(gasText);
+    msg('gasCopyMsg', '복사했어요! Apps Script에 붙여넣기 하세요 ✅', true);
+  }catch(e){ msg('gasCopyMsg', '자동 복사가 막혔어요. 주소창에 ' + GAS_FILE + ' 를 열어 직접 전체 복사해 주세요.'); }
+}
+async function connectGas(){
+  const u = $('gasIn').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)){ msg('needMsg', '주소가 올바르지 않아요. https://script.google.com/…/exec 로 끝나는 웹 앱 URL을 붙여넣어 주세요.'); return; }
+  msg('needMsg', '연결을 확인하는 중…', true);
+  try{ await jsonp({ action:'ping' }, u); lsSet(K.gas, u); GAS = u; show('scrLogin'); setTimeout(() => $('pwIn').focus(), 50); }
+  catch(e){ msg('needMsg', e.message); }
+}
+function resetConn(){ lsSet(K.gas, ''); GAS = ''; PW = ''; ssSet(SK.pw, ''); showNeed(); }
+
+/* ===== 로그인 ===== */
+async function doLogin(){
+  const pw = $('pwIn').value;
+  if (!pw){ msg('loginMsg', '비밀번호를 입력해 주세요.'); return; }
+  $('loginBtn').disabled = true; msg('loginMsg', '확인하는 중…', true);
+  try{
+    const r = await jsonp({ action:'login', pw });
+    if (r.role !== 'admin'){ msg('loginMsg', '비밀번호가 맞지 않아요.'); return; }
+    PW = pw; ssSet(SK.pw, pw); checkVer(r); $('pwIn').value = ''; msg('loginMsg', '');
+    if (r.mustChange){ $('npw1').value=''; $('npw2').value=''; msg('npwMsg',''); return show('scrPw'); }
+    loadHome();
+  }catch(e){ msg('loginMsg', e.message); }
+  finally{ $('loginBtn').disabled = false; }
+}
+async function changeFirstPw(){
+  const a = $('npw1').value, b = $('npw2').value;
+  if (a.length < 4){ msg('npwMsg', '4자 이상으로 정해 주세요.'); return; }
+  if (a !== b){ msg('npwMsg', '두 칸이 서로 달라요.'); return; }
+  $('npwBtn').disabled = true; msg('npwMsg', '바꾸는 중…', true);
+  try{ await api('changePw', { newPw:a }); PW = a; ssSet(SK.pw, a); loadHome(); }
+  catch(e){ msg('npwMsg', e.message); }
+  finally{ $('npwBtn').disabled = false; }
+}
+function logout(){ PW = ''; ssSet(SK.pw, ''); show('scrLogin'); }
+function openSettings(){
+  const w = $('ovWrap');
+  w.innerHTML = `<div class="ov" onclick="if(event.target===this)this.parentNode.innerHTML=''"><div class="box">
+    <h3 style="margin:0 0 12px">⚙ 설정</h3>
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <button class="btn line" onclick="changePwLater()">🔑 비밀번호 바꾸기</button>
+      <button class="btn line" onclick="$('ovWrap').innerHTML='';showNeed()">🔌 연결 주소 · 설치 가이드</button>
+      <button class="btn sub" onclick="$('ovWrap').innerHTML='';logout()">나가기(로그아웃)</button>
+    </div>
+    <p class="hint" style="margin:14px 0 0">연결된 시트: ${esc(GAS ? GAS.slice(0, 48) + '…' : '없음')}</p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sub sm" onclick="$('ovWrap').innerHTML=''">닫기</button></div>
+  </div></div>`;
+}
+async function changePwLater(){
+  const a = await promptBox('새 비밀번호', '4자 이상으로 정해 주세요.', '', '바꾸기', true);
+  if (a == null) return;
+  if (a.length < 4){ toast('4자 이상으로 정해 주세요.'); return; }
+  try{ await api('changePw', { newPw:a }); PW = a; ssSet(SK.pw, a); toast('비밀번호를 바꿨어요'); }catch(e){ toast(e.message); }
+}
+
+/* =================================================================
+ * 엑셀(xlsx) 읽기 — 나이스 일람표를 그대로 해석
+ * ================================================================= */
+const NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const xmlDoc = s => new DOMParser().parseFromString(s, 'application/xml');
+const kids = (el, name) => el ? Array.from(el.children).filter(c => c.localName === name) : [];
+const kid = (el, name) => kids(el, name)[0] || null;
+function colNum(letters){ let n = 0; for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64); return n; }
+function colName(n){ let s = ''; while (n > 0){ const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function splitRef(ref){ const m = /^([A-Z]+)(\d+)$/.exec(ref); return { c: colNum(m[1]), r: +m[2] }; }
+function resolvePath(base, target){
+  if (target.startsWith('/')) return target.slice(1);
+  const parts = base.split('/'); parts.pop();
+  target.split('/').forEach(p => { if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p); });
+  return parts.join('/');
+}
+function relsPathOf(path){ const i = path.lastIndexOf('/'); return path.slice(0, i) + '/_rels/' + path.slice(i + 1) + '.rels'; }
+
+async function readXlsx(b64){
+  const zip = await JSZip.loadAsync(b64, { base64:true });
+  const txt = async p => { const f = zip.file(p); return f ? f.async('string') : ''; };
+  // 첫 번째 시트 찾기
+  const wb = xmlDoc(await txt('xl/workbook.xml'));
+  const sheetEl = wb.getElementsByTagNameNS('*', 'sheet')[0];
+  const rid = sheetEl.getAttributeNS(NS_R, 'id') || sheetEl.getAttribute('r:id');
+  const wbRels = xmlDoc(await txt('xl/_rels/workbook.xml.rels'));
+  let sheetPath = 'xl/worksheets/sheet1.xml';
+  Array.from(wbRels.getElementsByTagNameNS('*', 'Relationship')).forEach(r => { if (r.getAttribute('Id') === rid) sheetPath = resolvePath('xl/workbook.xml', r.getAttribute('Target')); });
+  // 공유 문자열
+  const sst = [];
+  const ssx = await txt('xl/sharedStrings.xml');
+  if (ssx) Array.from(xmlDoc(ssx).getElementsByTagNameNS('*', 'si')).forEach(si => {
+    sst.push(Array.from(si.getElementsByTagNameNS('*', 't')).filter(t => !t.closest || t.parentNode.localName !== 'rPh').map(t => t.textContent).join(''));
+  });
+  // 서식
+  const st = xmlDoc(await txt('xl/styles.xml'));
+  const numFmts = {};
+  Array.from(st.getElementsByTagNameNS('*', 'numFmt')).forEach(n => numFmts[n.getAttribute('numFmtId')] = n.getAttribute('formatCode'));
+  const fonts = kids(st.getElementsByTagNameNS('*', 'fonts')[0], 'font').map(f => {
+    const g = n => { const e = kid(f, n); return e ? (e.getAttribute('val') ?? 'true') : null; };
+    const col = kid(f, 'color');
+    let color = '#000';
+    if (col && col.getAttribute('rgb')){ const v = col.getAttribute('rgb'); color = '#' + v.slice(-6); }
+    return { sz: parseFloat(g('sz') || 11), b: g('b') && g('b') !== 'false' && g('b') !== '0', color };
+  });
+  const borders = kids(st.getElementsByTagNameNS('*', 'borders')[0], 'border').map(b => {
+    const o = {}; ['left','right','top','bottom'].forEach(k => { const e = kid(b, k); o[k] = e && e.getAttribute('style') ? e.getAttribute('style') : ''; }); return o;
+  });
+  const xfs = kids(st.getElementsByTagNameNS('*', 'cellXfs')[0], 'xf').map(x => {
+    const al = kid(x, 'alignment');
+    return { font: +x.getAttribute('fontId') || 0, border: +x.getAttribute('borderId') || 0, fmt: x.getAttribute('numFmtId') || '0',
+      h: al ? al.getAttribute('horizontal') || '' : '', v: al ? al.getAttribute('vertical') || '' : '',
+      wrap: al ? (al.getAttribute('wrapText') === 'true' || al.getAttribute('wrapText') === '1') : false };
+  });
+  // 시트
+  const sh = xmlDoc(await txt(sheetPath));
+  const cols = [];
+  Array.from(sh.getElementsByTagNameNS('*', 'col')).forEach(c => {
+    const a = +c.getAttribute('min'), b = +c.getAttribute('max'), w = parseFloat(c.getAttribute('width'));
+    const hidden = c.getAttribute('hidden') === 'true' || c.getAttribute('hidden') === '1';
+    for (let i = a; i <= Math.min(b, 200); i++) cols[i] = hidden ? 0 : w;
+  });
+  const fmtPr = sh.getElementsByTagNameNS('*', 'sheetFormatPr')[0];
+  const defH = fmtPr ? parseFloat(fmtPr.getAttribute('defaultRowHeight') || 15) : 15;
+  const defW = fmtPr && fmtPr.getAttribute('defaultColWidth') ? parseFloat(fmtPr.getAttribute('defaultColWidth')) : 8.43;
+  const rows = {}; let maxR = 0, maxC = 0;
+  Array.from(sh.getElementsByTagNameNS('*', 'row')).forEach(rw => {
+    const r = +rw.getAttribute('r');
+    const ht = rw.getAttribute('ht') ? parseFloat(rw.getAttribute('ht')) : defH;
+    const hidden = rw.getAttribute('hidden') === 'true' || rw.getAttribute('hidden') === '1';
+    const cells = {};
+    kids(rw, 'c').forEach(c => {
+      const { c: ci } = splitRef(c.getAttribute('r'));
+      const t = c.getAttribute('t') || 'n', s = +(c.getAttribute('s') || 0);
+      const vEl = kid(c, 'v'); let v = vEl ? vEl.textContent : null;
+      if (t === 's' && v != null) v = sst[+v] ?? '';
+      else if (t === 'inlineStr'){ const is = kid(c, 'is'); v = is ? is.textContent : ''; }
+      else if (t === 'n' && v != null) v = Number(v);
+      else if (t === 'b' && v != null) v = v === '1' ? 'TRUE' : 'FALSE';
+      cells[ci] = { v, s };
+      if (v != null && v !== '') maxC = Math.max(maxC, ci);
+      maxC = Math.max(maxC, ci);
+    });
+    rows[r] = { ht: hidden ? 0 : ht, cells };
+    maxR = Math.max(maxR, r);
+  });
+  const merges = Array.from(sh.getElementsByTagNameNS('*', 'mergeCell')).map(m => {
+    const [a, b] = m.getAttribute('ref').split(':'); const A = splitRef(a), B = splitRef(b || a);
+    return { r1: A.r, c1: A.c, r2: B.r, c2: B.c };
+  });
+  merges.forEach(m => { maxC = Math.max(maxC, m.c2); maxR = Math.max(maxR, m.r2); });
+  for (let i = 1; i <= maxC; i++) if (cols[i] == null) cols[i] = defW;
+  const model = { sheetPath, cols, rows, merges, maxR, maxC, defH, numFmts, fonts, borders, xfs };
+  model.info = analyze(model);
+  return model;
+}
+const cellV = (m, r, c) => { const row = m.rows[r]; const x = row && row.cells[c]; return x ? x.v : null; };
+const cellT = (m, r, c) => { const v = cellV(m, r, c); return v == null ? '' : String(v).trim(); };
+const mergeAt = (m, r, c) => m.merges.find(g => g.r1 === r && g.c1 === c);
+const mergeCover = (m, r, c) => m.merges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2);
+
+// 일람표 구조 찾기: 머리글 줄(성명·비고) → 학생 줄(반/번호 4/1 꼴)
+function analyze(m){
+  let hdr = 0, cNo = 0, cName = 0, cNote = 0;
+  for (let r = 1; r <= m.maxR && !hdr; r++){
+    for (let c = 1; c <= m.maxC; c++){
+      const t = cellT(m, r, c).replace(/\s/g, '');
+      if (t === '성명' || t === '이름'){ hdr = r; cName = c; }
+    }
+  }
+  if (!hdr) throw new Error('일람표에서 "성명" 칸을 찾지 못했어요. 나이스 "수행평가 강의실별 일람표" 파일이 맞는지 확인해 주세요.');
+  for (let c = 1; c <= m.maxC; c++){
+    const t = cellT(m, hdr, c).replace(/\s/g, '');
+    if (/번호/.test(t) && !cNo) cNo = c;
+    if (t === '비고') cNote = c;
+  }
+  if (!cNote) throw new Error('일람표에서 "비고" 칸을 찾지 못했어요. 서명은 비고 칸에 들어가요.');
+  if (!cNo) cNo = 1;
+  const noteMerge = mergeAt(m, hdr, cNote);
+  const noteC2 = noteMerge ? noteMerge.c2 : cNote;
+  // 점수 칸: 성명 다음 ~ 비고 앞
+  const nameMerge = mergeAt(m, hdr, cName);
+  const areas = []; let cTotal = 0;
+  for (let c = (nameMerge ? nameMerge.c2 : cName) + 1; c < cNote; c++){
+    const raw = cellT(m, hdr, c); if (!raw) continue;
+    if (/^합\s*계$/.test(raw.replace(/\n/g, ''))){ cTotal = c; continue; }
+    const mx = /만점\s*([\d.]+)/.exec(raw);
+    areas.push({ c, title: raw.split(/\n|\(만점/)[0].trim(), max: mx ? Number(mx[1]) : null });
+  }
+  // 학생 줄
+  const students = [];
+  for (let r = hdr + 1; r <= m.maxR; r++){
+    const no = cellT(m, r, cNo);
+    if (!/^\d+\s*\/\s*\d+$/.test(no)){ if (students.length) break; else continue; }
+    const scores = areas.map(a => cellV(m, r, a.c));
+    const outTxt = scores.find(v => typeof v === 'string' && v.trim() && isNaN(Number(v)));
+    students.push({ xrow: r, no: no.replace(/\s/g, ''), name: cellT(m, r, cName), scores,
+      total: cTotal ? cellV(m, r, cTotal) : null, out: outTxt ? String(outTxt).trim() : '' });
+  }
+  if (!students.length) throw new Error('학생 줄(반/번호 예: 4/1)을 찾지 못했어요.');
+  // 과목·학년·반
+  let subject = '', grade = '';
+  for (let r = 1; r < hdr; r++) for (let c = 1; c <= m.maxC; c++){
+    const t = cellT(m, r, c);
+    if (!subject && /교과목/.test(t)) subject = t.split(/교과목\s*:\s*/)[1] || t;
+    if (!grade){ const g = /(?:^|\D)(\d)\s*학년(?!도)/.exec(t); if (g) grade = g[1] + '학년'; }
+  }
+  const klass = students[0].no.split('/')[0] + '반';
+  const subjShort = subject.split(':').pop().replace(/\(\d+\)$/, '').trim() || subject;
+  return { hdr, cNo, cName, cNote, noteC2, cTotal, areas, students, subject, subjShort, grade, klass,
+    label: [subjShort, [grade, klass].filter(Boolean).join(' ')].filter(Boolean).join(' · ') };
+}
+
+/* ----- 숫자 서식 (나이스 서식: 0_ / 0.00_ / #,##0.00_ 등) ----- */
+function fmtNum(v, code){
+  if (typeof v !== 'number') return v == null ? '' : String(v);
+  if (!code || code === 'General'){ return Number.isInteger(v) ? String(v) : String(+v.toFixed(10)); }
+  const main = code.split(';')[0].replace(/_.|\\.|"[^"]*"/g, '');
+  const dm = /\.(0+)/.exec(main); const d = dm ? dm[1].length : 0;
+  let s = v.toFixed(d);
+  if (/#,##/.test(main)){ const [i, f] = s.split('.'); s = i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : ''); }
+  return s;
+}
+const BUILTIN = { 1:'0', 2:'0.00', 3:'#,##0', 4:'#,##0.00' };
+function cellText(m, r, c){
+  const x = m.rows[r] && m.rows[r].cells[c]; if (!x || x.v == null) return '';
+  const xf = m.xfs[x.s] || {}; const code = m.numFmts[xf.fmt] || BUILTIN[xf.fmt] || 'General';
+  return fmtNum(x.v, code);
+}
+// 학생 패널에 보여줄 점수 글자
+function scoreTxt(v){ if (v == null || v === '') return '-'; if (typeof v === 'number') return String(+v.toFixed(2)); return String(v); }
+
+/* =================================================================
+ * 일람표를 엑셀 모양 그대로 그리기 (미리보기 · 인쇄 · PDF 공용)
+ * ================================================================= */
+const PX_PER_CH = 7;                       // 엑셀 열 너비 1 ≈ 7px
+const ptPx = pt => pt * 96 / 72;
+function colPx(m, c){ return Math.round((m.cols[c] || 0) * PX_PER_CH); }
+function rowPx(m, r){ const rw = m.rows[r]; return Math.round(ptPx(rw ? rw.ht : m.defH) * 100) / 100; }
+function sheetSize(m){
+  let w = 0, h = 0;
+  for (let c = 1; c <= m.maxC; c++) w += colPx(m, c);
+  for (let r = 1; r <= m.maxR; r++) h += rowPx(m, r);
+  return { w, h };
+}
+function borderCss(st){ if (!st) return 'none'; if (/medium|thick|double/.test(st)) return '1.6px solid #000'; if (/hair|dotted/.test(st)) return '1px dotted #000'; if (/dash/.test(st)) return '1px dashed #000'; return '1px solid #000'; }
+function renderSheet(m, signMap){
+  const info = m.info;
+  const sigRow = {}; info.students.forEach(s => { if (signMap && signMap[s.xrow]) sigRow[s.xrow] = signMap[s.xrow]; });
+  let h = '<colgroup>';
+  for (let c = 1; c <= m.maxC; c++) h += `<col style="width:${colPx(m, c)}px">`;
+  h += '</colgroup>';
+  for (let r = 1; r <= m.maxR; r++){
+    const hp = rowPx(m, r);
+    h += `<tr style="height:${hp}px">`;
+    for (let c = 1; c <= m.maxC; c++){
+      const cov = mergeCover(m, r, c);
+      if (cov && !(cov.r1 === r && cov.c1 === c)) continue;
+      const x = (m.rows[r] && m.rows[r].cells[c]) || { s:0 };
+      const xf = m.xfs[x.s] || {}; const f = m.fonts[xf.font] || { sz:11, color:'#000' };
+      const bTL = m.borders[xf.border] || {};
+      let span = '', bR = bTL.right, bB = bTL.bottom, boxW = colPx(m, c), boxH = hp;
+      if (cov){
+        span = ` colspan="${cov.c2 - cov.c1 + 1}" rowspan="${cov.r2 - cov.r1 + 1}"`;
+        const xr = m.rows[r] && m.rows[r].cells[cov.c2]; const xb = m.rows[cov.r2] && m.rows[cov.r2].cells[c];
+        if (xr) bR = (m.borders[(m.xfs[xr.s] || {}).border] || {}).right || bR;
+        if (xb) bB = (m.borders[(m.xfs[xb.s] || {}).border] || {}).bottom || bB;
+        boxW = 0; for (let k = cov.c1; k <= cov.c2; k++) boxW += colPx(m, k);
+        boxH = 0; for (let k = cov.r1; k <= cov.r2; k++) boxH += rowPx(m, k);
+      }
+      const isNum = typeof x.v === 'number';
+      const ha = xf.h || (isNum ? 'right' : 'left');
+      const va = xf.v === 'top' ? 'top' : (xf.v === 'center' ? 'middle' : 'bottom');
+      const style = [`font-size:${f.sz}pt`, f.b ? 'font-weight:700' : '', `color:${f.color}`, `text-align:${ha === 'centerContinuous' ? 'center' : (ha === 'general' ? (isNum ? 'right' : 'left') : ha)}`, `vertical-align:${va}`,
+        `border-left:${borderCss(bTL.left)}`, `border-top:${borderCss(bTL.top)}`, `border-right:${borderCss(bR)}`, `border-bottom:${borderCss(bB)}`,
+        `max-width:${boxW}px`, `height:${boxH}px`].filter(Boolean).join(';');
+      let inner = cellText(m, r, c);
+      inner = inner === '' ? '' : `<div class="cv" style="max-height:${Math.max(1, boxH - 1)}px">${esc(inner)}</div>`;
+      if (c === info.cNote && sigRow[r]) inner = `<div class="sig"><img src="${sigRow[r].img}" alt=""></div>`;
+      h += `<td${span} class="${xf.wrap ? 'wr' : 'nw'}" style="${style}">${inner}</td>`;
+    }
+    h += '</tr>';
+  }
+  const { w } = sheetSize(m);
+  return `<table class="xl" style="width:${w}px">${h}</table>`;
+}
+
+/* =================================================================
+ * 데이터 (일람표 목록 · 캐시)
+ * ================================================================= */
+let LIST = [];
+const CACHE = {};           // id → { meta, b64, model }
+async function getModel(id){
+  if (CACHE[id]) return CACHE[id];
+  const r = await api('getFile', { id });
+  const model = await readXlsx(r.file);
+  CACHE[id] = { meta: r.meta, b64: r.file, model };
+  return CACHE[id];
+}
+
+/* ===== 홈 ===== */
+async function loadHome(manual){
+  show('scrHome');
+  if (!LIST.length || manual) $('homeList').innerHTML = '<p class="hint" style="text-align:center">불러오는 중…</p>';
+  try{
+    const r = await api('list'); LIST = r.list || [];
+    renderHome(); if (manual) toast('새로고침했어요');
+  }catch(e){
+    if (/비밀번호/.test(e.message)){ logout(); msg('loginMsg', e.message); return; }
+    $('homeList').innerHTML = `<div class="card"><p class="msg err">${esc(e.message)}</p></div>`;
+  }
+}
+function renderHome(){
+  const old = gasOld ? `<div class="card" style="background:var(--amber-l);color:#7a4d00">⚠️ 구글 시트 쪽 코드가 옛 버전이에요. 설치 가이드대로 새 코드를 붙여넣고 <b>수정 배포</b>해 주세요.</div>` : '';
+  if (!LIST.length){ $('homeList').innerHTML = old + '<div class="card"><p class="hint" style="margin:0;text-align:center;padding:20px">아직 올린 일람표가 없어요. 위에서 파일을 골라 주세요 🙂</p></div>'; return; }
+  $('homeList').innerHTML = old + LIST.map(x => {
+    const pct = x.total ? Math.round(x.signCount / x.total * 100) : 0;
+    const done = x.total && x.signCount >= x.total;
+    return `<div class="sheetrow">
+      <div class="t1"><span class="ti">${esc(x.label || x.fileName)}</span>${done ? '<span class="tag ok">서명 완료</span>' : ''}<span class="tag">서명 ${x.signCount} / ${x.total}</span></div>
+      <div class="t2">${esc(x.fileName)} · 올린 날 ${esc(String(x.created).slice(0, 10))}</div>
+      <div class="prog"><i style="width:${pct}%"></i></div>
+      <div class="row">
+        <button class="btn sm" onclick="openSign('${x.id}')">✍️ 서명 받기</button>
+        <button class="btn sm line" onclick="openView('${x.id}')">📄 결과 보기 · 출력</button>
+        <span style="flex:1"></span>
+        <button class="btn sm sub" onclick="renameSheet('${x.id}')" title="이름 바꾸기">✏️</button>
+        <button class="btn sm sub" onclick="removeSheet('${x.id}')" title="삭제">🗑</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+async function renameSheet(id){
+  const x = LIST.find(t => t.id === id); if (!x) return;
+  const v = await promptBox('이름 바꾸기', '목록에 보이는 이름이에요. (파일 내용은 바뀌지 않아요)', x.label, '바꾸기');
+  if (v == null || !v.trim()) return;
+  try{ await api('rename', { id, label:v.trim() }); x.label = v.trim(); renderHome(); }catch(e){ toast(e.message); }
+}
+async function removeSheet(id){
+  const x = LIST.find(t => t.id === id); if (!x) return;
+  if (!(await confirmBox('이 일람표를 지울까요?', `"${x.label}"\n받은 서명 ${x.signCount}개도 함께 지워져요. 되돌릴 수 없어요.\n필요하면 먼저 [결과 보기]에서 PDF·엑셀로 저장해 두세요.`, '지우기', true))) return;
+  try{ await api('remove', { id }); delete CACHE[id]; LIST = LIST.filter(t => t.id !== id); renderHome(); toast('지웠어요'); }catch(e){ toast(e.message); }
+}
+
+/* ===== 일람표 올리기 ===== */
+function fileToB64(file){
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = () => rej(new Error('파일을 읽지 못했어요.')); fr.readAsDataURL(file); });
+}
+async function onFiles(files){
+  const arr = Array.from(files || []); $('fileIn').value = '';
+  for (const f of arr){ await uploadOne(f); }
+}
+async function uploadOne(file){
+  let b64, model;
+  try{
+    if (!/\.xlsx$/i.test(file.name)) throw new Error('.xlsx 파일만 올릴 수 있어요. (나이스에서 엑셀로 내려받기)');
+    b64 = await fileToB64(file); model = await readXlsx(b64);
+  }catch(e){ await confirmBox('파일을 읽지 못했어요', file.name + '\n' + e.message, '확인'); return; }
+  const I = model.info;
+  const outs = I.students.filter(s => s.out);
+  const w = $('ovWrap');
+  const ok = await new Promise(res => {
+    w.innerHTML = `<div class="ov"><div class="box" style="max-width:560px">
+      <h3 style="margin:0 0 6px">이 일람표를 올릴까요?</h3>
+      <p class="hint" style="margin:0 0 10px">${esc(file.name)}</p>
+      <label class="f">목록에 보일 이름</label><input type="text" id="upLabel" value="${esc(I.label)}">
+      <div class="hint" style="margin-top:12px;line-height:1.8">
+        👩‍🎓 학생 <b>${I.students.length}명</b> (서명 대상 <b>${I.students.length - outs.length}명</b>${outs.length ? ` · 제외 ${outs.map(s => esc(s.no + ' ' + s.out)).join(', ')}` : ''})<br>
+        📝 평가 영역 ${I.areas.length}개: ${I.areas.map(a => esc(a.title) + (a.max != null ? ` (${a.max})` : '')).join(' / ')}<br>
+        ✍️ 서명 들어갈 칸: <b>비고</b> (${colName(I.cNote)}열)
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn sub" id="upNo">취소</button><button class="btn" id="upYes">올리기</button></div>
+    </div></div>`;
+    $('upNo').onclick = () => { res(null); };
+    $('upYes').onclick = () => { res($('upLabel').value.trim() || I.label); };
+  });
+  if (!ok){ w.innerHTML = ''; return; }
+  $('upYes').disabled = true; $('upYes').textContent = '올리는 중…';
+  try{
+    const total = I.students.filter(s => !s.out).length;
+    const r = await jsonpBig({ action:'create', pw:PW, label:ok, subject:I.subject, klass:I.klass, fileName:file.name, total }, 'file', b64);
+    CACHE[r.id] = { meta:{ id:r.id, label:ok }, b64, model };
+    w.innerHTML = ''; toast('올렸어요 ✅'); await loadHome();
+  }catch(e){ w.innerHTML = ''; await confirmBox('올리지 못했어요', e.message, '확인'); }
+}
+
+/* =================================================================
+ * 서명 받기 (선생님 태블릿 · A 좌우 분할)
+ * ================================================================= */
+let SG = null;   // { id, entry, signed:{xrow:true}, sel:-1, justDone:'' }
+async function openSign(id){
+  const x = LIST.find(t => t.id === id);
+  show('scrSign');
+  $('sgTitle').textContent = '수행평가 채점 확인 서명';
+  $('sgMeta').textContent = x ? x.label : '';
+  $('slist').innerHTML = '<p class="hint">불러오는 중…</p>'; $('spanel').innerHTML = '';
+  try{
+    const [entry, sl] = await Promise.all([getModel(id), api('signedList', { id })]);
+    const signed = {}; (sl.signed || []).forEach(s => signed[s.xrow] = true);
+    SG = { id, entry, signed, sel:-1, justDone:'' };
+    renderSign();
+  }catch(e){ $('slist').innerHTML = `<p class="msg err">${esc(e.message)}</p><button class="btn sub sm" onclick="backHome()">← 목록</button>`; }
+}
+function renderSign(){
+  const I = SG.entry.model.info;
+  const valid = I.students.filter(s => !s.out);
+  $('sgCnt').textContent = `서명 ${valid.filter(s => SG.signed[s.xrow]).length} / ${valid.length}`;
+  $('slist').innerHTML = I.students.map((s, i) => {
+    const done = SG.signed[s.xrow];
+    const cls = (s.out ? ' out' : '') + (done ? ' done' : '') + (i === SG.sel ? ' sel' : '');
+    return `<button class="it${cls}" ${s.out ? 'disabled' : `onclick="pickStu(${i})"`}><span class="no">${esc(s.no.split('/')[1])}</span>${esc(s.name)}<span class="st">${esc(s.out || (done ? '서명 ✓' : ''))}</span></button>`;
+  }).join('');
+  renderPanel();
+}
+function renderPanel(){
+  const p = $('spanel'); const I = SG.entry.model.info;
+  if (SG.sel < 0){
+    p.innerHTML = SG.justDone
+      ? `<div class="donebox"><div class="ck">✓</div><b style="font-size:1.2rem">${esc(SG.justDone)} 서명 완료!</b><div class="hint">점수 화면은 가렸어요. 왼쪽에서 다음 학생을 눌러 주세요 👈</div></div>`
+      : `<div class="empty"><div class="big">👈</div><div><b>다음 학생 번호를 눌러 주세요</b></div><div class="hint">서명이 끝나면 점수가 바로 가려져요</div></div>`;
+    return;
+  }
+  const s = I.students[SG.sel];
+  const tot = s.total != null && s.total !== '' ? s.total : s.scores.reduce((a, v) => a + (typeof v === 'number' ? v : 0), 0);
+  p.innerHTML = `<p class="who">${esc(s.no)}<small>${esc(s.name)}</small></p>
+    <div class="hint">본인 점수가 맞는지 확인하고 아래에 서명해 주세요</div>
+    <table class="stbl"><tr>${I.areas.map(a => `<th>${esc(a.title)}${a.max != null ? `<br>(만점 ${a.max})` : ''}</th>`).join('')}<th>합계</th></tr>
+    <tr>${s.scores.map(v => `<td>${esc(scoreTxt(v))}</td>`).join('')}<td class="sum">${esc(scoreTxt(tot))}</td></tr></table>
+    ${SG.signed[s.xrow] ? '<div class="hint" style="color:var(--ok);font-weight:700;margin-bottom:8px">✓ 이미 서명했어요 · 다시 서명하면 새 서명으로 바뀌어요</div>' : ''}
+    <div class="padwrap"><canvas id="sigCv"></canvas><div class="ph" id="sigPh">여기에 서명</div></div>
+    <div class="row" style="margin-top:12px"><button class="btn sub" onclick="clearPad()">지우기</button><button class="btn sub" onclick="cancelStu()">취소</button><button class="btn grow" id="sigBtn" onclick="submitSig()">서명 제출</button></div>
+    <div class="msg" id="sigMsg"></div>`;
+  initPad();
+}
+function pickStu(i){ SG.sel = i; SG.justDone = ''; renderSign(); }
+function cancelStu(){ SG.sel = -1; SG.justDone = ''; renderSign(); }
+async function exitSign(){
+  const v = await promptBox('서명 받기 끝내기', '학생이 다른 화면을 보지 않도록, 비밀번호를 넣어야 나갈 수 있어요.', '', '끝내기', true);
+  if (v == null) return;
+  if (v !== PW){ toast('비밀번호가 맞지 않아요.'); return; }
+  SG = null; backHome();
+}
+function backHome(){ loadHome(); }
+
+/* ----- 서명 캔버스 ----- */
+let PAD = null;
+function initPad(){
+  const cv = $('sigCv'); const r = cv.getBoundingClientRect(); const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(r.width * ratio); cv.height = Math.round(r.height * ratio);
+  const g = cv.getContext('2d'); g.scale(ratio, ratio); g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = 3.2; g.strokeStyle = '#111';
+  PAD = { cv, g, ratio, w:r.width, h:r.height, n:0, box:null, down:false, lx:0, ly:0 };
+  const pos = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  const mark = (x, y) => { const b = PAD.box; PAD.box = b ? { x0:Math.min(b.x0, x), y0:Math.min(b.y0, y), x1:Math.max(b.x1, x), y1:Math.max(b.y1, y) } : { x0:x, y0:y, x1:x, y1:y }; };
+  cv.onpointerdown = e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); PAD.down = true; const [x, y] = pos(e); PAD.lx = x; PAD.ly = y; g.beginPath(); g.arc(x, y, 1.4, 0, Math.PI * 2); g.fillStyle = '#111'; g.fill(); mark(x, y); PAD.n++; $('sigPh').style.display = 'none'; };
+  cv.onpointermove = e => { if (!PAD.down) return; e.preventDefault(); const [x, y] = pos(e); g.beginPath(); g.moveTo(PAD.lx, PAD.ly); g.lineTo(x, y); g.stroke(); PAD.lx = x; PAD.ly = y; mark(x, y); PAD.n++; };
+  cv.onpointerup = cv.onpointercancel = () => { PAD.down = false; };
+}
+function clearPad(){ if (!PAD) return; PAD.g.clearRect(0, 0, PAD.cv.width, PAD.cv.height); PAD.n = 0; PAD.box = null; $('sigPh').style.display = ''; }
+// 여백 자르기 → 가로 최대 480px → 검정/투명 2색 PNG (작고 엑셀·PDF에 깔끔)
+function sigDataURL(){
+  if (!PAD || !PAD.n || !PAD.box) return '';
+  const { cv, ratio, box } = PAD, pad = 6;
+  const x0 = Math.max(0, box.x0 - pad) * ratio, y0 = Math.max(0, box.y0 - pad) * ratio;
+  const x1 = Math.min(PAD.w, box.x1 + pad) * ratio, y1 = Math.min(PAD.h, box.y1 + pad) * ratio;
+  const sw = Math.max(1, x1 - x0), sh = Math.max(1, y1 - y0);
+  const sc = Math.min(1, 480 / sw, 160 / sh);
+  const dw = Math.max(1, Math.round(sw * sc)), dh = Math.max(1, Math.round(sh * sc));
+  const out = document.createElement('canvas'); out.width = dw; out.height = dh;
+  const o = out.getContext('2d'); o.drawImage(cv, x0, y0, sw, sh, 0, 0, dw, dh);
+  const im = o.getImageData(0, 0, dw, dh), d = im.data;
+  for (let i = 0; i < d.length; i += 4){ const on = d[i + 3] > 90; d[i] = d[i + 1] = d[i + 2] = 0; d[i + 3] = on ? 255 : 0; }
+  o.putImageData(im, 0, 0);
+  return out.toDataURL('image/png');
+}
+async function submitSig(){
+  const s = SG.entry.model.info.students[SG.sel];
+  if (!PAD || PAD.n < 3){ msg('sigMsg', '서명을 해 주세요.'); return; }
+  const img = sigDataURL();
+  if (!img){ msg('sigMsg', '서명이 비어 있어요. 다시 서명해 주세요.'); return; }
+  if (img.length > 44000){ msg('sigMsg', '서명이 너무 복잡해요. [지우기] 후 조금 간단히 해 주세요.'); return; }
+  $('sigBtn').disabled = true; msg('sigMsg', '저장하는 중…', true);
+  try{
+    await jsonpBig({ action:'sign', pw:PW, id:SG.id, xrow:s.xrow, no:s.no, name:s.name }, 'img', img);
+    SG.signed[s.xrow] = true; SG.justDone = s.no + ' ' + s.name; SG.sel = -1;
+    const x = LIST.find(t => t.id === SG.id); if (x) x.signCount = Object.keys(SG.signed).length;
+    renderSign();
+  }catch(e){ $('sigBtn').disabled = false; msg('sigMsg', e.message + ' (서명은 그대로 있어요. 다시 [서명 제출]을 눌러 주세요)'); }
+}
+
+/* =================================================================
+ * 결과 보기 · 인쇄 · PDF · 엑셀
+ * ================================================================= */
+let VW = null;   // { id, entry, signs:[], map:{xrow:sign} }
+async function openView(id){
+  const x = LIST.find(t => t.id === id);
+  show('scrView');
+  $('vwLabel').textContent = x ? x.label : ''; $('vwSub').textContent = '불러오는 중…';
+  $('vwPaper').innerHTML = ''; $('vwSigned').innerHTML = ''; $('vwUnsigned').innerHTML = ''; msg('vwMsg', '');
+  try{
+    const [entry, sg] = await Promise.all([getModel(id), api('signs', { id })]);
+    const map = {}; (sg.signs || []).forEach(s => map[s.xrow] = s);
+    VW = { id, entry, signs: sg.signs || [], map, label: x ? x.label : (entry.meta.label || '일람표') };
+    renderView();
+  }catch(e){ $('vwSub').textContent = ''; msg('vwMsg', e.message); }
+}
+function renderView(){
+  const I = VW.entry.model.info, m = VW.entry.model;
+  const valid = I.students.filter(s => !s.out);
+  const signedN = valid.filter(s => VW.map[s.xrow]).length;
+  const fx = LIST.find(t => t.id === VW.id);
+  $('vwSub').textContent = `${(fx && fx.fileName) || VW.entry.meta.fileName || ''} · 서명 ${signedN} / ${valid.length}명`;
+  const paper = $('vwPaper');
+  paper.innerHTML = renderSheet(m, VW.map);
+  // 화면 폭에 맞춰 축소
+  const { w, h } = sheetSize(m);
+  const avail = paper.parentElement.clientWidth - 28;
+  const z = Math.min(1.25, avail / w);
+  paper.style.width = w + 'px'; paper.style.height = h + 'px'; paper.style.zoom = z;
+  $('vwSigned').innerHTML = VW.signs.length
+    ? '<div class="chips">' + I.students.filter(s => VW.map[s.xrow]).map(s => `<span class="chip"><b>${esc(s.no)}</b> ${esc(s.name)} <img src="${VW.map[s.xrow].img}" alt=""><span class="hint" style="font-size:.75rem">${esc(String(VW.map[s.xrow].time).slice(5, 16))}</span><button onclick="delSign(${s.xrow})" title="이 서명 지우기">✕</button></span>`).join('') + '</div>'
+    : '<p class="hint" style="margin:0">아직 받은 서명이 없어요.</p>';
+  const un = valid.filter(s => !VW.map[s.xrow]);
+  $('vwUnsigned').innerHTML = un.length ? un.map(s => `<span class="chip no">${esc(s.no)} ${esc(s.name)}</span>`).join('') : '<span class="tag ok">모두 서명했어요 🎉</span>';
+}
+async function delSign(xrow){
+  const s = VW.entry.model.info.students.find(t => t.xrow === xrow);
+  if (!(await confirmBox('이 서명을 지울까요?', `${s.no} ${s.name}\n지운 뒤 [서명 받기]에서 다시 받을 수 있어요.`, '지우기', true))) return;
+  try{
+    await api('deleteSign', { id:VW.id, xrow });
+    VW.signs = VW.signs.filter(t => t.xrow !== xrow); delete VW.map[xrow];
+    const x = LIST.find(t => t.id === VW.id); if (x) x.signCount = VW.signs.length;
+    renderView(); toast('지웠어요');
+  }catch(e){ toast(e.message); }
+}
+// A4 한 장(여백 8mm)에 맞춘 크기
+const A4 = { w: 794 - 2 * 30, h: 1123 - 2 * 30 };
+function fitZoom(m){ const { w, h } = sheetSize(m); return Math.min(1, A4.w / w, A4.h / h); }
+
+function doPrint(){
+  const m = VW.entry.model; const z = fitZoom(m); const { w, h } = sheetSize(m);
+  $('printRoot').innerHTML = `<div class="pg"><div style="zoom:${z};width:${w}px;height:${h}px">${renderSheet(m, VW.map)}</div></div>`;
+  setTimeout(() => window.print(), 250);
+}
+async function savePdf(){
+  if (!window.html2canvas || !window.jspdf){ msg('vwMsg', 'PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요. (급하면 [인쇄]에서 "PDF로 저장"을 골라도 돼요)'); return; }
+  msg('vwMsg', 'PDF 만드는 중…', true);
+  const m = VW.entry.model; const { w, h } = sheetSize(m);
+  const holder = document.createElement('div');
+  holder.style.cssText = `position:fixed;left:-10000px;top:0;background:#fff;width:${w}px;height:${h}px`;
+  holder.innerHTML = renderSheet(m, VW.map);
+  document.body.appendChild(holder);
+  try{
+    await Promise.all(Array.from(holder.querySelectorAll('img')).map(im => im.complete ? 1 : new Promise(r => { im.onload = im.onerror = r; })));
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const canvas = await html2canvas(holder, { scale: 3, backgroundColor:'#fff', useCORS:true, logging:false });
+    const pdf = new window.jspdf.jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
+    const mg = 8, pw = 210 - mg * 2, ph = 297 - mg * 2;
+    const ratio = Math.min(pw / w, ph / h);
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', mg, mg, w * ratio, h * ratio, undefined, 'FAST');
+    pdf.save(safeName(VW.label) + '_서명.pdf');
+    msg('vwMsg', 'PDF로 저장했어요 ✅', true);
+  }catch(e){ msg('vwMsg', 'PDF를 만들지 못했어요: ' + e.message); }
+  finally{ holder.remove(); }
+}
+
+/* ----- 엑셀: 원본 파일 그대로 + 비고 칸 위에 서명 그림만 얹기 ----- */
+const EMU = 9525;
+async function saveXlsx(){
+  if (!window.JSZip){ msg('vwMsg', '엑셀 도구를 불러오지 못했어요. 새로고침해 주세요.'); return; }
+  msg('vwMsg', '엑셀 만드는 중…', true);
+  try{
+    const blob = await buildSignedXlsx(VW.entry.b64, VW.entry.model, VW.map);
+    download(blob, safeName(VW.label) + '_서명.xlsx');
+    msg('vwMsg', '엑셀로 저장했어요 ✅ 엑셀에서 열어 그대로 인쇄하면 돼요.', true);
+  }catch(e){ msg('vwMsg', '엑셀을 만들지 못했어요: ' + e.message); }
+}
+async function buildSignedXlsx(b64, m, map){
+  const zip = await JSZip.loadAsync(b64, { base64:true });
+  const I = m.info;
+  const sheetPath = m.sheetPath, sheetRelsPath = relsPathOf(sheetPath);
+  const RELNS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const T_DRAW = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing';
+  const T_IMG = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+  let ct = await zip.file('[Content_Types].xml').async('string');
+  // 1) 시트에 연결된 그림판(drawing) 찾기, 없으면 새로 만들기
+  let rels = zip.file(sheetRelsPath) ? await zip.file(sheetRelsPath).async('string') : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${RELNS}"></Relationships>`;
+  let drawPath = '';
+  Array.from(xmlDoc(rels).getElementsByTagNameNS('*', 'Relationship')).forEach(r => { if (r.getAttribute('Type') === T_DRAW) drawPath = resolvePath(sheetPath, r.getAttribute('Target')); });
+  if (!drawPath){
+    let n = 1; while (zip.file(`xl/drawings/drawing${n}.xml`)) n++;
+    drawPath = `xl/drawings/drawing${n}.xml`;
+    zip.file(drawPath, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"></xdr:wsDr>');
+    const rid = 'rIdSigDraw';
+    rels = rels.replace('</Relationships>', `<Relationship Id="${rid}" Type="${T_DRAW}" Target="../drawings/drawing${n}.xml"/></Relationships>`);
+    zip.file(sheetRelsPath, rels);
+    let sx = await zip.file(sheetPath).async('string');
+    if (!/xmlns:r=/.test(sx.slice(0, sx.indexOf('>', sx.indexOf('<worksheet'))))) sx = sx.replace(/<worksheet\b/, `<worksheet xmlns:r="${NS_R}"`);
+    const before = /<(legacyDrawing|legacyDrawingHF|drawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b/.exec(sx);
+    const tag = `<drawing r:id="${rid}"/>`;
+    sx = before ? sx.slice(0, before.index) + tag + sx.slice(before.index) : sx.replace('</worksheet>', tag + '</worksheet>');
+    zip.file(sheetPath, sx);
+    ct = ct.replace('</Types>', `<Override PartName="/${drawPath}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/></Types>`);
+  }
+  // 2) 그림판 내용 / 연결 목록 읽기
+  let dx = await zip.file(drawPath).async('string');
+  dx = dx.replace(/<xdr:wsDr([^>]*)\/>/, '<xdr:wsDr$1></xdr:wsDr>');
+  const dRelsPath = relsPathOf(drawPath);
+  let drels = zip.file(dRelsPath) ? await zip.file(dRelsPath).async('string') : `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${RELNS}"></Relationships>`;
+  if (!/Extension="png"/i.test(ct)) ct = ct.replace(/<Types([^>]*)>/, '<Types$1><Default Extension="png" ContentType="image/png"/>');
+  let maxId = 0; (dx.match(/<xdr:cNvPr[^>]*\bid="(\d+)"/g) || []).forEach(s => { maxId = Math.max(maxId, +/id="(\d+)"/.exec(s)[1]); });
+  // 3) 서명 한 장씩: 비고 칸 크기에 맞춰 가운데 배치
+  const cBox = []; for (let c = I.cNote; c <= I.noteC2; c++) cBox.push(c);
+  const boxW = cBox.reduce((a, c) => a + colPx(m, c), 0);
+  let anchors = '', k = 0;
+  for (const s of I.students){
+    const sg = map[s.xrow]; if (!sg || !sg.img) continue;
+    k++;
+    const bin = atob(sg.img.split(',')[1]);
+    const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const media = `xl/media/sig_${s.xrow}_${k}.png`;
+    zip.file(media, bytes);
+    const rid = `rIdSig${k}`;
+    drels = drels.replace('</Relationships>', `<Relationship Id="${rid}" Type="${T_IMG}" Target="../media/sig_${s.xrow}_${k}.png"/></Relationships>`);
+    const { iw, ih } = await imgSize(sg.img);
+    const boxH = rowPx(m, s.xrow);
+    const pad = 1.5, aw = boxW - pad * 2, ah = boxH - pad * 2;
+    const sc = Math.min(aw / iw, ah / ih);
+    const dw = iw * sc, dh = ih * sc;
+    const offX = Math.round((boxW - dw) / 2 * EMU), offY = Math.round((boxH - dh) / 2 * EMU);
+    // 시작 열 안에서의 오프셋이 그 열 너비를 넘으면 다음 열로 넘겨요
+    let col = I.cNote, ox = offX;
+    while (ox > colPx(m, col) * EMU && col < I.noteC2){ ox -= colPx(m, col) * EMU; col++; }
+    const cx = Math.round(dw * EMU), cy = Math.round(dh * EMU);
+    const id = ++maxId;
+    anchors += `<xdr:oneCellAnchor><xdr:from><xdr:col>${col - 1}</xdr:col><xdr:colOff>${ox}</xdr:colOff><xdr:row>${s.xrow - 1}</xdr:row><xdr:rowOff>${offY}</xdr:rowOff></xdr:from><xdr:ext cx="${cx}" cy="${cy}"/>`
+      + `<xdr:pic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${NS_R}"><xdr:nvPicPr><xdr:cNvPr id="${id}" name="서명 ${esc(s.no)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>`
+      + `<xdr:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>`
+      + `<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`;
+  }
+  dx = dx.replace('</xdr:wsDr>', anchors + '</xdr:wsDr>');
+  zip.file(drawPath, dx);
+  zip.file(dRelsPath, drels);
+  zip.file('[Content_Types].xml', ct);
+  return zip.generateAsync({ type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', compression:'DEFLATE' });
+}
+function imgSize(src){ return new Promise(res => { const im = new Image(); im.onload = () => res({ iw: im.naturalWidth || 1, ih: im.naturalHeight || 1 }); im.onerror = () => res({ iw:3, ih:1 }); im.src = src; }); }
+
+boot();
+</script>
+</body>
+</html>
