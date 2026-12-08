@@ -18975,6 +18975,7 @@ async function twoStep(f,url,opt,x){
     }
   }catch(e){}
   out=String(out).replace(/([^.])\.{2,}(\s|$)/g,"$1.$2"); /* '드러남..' 같은 마침표 겹침 정리 */
+  try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){} /* 겹치는 구절 빼기 */
   return {content:out,usage:usage,model:x.model};
 }
 var _f=window.fetch;
@@ -19420,6 +19421,7 @@ async function twoStep(f,url,opt,x,tab){
   }
   /* 🔎 [자율] AI 판정 검사 (동아리 mini와 같은 기준): 가운데 문장마다 관찰/소감/셀프 판정 → 셀프와 세 번째 이후 소감만 그 자리에서 교사 관찰로 + 마침표 겹침·새 굵게·1인칭 정리 */
   if(tab==="자율"){try{out=await judgeFix(f,url,key,x.model,out,usage,"담임 자율활동 특기사항");}catch(e){}}
+  if(tab==="자율"){try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){}} /* 겹치는 구절 빼기 */
   return {content:out,usage:usage,model:x.model};
 }
 var GROW_OBS="\n- 보태는 문장은 교사가 본 행동·평가로 ('~하는 모습이 돋보임', '~한 태도가 드러남'). 학생 소감 문장('~밝힘', '~이야기함', '~느꼈음')은 새로 만들지 말 것. 학생 소감에서 가져온 내용도 교사가 본 모습으로 바꿔 씀";
@@ -19986,6 +19988,32 @@ tick();setInterval(tick,700);
   function hook(){var el=document.getElementById("c-bulk-prog-text");if(!el){setTimeout(hook,1000);return;}
     new MutationObserver(fix).observe(el,{childList:true,characterData:true,subtree:true});}
   hook();
+})();
+</script>
+<!-- ══ [mini 겹치는 구절 빼기] 문장 전체는 달라도 앞 구절이 앞 문장과 거의 같으면(예: '필요한 물품을 준비하고' 두 번) 그 구절만 빼고, 거의 같은 문장은 통째로 뺌 — AI 없이 코드로 (추가만) ══ -->
+<script>
+(function(){
+  function bg(x){x=String(x).replace(/\*\*/g,"").replace(/\s/g,"");var o={},n=0;for(var i=0;i<x.length-1;i++){if(!o[x.substr(i,2)]){o[x.substr(i,2)]=1;n++;}}return {o:o,n:n};}
+  function cover(a,b){var A=bg(a),B=bg(b),k,h=0;if(!A.n)return 0;for(k in A.o)if(B.o[k])h++;return h/A.n;} /* a의 글자쌍이 b에 얼마나 들어 있나 */
+  function sents(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(function(x){return x.trim();});}
+  function clauses(s){return String(s).split(/,\s*/).map(function(c){return c.trim();}).filter(Boolean);}
+  window._miniClauseDedupe=function(text){
+    try{
+      var ss=sents(text);if(ss.length<3)return text;
+      var keep=[ss[0]];
+      for(var i=1;i<ss.length;i++){
+        var s=ss[i],last=i===ss.length-1,prev=keep.join(" "),prevCl=[];keep.forEach(function(p){prevCl=prevCl.concat(clauses(p));});
+        if(!last&&cover(s,prev)>=0.75)continue; /* 문장 거의 전체가 앞에 이미 있음 → 뺌 */
+        var m=s.match(/^([^,]{8,}?(며|고|여|서|해|하며|하고)),\s*(.{12,})$/);
+        if(!last&&m){
+          var lead=m[1],rest=m[3];
+          if(prevCl.some(function(pc){return Math.max(cover(lead,pc),cover(pc,lead))>=0.5;}))s=rest; /* 앞 구절만 겹침 → 그 구절만 뺌 */
+        }
+        keep.push(s);
+      }
+      return keep.join(" ");
+    }catch(e){return text;}
+  };
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
