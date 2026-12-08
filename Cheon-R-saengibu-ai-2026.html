@@ -18926,6 +18926,34 @@ async function twoStep(f,url,opt,x){
     }catch(e){}
   }
   try{out=polish(out);}catch(e){}
+  /* 🔎 AI 판정 검사: 가운데 문장마다 관찰/소감/셀프를 뜻으로 판정 → 셀프 생기부 문장과 3번째 이후 소감만 그 자리에서 교사 관찰로 고침 (실패하면 아래 낱말 검사가 대신 돎) */
+  var judged=false;
+  try{
+    var js=sents(out);
+    if(js.length>3){
+      var mid=js.slice(1,-1),jq=mid.map(function(t,i){return (i+1)+". "+t;}).join("\n");
+      var jsys="당신은 생활기록부 동아리 특기사항을 검토하는 교사입니다. 번호 문장마다 종류를 판정하고, 고칠 문장만 고쳐 쓰세요.\n\n"
+        +"## 종류\n- 관찰: 교사가 본 학생의 행동·역할·태도·평가 ('~함', '~을 수행함', '~하는 모습이 돋보임', '~한 태도가 드러남')\n"
+        +"- 소감: 학생이 밝힌 생각·깨달음을 학생이 말한 것으로 전달 ('~을 깨달았음을 밝힘', '~을 느끼게 되었음을 이야기함')\n"
+        +"- 셀프: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: '아쉬움이 남음', '~하고 싶다는 생각을 하게 됨', '설레고 떨린 감정을 떠올리게 함', '뿌듯함을 느낌', '기억에 남음', '~을 이해함', '자신감을 얻음'), 1인칭('내가·나는')이 든 문장, '~을 기를 수 있었던 점이 인상적임'처럼 어색한 문장\n\n"
+        +"## 고쳐 쓰기\n- 셀프 문장 전부와, 소감 문장 중 세 번째 이후는 같은 사실을 교사가 활동에서 본 모습·평가로 바꿈 ('~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남' — 서로 끝말이 겹치지 않게)\n"
+        +"- 감정어(아쉬움·설렘·뿌듯함·불안 등)·'밝힘·이야기함'·1인칭 금지, 새 사실 금지, 길이는 원래와 비슷하게, 굵게(**) 새로 넣지 말 것\n"
+        +"- 관찰 문장과 앞의 소감 2개는 고치지 않음\n\n"
+        +"## 출력 (JSON 하나만)\n{\"판정\":[{\"n\":1,\"종류\":\"관찰\"}, …], \"고침\":{\"번호\":\"고친 문장\"}}";
+      var d6=await call(f,url,key,x.model,[{role:"system",content:jsys},{role:"user",content:jq}],{temperature:0.2,response_format:{type:"json_object"}});
+      addUsage(usage,d6);
+      var J=JSON.parse(String(d6.choices[0].message.content||"{}")),pj=Array.isArray(J["판정"])?J["판정"]:[],fx=J["고침"]||{};
+      if(pj.length){
+        var kinds={},vcount=0,need=[];pj.forEach(function(o){if(o&&o.n)kinds[+o.n]=String(o["종류"]||"");});
+        mid.forEach(function(t,i){var k=kinds[i+1]||"";if(k.indexOf("셀프")>=0)need.push(i);else if(k.indexOf("소감")>=0){vcount++;if(vcount>2)need.push(i);}});
+        var BAD=/(밝힘|이야기함|말함|언급함)\.$|(^|\s)(내가|나는|나의|저는|제가)\s|아쉬움이 남|생각을 하게 됨|감정을 떠올/;
+        need.forEach(function(i){var v=String(fx[String(i+1)]||fx[i+1]||"").trim();if(!v)return;if(!/[.]$/.test(v))v+=".";
+          if(mid[i].indexOf("**")<0)v=v.replace(/\*\*/g,"");
+          if(!BAD.test(v)&&bytes(v)>=bytes(mid[i])*0.5&&bytes(v)<=bytes(mid[i])*2)mid[i]=v;});
+        out=[js[0]].concat(mid,[js[js.length-1]]).join(" ");judged=true;
+      }
+    }
+  }catch(e){judged=false;}
   /* 학생 소감 문장('~밝힘', '~이야기함' 등)은 2개까지 — 3번째부터는 교사가 본 모습·평가로 바꿈 (한 문장씩 같은 자리에) */
   try{
     var VO=/(밝힘|이야기함|말함|언급함|소감을 남김)\.$/,ss=sents(out),idx=[];
@@ -18936,7 +18964,7 @@ async function twoStep(f,url,opt,x){
     var SELF=/(아쉬|설레|떨리|떨린|뿌듯|자부심|보람을|즐거움을|즐거웠|재미를 느|행복|감정을|떠올리게|생각을 하게|생각이 들|마음이 들|싶다는 생각|싶은 마음)/,OBS=/(모습|태도|자세|돋보임|드러남|보임|인상적임|엿보임)[^.]*\.$/;
     ss.forEach(function(x,i){if(i>0&&i<ss.length-1&&idx.slice(0,2).indexOf(i)<0&&SELF.test(x)&&!OBS.test(x)&&!VO.test(x.trim()))FEEL.test(x)||extra.push(i);});
     ss.forEach(function(x,i){if(i>0&&i<ss.length-1&&idx.slice(0,2).indexOf(i)<0&&FEEL.test(x))extra.push(i);});
-    if(idx.length>2||extra.length){
+    if(!judged&&(idx.length>2||extra.length)){
       var tgt=idx.slice(2).concat(extra).filter(function(v,k,a){return a.indexOf(v)===k;}).sort(function(a,b){return a-b;}),req=tgt.map(function(i,j){return (j+1)+". "+ss[i];}).join("\n");
       var d5=await call(f,url,key,x.model,[{role:"system",content:"생활기록부 동아리 특기사항의 문장을 고치는 교사입니다. 아래 문장들은 학생이 밝힌 소감을 옮긴 것입니다. 번호마다 한 문장씩, 같은 내용을 교사가 활동에서 본 모습·평가로 바꿔 쓰세요 (예: '~을 깨달았음을 밝힘' → '~하는 모습에서 ~에 대한 이해가 드러남', '~하는 태도가 돋보임'). 끝말은 ~함·~임·~됨, '밝힘·이야기함·말함·느꼈음·깨달았음' 금지, 새 사실 금지, 길이는 원래와 비슷하게, 번호끼리 끝말이 겹치지 않게. 불안·걱정·떨림·설렘 같은 학생의 감정, '기억에 남음', '인상 깊음', '~을 기를 수 있었던 점'은 쓰지 말고 교사가 본 행동으로. '내가·나는·제가' 같은 1인칭 금지. 굵게(**…**)는 새로 넣지 말 것. 출력: '번호. 문장' 줄만 (한 줄이어도 번호를 붙임)."},{role:"user",content:req}],{temperature:0.3});
       addUsage(usage,d5);
