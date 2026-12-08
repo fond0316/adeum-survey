@@ -13605,5 +13605,444 @@ body, body *:not(svg):not(svg *) { font-family: Pretendard, 'Noto Sans KR', sans
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addHeaderBtn); else addHeaderBtn();
 })();
 </script>
+<script>
+// ==================== 상담 이력 타임라인 (A안) ====================
+// 기존 메모(memo_학생 키의 [{date, note}])는 그대로 두고, 새 칸(누구와·약속·다음 상담·그때 평균)을 덧붙여 저장해요.
+// 예전 메모는 새 칸이 비어 있는 채로 같은 타임라인에 함께 보여요.
+(function () {
+  const e = s => escapeHTML(s == null ? '' : String(s));
+  const WHO = {
+    stu: { t: '🧑‍🎓 학생', bg: '#ede7fb', c: '#5e40a6' },
+    par: { t: '👪 학부모', bg: '#fde8ef', c: '#b0386a' },
+    tel: { t: '📞 전화·문자', bg: '#e6f4f1', c: '#2d6b5a' }
+  };
+  let mlWho = 'stu';
+  const pad = n => String(n).padStart(2, '0');
+  const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const md = iso => { const p = String(iso).split('-'); return p.length === 3 ? `${+p[1]}/${+p[2]}` : iso; };
+  const longDate = iso => {
+    const p = String(iso).split('-'); if (p.length !== 3) return iso;
+    return (+p[0] !== new Date().getFullYear() ? `${p[0]}년 ` : '') + `${+p[1]}월 ${+p[2]}일`;
+  };
+  function mlLoad() { try { return JSON.parse(localStorage.getItem(getMemoKey()) || '[]'); } catch (er) { return []; } }
+  function mlSave(all) { localStorage.setItem(getMemoKey(), JSON.stringify(all)); }
+  window.mlNowAvg = function () {
+    try {
+      if (!selectedStudent || uploadMode === 'cumul') return null;
+      const sl = getStudentSlots();
+      for (let i = sl.length - 1; i >= 0; i--) {
+        const g = SUBJECTS.map(k => sl[i].subjects[k] && sl[i].subjects[k].grade).filter(v => typeof v === 'number' && v >= 1 && v <= 5);
+        if (g.length) return g.reduce((a, b) => a + b, 0) / g.length;
+      }
+    } catch (er) {}
+    return null;
+  };
+  // 아직 안 지킨 약속 · 다음 상담 날짜 (상담 화면에서도 씀)
+  window.mlOpenInfo = function () {
+    const all = mlLoad(), open = [];
+    all.forEach(m => (m.promises || []).forEach(p => { if (!p.done) open.push({ t: p.t, d: m.d }); }));
+    const nx = all.map(m => m.next).filter(Boolean).sort();
+    const today = todayISO();
+    const next = nx.filter(x => x >= today)[0] || '';
+    return { open, next, count: all.length };
+  };
+
+  const chipBtn = 'min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid #ddd;background:#fff;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;';
+  function whoChipsHTML() {
+    return Object.keys(WHO).map(k => `<button type="button" class="ml-who" data-who="${k}" onclick="mlPickWho('${k}')" style="${chipBtn}${k === mlWho ? 'border-color:#7c5cbf;background:#f4f0ff;color:#5e40a6;' : 'color:var(--text2);'}">${WHO[k].t}</button>`).join('');
+  }
+  window.mlPickWho = function (k) {
+    mlWho = WHO[k] ? k : 'stu';
+    const box = document.getElementById('mlWhoBox'); if (box) box.innerHTML = whoChipsHTML();
+  };
+  function mlInjectForm() {
+    const note = document.getElementById('memoNote');
+    if (!note || document.getElementById('mlTop')) return;
+    note.insertAdjacentHTML('beforebegin', `<div id="mlTop" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">
+      <span style="font-size:12px;color:var(--text3);">누구와</span><span id="mlWhoBox" style="display:flex;flex-wrap:wrap;gap:6px;"></span>
+      <input type="date" id="mlDate" class="text-input" style="margin-left:auto;width:auto;min-height:44px;" title="상담한 날"></div>`);
+    note.insertAdjacentHTML('afterend', `<div id="mlBottom" style="margin-top:8px;">
+      <div style="font-size:12px;font-weight:700;color:var(--text2);margin-bottom:4px;">🤝 약속한 것 <span style="font-weight:400;color:var(--text3);">(한 줄에 하나 · 다음 상담 때 체크)</span></div>
+      <textarea id="mlPromise" class="text-input" rows="2" placeholder="예: 수학 기출 시간 재고 풀기 주 2회"></textarea>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;">
+        <span style="font-size:12px;color:var(--text3);">다음 상담</span><input type="date" id="mlNext" class="text-input" style="width:auto;min-height:44px;">
+        <span id="mlAvgHint" style="margin-left:auto;font-size:11.5px;font-weight:700;color:#7c5cbf;"></span></div></div>`);
+    const pm = document.getElementById('prevMemos');
+    if (pm) { pm.style.maxHeight = '460px'; const t = pm.previousElementSibling; if (t && /이전 메모/.test(t.textContent)) t.textContent = '📜 상담 이력'; }
+  }
+  function mlResetForm() {
+    mlWho = 'stu'; mlPickWho('stu');
+    const d = document.getElementById('mlDate'); if (d) d.value = todayISO();
+    const p = document.getElementById('mlPromise'); if (p) p.value = '';
+    const n = document.getElementById('mlNext'); if (n) n.value = '';
+    const h = document.getElementById('mlAvgHint'); const a = mlNowAvg();
+    if (h) h.textContent = a !== null ? `오늘 날짜로 저장하면 지금 평균 ${a.toFixed(2)}등급이 같이 기록돼요` : '';
+  }
+
+  const _init = initMemoCard;
+  initMemoCard = function () {
+    const r = _init.apply(this, arguments);
+    try { mlInjectForm(); mlResetForm(); } catch (er) { console.warn('상담 이력 입력칸 실패', er); }
+    return r;
+  };
+
+  saveMemoNote = function () {
+    if (!selectedStudent) return;
+    const noteEl = document.getElementById('memoNote');
+    const note = (noteEl.value || '').trim();
+    const pr = ((document.getElementById('mlPromise') || {}).value || '').split('\n').map(s => s.trim()).filter(Boolean);
+    if (!note && !pr.length) { showToast('메모 내용을 입력해주세요', 'error'); return; }
+    const d = (document.getElementById('mlDate') || {}).value || todayISO();
+    const avg = d === todayISO() ? mlNowAvg() : null;   // 지난 날짜로 적으면 그때 등급을 모르니 비워 둠
+    const p = d.split('-');
+    const item = {
+      date: new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }),
+      note, d, who: mlWho,
+      promises: pr.map(t => ({ t, done: false })),
+      next: (document.getElementById('mlNext') || {}).value || '',
+      avg: avg !== null ? Math.round(avg * 100) / 100 : null,
+      ts: Date.now()
+    };
+    const all = mlLoad();
+    let pos = all.findIndex(m => !m.d || m.d <= d);   // 날짜 최신순 유지 (예전 메모는 날짜 칸이 없어 뒤쪽)
+    if (pos === -1) pos = all.length;
+    all.splice(pos, 0, item);
+    mlSave(all);
+    noteEl.value = '';
+    mlResetForm();
+    renderPrevMemos();
+    showToast('상담 기록이 저장됐어요 💾', 'success');
+  };
+
+  window.mlToggle = function (i, j) {
+    const all = mlLoad();
+    if (all[i] && all[i].promises && all[i].promises[j]) {
+      all[i].promises[j].done = !all[i].promises[j].done;
+      mlSave(all); renderPrevMemos();
+    }
+  };
+
+  renderPrevMemos = function () {
+    const container = document.getElementById('prevMemos');
+    if (!container) return;
+    const all = mlLoad();
+    if (!all.length) { container.innerHTML = '<div style="font-size:12px;color:var(--text3);padding:8px 0;">저장된 상담 기록이 없어요</div>'; return; }
+    const info = mlOpenInfo();
+    let top = '';
+    if (info.open.length || info.next) {
+      top = `<div style="background:#fff8e6;border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.6;margin-bottom:10px;">
+        ${info.open.length ? `⏳ <b>아직 안 지킨 약속 ${info.open.length}개</b> — ${info.open.slice(0, 3).map(o => e(o.t) + (o.d ? ` (${md(o.d)})` : '')).join(' · ')}${info.open.length > 3 ? ' …' : ''}` : ''}
+        ${info.next ? `${info.open.length ? '<br>' : ''}📅 다음 상담 <b>${md(info.next)}</b>` : ''}</div>`;
+    }
+    const items = all.map((m, i) => {
+      const w = WHO[m.who];
+      const prs = (m.promises || []).map((p, j) => `<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0;cursor:pointer;min-height:28px;"><input type="checkbox" ${p.done ? 'checked' : ''} onchange="mlToggle(${i},${j})" style="width:16px;height:16px;"><span style="${p.done ? 'text-decoration:line-through;color:var(--text3);' : ''}">${e(p.t)}</span></label>`).join('');
+      return `<div class="ml-it" style="position:relative;margin-bottom:14px;padding-right:28px;">
+        <span style="position:absolute;left:-19px;top:3px;width:10px;height:10px;border-radius:50%;background:#7c5cbf;box-shadow:0 0 0 3px #fff,0 0 0 4.5px #c9bde8;"></span>
+        <div style="font-size:12px;font-weight:800;display:flex;flex-wrap:wrap;align-items:center;gap:5px;">${m.d ? e(longDate(m.d)) : e(m.date)}
+          ${w ? `<span style="font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:20px;background:${w.bg};color:${w.c};">${w.t}</span>` : ''}
+          ${typeof m.avg === 'number' ? `<span style="font-size:10.5px;color:#7c5cbf;font-weight:700;">평균 ${m.avg.toFixed(2)}</span>` : ''}
+          ${m.next ? `<span style="font-size:10.5px;color:var(--text3);font-weight:600;">→ 다음 ${md(m.next)}</span>` : ''}</div>
+        ${m.note ? `<div style="font-size:12.5px;color:var(--text);line-height:1.6;white-space:pre-wrap;margin-top:3px;">${e(m.note)}</div>` : ''}
+        ${prs ? `<div style="margin-top:3px;">${prs}</div>` : ''}
+        <button type="button" onclick="deleteMemo(${i})" title="삭제" style="position:absolute;top:-6px;right:0;min-width:32px;min-height:32px;background:none;border:none;color:var(--text3);font-size:14px;cursor:pointer;">✕</button>
+      </div>`;
+    }).join('');
+    container.innerHTML = top + `<div style="position:relative;padding-left:22px;"><span style="position:absolute;left:6px;top:6px;bottom:10px;width:2px;background:#e0d8f5;"></span>${items}</div>`;
+  };
+
+  // 상담 화면(C): 상담 메모 칸에 약속·다음 상담, 상담 포인트에 안 지킨 약속
+  const _cv = window.cvRender;
+  if (typeof _cv === 'function') {
+    window.cvRender = function () {
+      const out = _cv.apply(this, arguments);
+      try {
+        if (!selectedStudent) return out;
+        const info = mlOpenInfo();
+        const tileSub = document.querySelector(`#cvWrap .cv-tile[onclick="cvShow('memo')"] .sub`);
+        if (tileSub && (info.open.length || info.next)) tileSub.textContent = [info.open.length ? `안 지킨 약속 ${info.open.length}개` : '', info.next ? `다음 상담 ${md(info.next)}` : ''].filter(Boolean).join(' · ');
+        const pts = document.querySelector('#cvWrap .cv-points');
+        if (pts && info.open.length && !pts.querySelector('.ml-pt'))
+          pts.insertAdjacentHTML('beforeend', info.open.slice(0, 2).map(o => `<span class="ml-pt"><br>• 🤝 지난 약속 확인: ${e(o.t)}${o.d ? ` (${md(o.d)})` : ''}</span>`).join(''));
+      } catch (er) {}
+      return out;
+    };
+  }
+})();
+</script>
+<script>
+// ==================== 행동특성 누가기록 (학기당 2건) ====================
+// 상담 이력(memo_ 키)에서 한 건을 골라 AI가 나이스 누가기록 문장 초안을 써 줘요. 고치고 복사해서 나이스에 붙여넣기.
+// 저장: admAI_nuga_v1 = { '번호_이름': [{ id, sem:'2026-1', cat, date:'2026-03-18', time, text, src }] }
+(function () {
+  const NUGA_LS = 'admAI_nuga_v1';
+  const NUGA_GOAL = 2;
+  const CATS = ['기초상담', '성적 연계', '활동 연계', '진로 상담', '생활 상담', '학부모 상담'];
+  const TIMES = ['조회 전', '종례 후', '점심시간', '공강 시간', '방과후', '-'];
+  const LENS = { s: { t: '짧게 (약 100자)', min: 80, max: 120 }, m: { t: '보통 (약 180자)', min: 150, max: 210 }, l: { t: '길게 (약 250자)', min: 230, max: 280 } };
+  const NUGA_LEN_LS = 'admAI_nugaLen_v1';
+  const lenKey = () => { const v = localStorage.getItem(NUGA_LEN_LS); return LENS[v] ? v : 'm'; };
+  const e = s => escapeHTML(s == null ? '' : String(s));
+  const pad = n => String(n).padStart(2, '0');
+  const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+  const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const semOf = iso => { const p = String(iso || '').split('-'); if (p.length !== 3) return ''; const y = +p[0], m = +p[1]; return m >= 3 && m <= 8 ? `${y}-1` : `${m <= 2 ? y - 1 : y}-2`; };
+  const semLabel = s => { const p = String(s).split('-'); return p.length === 2 ? `${p[0]}학년도 ${p[1]}학기` : s; };
+  const neisDate = iso => { const p = String(iso || '').split('-'); if (p.length !== 3) return iso || ''; const d = new Date(+p[0], +p[1] - 1, +p[2]); return `${+p[1]}/${+p[2]}(${DOW[d.getDay()]})`; };
+  let nugaSem = semOf(isoOf(new Date()));
+
+  function nAll() { try { return JSON.parse(localStorage.getItem(NUGA_LS) || '{}'); } catch (er) { return {}; } }
+  function nSaveAll(o) { localStorage.setItem(NUGA_LS, JSON.stringify(o)); }
+  function nList(key) { const k = key || stuProfileKey(); return (nAll()[k] || []).slice(); }
+  function nSetList(arr, key) { const all = nAll(), k = key || stuProfileKey(); if (!k) return; all[k] = arr; nSaveAll(all); }
+  function memos() { try { return JSON.parse(localStorage.getItem(getMemoKey()) || '[]'); } catch (er) { return []; } }
+  const semList = arr => arr.filter(x => x.sem === nugaSem).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+
+  // ── 화면 ──
+  const btn = 'min-height:44px;padding:0 14px;border-radius:10px;font-size:12px;font-weight:800;cursor:pointer;font-family:inherit;';
+  function nugaHTML() {
+    if (!selectedStudent) return '';
+    const all = nList();
+    const mine = semList(all);
+    const allM = memos();
+    const ms = allM.map((m, i) => ({ m, i })).filter(o => o.m.d && semOf(o.m.d) === nugaSem);
+    const sems = [...new Set([nugaSem, semOf(isoOf(new Date())), ...allM.map(m => semOf(m.d)).filter(Boolean), ...all.map(x => x.sem)])].sort().reverse();
+    const done = mine.length >= NUGA_GOAL;
+    const items = mine.map((x, i) => `<div style="background:#fff;border:1px solid #e6e0f5;border-radius:10px;padding:8px 10px;margin-bottom:8px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11.5px;margin-bottom:4px;">
+          <b style="color:#5e40a6;">${i + 1}회차</b><span>상담(${e(x.cat)})</span><span style="color:var(--text3);">${e(neisDate(x.date))} · ${e(x.time || '-')}</span>
+          <span id="nugaLen_${e(x.id)}" style="margin-left:auto;color:var(--text3);">${String(x.text || '').length}자</span></div>
+        <textarea class="text-input" rows="4" oninput="nugaEdit('${e(x.id)}', this.value)" style="font-size:12.5px;line-height:1.6;">${e(x.text)}</textarea>
+        <div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end;">
+          ${x.prev ? `<button type="button" onclick="nugaUndo('${e(x.id)}')" style="${btn}margin-right:auto;border:1.5px solid #ddd;background:#fff;color:var(--text3);">↩️ 되돌리기</button>` : ''}
+          <button type="button" class="nuga-rs" onclick="nugaResize('${e(x.id)}', -1)" ${x.text ? '' : 'disabled'} style="${btn}border:1.5px solid #ddd;background:#fff;color:var(--text2);">✂️ 줄이기</button>
+          <button type="button" class="nuga-rs" onclick="nugaResize('${e(x.id)}', 1)" ${x.text ? '' : 'disabled'} style="${btn}border:1.5px solid #ddd;background:#fff;color:var(--text2);">➕ 늘리기</button>
+          <button type="button" onclick="nugaCopy('${e(x.id)}')" style="${btn}border:1.5px solid #c9bde8;background:#f4f0ff;color:#5e40a6;">📋 복사</button>
+          <button type="button" onclick="nugaDel('${e(x.id)}')" style="${btn}border:1.5px solid #f0c4c4;background:#fff;color:#c0392b;">🗑️</button></div></div>`).join('');
+    const memoOpts = ms.map(({ m, i }) => `<option value="${i}">${e(neisDate(m.d))} · ${e(String(m.note || (m.promises || []).map(p => p.t).join(', ')).replace(/\s+/g, ' ').slice(0, 28))}</option>`).join('');
+    return `<div style="font-size:11.5px;color:var(--text3);margin-bottom:8px;">상담 이력 하나를 고르면 AI가 나이스 <b>행동특성 누가기록</b> 문장 초안을 써 줘요. 고친 뒤 📋 복사해서 나이스에 붙여넣으세요.</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">
+        <select id="nugaSem" onchange="nugaSetSem(this.value)" class="text-input" style="width:auto;min-height:44px;">${sems.map(s => `<option value="${s}" ${s === nugaSem ? 'selected' : ''}>${semLabel(s)}</option>`).join('')}</select>
+        <b style="font-size:13px;color:${done ? '#048a6c' : '#b45309'};">${done ? '✅' : '⏳'} ${mine.length}/${NUGA_GOAL}건</b>
+        <button type="button" onclick="nugaClassOpen()" style="${btn}margin-left:auto;border:1.5px solid #c9bde8;background:#fff;color:#5e40a6;">📊 우리 반 현황·엑셀</button></div>
+      ${items}
+      <div style="background:#f8f6ff;border-radius:10px;padding:10px;">
+        <div style="font-size:12px;font-weight:800;margin-bottom:6px;">➕ 새 누가기록</div>
+        ${ms.length ? `<select id="nugaMemo" class="text-input" style="min-height:44px;margin-bottom:6px;">${memoOpts}</select>` : `<div style="font-size:11.5px;color:var(--text3);margin-bottom:6px;">이 학기에 날짜가 적힌 상담 기록이 없어요. 위에서 상담 기록을 먼저 저장하거나, 직접 쓰기로 만들어 주세요.</div>`}
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <select id="nugaCat" class="text-input" style="width:auto;min-height:44px;">${CATS.map((c, i) => `<option ${i === (mine.length ? 1 : 0) ? 'selected' : ''}>${c}</option>`).join('')}</select>
+          <input id="nugaTime" class="text-input" list="nugaTimes" placeholder="시간대 (예: 종례 후)" style="width:150px;min-height:44px;"><datalist id="nugaTimes">${TIMES.map(t => `<option value="${t}">`).join('')}</datalist>
+          <input id="nugaTopic" class="text-input" placeholder="화제 (선택 · 예: 가치관 릴레이)" style="flex:1;min-width:150px;min-height:44px;">
+          <select id="nugaLen" class="text-input" onchange="try{localStorage.setItem('admAI_nugaLen_v1', this.value)}catch(e){}" style="width:auto;min-height:44px;" title="글자수">${Object.keys(LENS).map(k => `<option value="${k}" ${k === lenKey() ? 'selected' : ''}>${LENS[k].t}</option>`).join('')}</select></div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+          <button type="button" id="nugaAIBtn" onclick="nugaMakeAI()" ${ms.length ? '' : 'disabled'} style="${btn}flex:1;border:none;background:linear-gradient(135deg,#7c5cbf,#9b7dd4);color:#fff;${ms.length ? '' : 'opacity:.5;'}">✨ AI로 초안 쓰기</button>
+          <button type="button" onclick="nugaMakeManual()" style="${btn}border:1.5px solid #c9bde8;background:#fff;color:#5e40a6;">✏️ 직접 쓰기</button></div>
+        <div style="font-size:10.5px;color:#9e8fb8;margin-top:6px;line-height:1.6;">AI는 상담 메모에 있는 내용만 써요(학생 말 지어내지 않기). 학생 이름은 AI에 보내지 않아요. 가정사·건강 같은 민감한 내용은 일반적인 표현으로 바꿔 써요.</div>
+      </div>`;
+  }
+  function nugaRender() {
+    const box = document.getElementById('nugaBody'); if (!box) return;
+    box.innerHTML = nugaHTML();
+    const sum = document.getElementById('nugaSum');
+    if (sum) { const n = semList(nList()).length; sum.innerHTML = `📓 행동특성 누가기록 <span style="font-weight:700;color:${n >= NUGA_GOAL ? '#048a6c' : '#b45309'};">${semLabel(nugaSem)} ${n}/${NUGA_GOAL}건</span>`; }
+  }
+  window.nugaRender = nugaRender;
+  function nugaInject() {
+    const pm = document.getElementById('prevMemos');
+    if (!pm || document.getElementById('nugaBox')) return;
+    const anchor = pm.parentElement; // '상담 이력' 묶음
+    anchor.insertAdjacentHTML('beforebegin', `<details id="nugaBox" style="margin-top:12px;border:1.5px solid #e6e0f5;border-radius:10px;padding:8px 12px;">
+      <summary id="nugaSum" style="cursor:pointer;font-size:12.5px;font-weight:800;color:var(--primary-dark);min-height:32px;line-height:32px;">📓 행동특성 누가기록</summary>
+      <div id="nugaBody" style="margin-top:8px;"></div></details>`);
+  }
+  window.nugaSetSem = function (s) { nugaSem = s; nugaRender(); };
+
+  // initMemoCard / renderPrevMemos 뒤에 누가기록 칸 갱신 (기존 함수는 그대로)
+  const _i = initMemoCard;
+  initMemoCard = function () { const r = _i.apply(this, arguments); try { nugaInject(); nugaRender(); } catch (er) { console.warn('누가기록 칸 실패', er); } return r; };
+  const _r = renderPrevMemos;
+  renderPrevMemos = function () { const r = _r.apply(this, arguments); try { if (document.getElementById('nugaBox')) nugaRender(); } catch (er) {} return r; };
+
+  // ── 저장·수정 ──
+  function addEntry(o) {
+    const arr = nList();
+    const x = Object.assign({ id: 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sem: semOf(o.date) || nugaSem }, o);
+    arr.push(x); nSetList(arr);
+    nugaSem = x.sem; nugaRender();
+    const b = document.getElementById('nugaBox'); if (b) b.open = true;
+    return x;
+  }
+  window.nugaEdit = function (id, v) {
+    const arr = nList(), x = arr.find(y => y.id === id); if (!x) return;
+    x.text = v; nSetList(arr);
+    const l = document.getElementById('nugaLen_' + id); if (l) l.textContent = v.length + '자';
+  };
+  window.nugaDel = function (id) {
+    if (!confirm('이 누가기록을 지울까요?')) return;
+    nSetList(nList().filter(y => y.id !== id)); nugaRender();
+  };
+  window.nugaCopy = function (id) {
+    const x = nList().find(y => y.id === id); if (!x) return;
+    const done = () => showToast('복사했어요. 나이스 누가기록 칸에 붙여넣으세요 📋', 'success');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(x.text || '').then(done).catch(() => fallback());
+    else fallback();
+    function fallback() { const t = document.createElement('textarea'); t.value = x.text || ''; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (er) {} t.remove(); }
+  };
+  function formVals() {
+    const mi = document.getElementById('nugaMemo');
+    const m = mi ? memos()[+mi.value] : null;
+    return {
+      m,
+      cat: (document.getElementById('nugaCat') || {}).value || '기초상담',
+      time: ((document.getElementById('nugaTime') || {}).value || '').trim() || '-',
+      topic: ((document.getElementById('nugaTopic') || {}).value || '').trim(),
+      len: (document.getElementById('nugaLen') || {}).value || lenKey()
+    };
+  }
+  window.nugaMakeManual = function () {
+    if (!selectedStudent) return;
+    const f = formVals();
+    const date = (f.m && f.m.d) || isoOf(new Date());
+    addEntry({ cat: f.cat + (f.topic ? '-' + f.topic : ''), date, time: f.time, text: '', src: f.m ? f.m.ts || '' : '' });
+    showToast('빈 누가기록을 만들었어요. 내용을 적어 주세요 ✏️', 'success');
+  };
+
+  // ── AI ──
+  function nugaPrompt(f) {
+    const m = f.m;
+    const WHO = { stu: '학생 본인', par: '학부모', tel: '전화·문자' };
+    const pr = (m.promises || []).map(p => `- ${p.t} (${p.done ? '지킴' : '아직'})`).join('\n');
+    const gradeOK = f.cat === '성적 연계';
+    return `당신은 한국 고등학교 담임교사의 나이스(NEIS) '행동특성 및 종합의견' 누가기록 작성을 돕습니다.
+아래 상담 메모를 바탕으로 누가기록 1건을 쓰세요.
+
+[상담 정보]
+- 날짜: ${neisDate(m.d)}
+- 상담 대상: ${WHO[m.who] || '학생 본인'}
+- 구분: 상담(${f.cat}${f.topic ? '-' + f.topic : ''})
+${f.topic ? `- 화제: ${f.topic}\n` : ''}${gradeOK && typeof m.avg === 'number' ? `- 당시 내신 평균: ${m.avg.toFixed(2)}등급(5등급제)\n` : ''}
+[상담 메모 (담임이 적은 것)]
+${m.note || '(메모 없음)'}
+${pr ? `\n[약속한 것]\n${pr}\n` : ''}
+[쓰는 법]
+- ${LENS[f.len] ? LENS[f.len].min + '~' + LENS[f.len].max : '150~210'}자(공백 포함), 한 문단. 문장은 "~함.", "~임.", "~보임." 처럼 끝냄.
+- 흐름: 상담 계기·화제 → 학생의 말이나 반응 → 담임의 안내·함께 정한 것 → 마무리(예: "~하기로 함.", "~을 기약함.").
+- 학생이 한 말은 메모에 실제로 적힌 것만 큰따옴표로 인용함. 메모에 없는 말은 절대 지어내지 않음. 인용할 말이 없으면 인용 없이 씀.
+- 메모에 없는 활동·사건·숫자를 만들어 넣지 않음.
+- ${gradeOK ? '성적 숫자는 메모나 위 상담 정보에 있는 것만 씀.' : '성적 숫자(등급·점수)는 쓰지 않음.'}
+- 학생 이름을 쓰지 않음. 가정 형편·가족 문제·건강·병명 같은 민감한 내용은 "개인적인 고민"처럼 일반적으로만 씀.
+- 학부모 상담이면 "학부모 상담을 통해 ~" 처럼 씀.
+
+[예시 문체]
+상담 시간에 최근 학습 태도와 교우 관계에 대해 이야기를 나눔. 학생은 "수학은 시간이 부족해서 다 못 풀었다"며 아쉬운 마음을 드러냄. 시간을 재며 기출 문제를 푸는 방법을 함께 정하고 다음 상담에서 실천 여부를 확인하기로 함.
+
+JSON으로만 답하세요: {"text": "누가기록 문장"}`;
+  }
+  window.nugaMakeAI = async function () {
+    if (!selectedStudent) return;
+    if (!apiKey) { showToast('API 키를 먼저 설정해주세요 🔑', 'error'); document.getElementById('apiPanel')?.classList.add('open'); return; }
+    const f = formVals();
+    if (!f.m) { showToast('상담 기록을 골라 주세요', 'error'); return; }
+    const b = document.getElementById('nugaAIBtn');
+    if (b) { b.disabled = true; b.textContent = '✍️ 쓰는 중... (10~20초)'; }
+    try {
+      const txt = await sgbCallAI(nugaPrompt(f), 1500);
+      let out = '';
+      try { const s = String(txt), a = s.indexOf('{'), z = s.lastIndexOf('}'); out = JSON.parse(s.slice(a, z + 1)).text || ''; } catch (er) { out = String(txt || '').trim(); }
+      out = out.replace(/\s+/g, ' ').trim();
+      if (!out) throw new Error('AI 답이 비어 있어요. 다시 시도해 주세요.');
+      addEntry({ cat: f.cat + (f.topic ? '-' + f.topic : ''), date: f.m.d, time: f.time, text: out, src: f.m.ts || '' });
+      showToast('누가기록 초안을 만들었어요. 읽어 보고 고쳐 주세요 ✨', 'success');
+    } catch (er) {
+      showToast('누가기록 만들기 실패: ' + (er.message || er), 'error');
+      if (b) { b.disabled = false; b.textContent = '✨ AI로 초안 쓰기'; }
+    }
+  };
+
+  // ── ✂️ 줄이기 · ➕ 늘리기 (같은 내용 유지, 길이만 조절) ──
+  window.nugaResize = async function (id, dir) {
+    if (!apiKey) { showToast('API 키를 먼저 설정해주세요 🔑', 'error'); document.getElementById('apiPanel')?.classList.add('open'); return; }
+    const x = nList().find(y => y.id === id); if (!x || !x.text) return;
+    const cur = x.text.length;
+    const goal = dir < 0 ? Math.max(60, Math.round(cur * 0.7)) : Math.min(400, Math.round(cur * 1.35));
+    const src = memos().find(m => x.src && m.ts === x.src);
+    const prompt = `아래는 나이스 '행동특성 및 종합의견' 누가기록 문장입니다. 지금 ${cur}자예요. 약 ${goal}자(공백 포함, ±15자)로 ${dir < 0 ? '줄여' : '늘려'} 주세요.
+
+[지금 문장]
+${x.text}
+${dir > 0 && src ? `\n[참고: 담임 상담 메모 — 늘릴 때 여기 있는 내용만 더 쓸 수 있음]\n${src.note || ''}\n${(src.promises || []).map(p => '- ' + p.t).join('\n')}\n` : ''}
+[규칙]
+- 문장 끝은 "~함.", "~임.", "~보임."처럼 지금 말투를 그대로 유지함.
+- ${dir < 0 ? '핵심 사실(상담 화제·학생 반응·함께 정한 것)은 남기고 군더더기만 줄임.' : '지금 문장과 상담 메모에 있는 사실만으로 구체적으로 풀어 씀. 없는 사건·학생 말·숫자를 지어내지 않음.'}
+- 학생이 한 말(큰따옴표)은 바꾸지 않음.
+- 학생 이름은 쓰지 않음.
+
+JSON으로만 답하세요: {"text": "고친 문장"}`;
+    document.querySelectorAll('#nugaBody .nuga-rs').forEach(b => { b.disabled = true; });
+    showToast(dir < 0 ? '✂️ 줄이는 중...' : '➕ 늘리는 중...', '');
+    try {
+      const txt = await sgbCallAI(prompt, 1500);
+      let out = '';
+      try { const s2 = String(txt), a = s2.indexOf('{'), z = s2.lastIndexOf('}'); out = JSON.parse(s2.slice(a, z + 1)).text || ''; } catch (er) { out = String(txt || '').trim(); }
+      out = out.replace(/\s+/g, ' ').trim();
+      if (!out) throw new Error('AI 답이 비어 있어요');
+      const arr = nList(), y = arr.find(z => z.id === id);
+      if (y) { y.prev = y.text; y.text = out; nSetList(arr); }
+      nugaRender();
+      const b = document.getElementById('nugaBox'); if (b) b.open = true;
+      showToast(`${cur}자 → ${out.length}자로 바꿨어요`, 'success');
+    } catch (er) {
+      showToast('길이 조절 실패: ' + (er.message || er), 'error');
+      nugaRender();
+    }
+  };
+
+  window.nugaUndo = function (id) {
+    const arr = nList(), y = arr.find(z => z.id === id);
+    if (!y || y.prev == null) return;
+    const t = y.text; y.text = y.prev; y.prev = t; nSetList(arr); nugaRender();
+    const b = document.getElementById('nugaBox'); if (b) b.open = true;
+  };
+
+  // ── 우리 반 현황 · 엑셀 (올려 주신 양식과 같은 열) ──
+  function roster() {
+    try { return Object.keys(students || {}).map(n => ({ num: n, name: (students[n] && students[n].name) || '' })).sort((a, b) => (+a.num) - (+b.num)); } catch (er) { return []; }
+  }
+  window.nugaClassClose = function () { const m = document.getElementById('nugaClassModal'); if (m) m.remove(); };
+  window.nugaClassOpen = function () {
+    nugaClassClose();
+    const all = nAll(), rs = roster();
+    const rows = rs.map(s => { const n = (all[`${s.num}_${s.name}`] || []).filter(x => x.sem === nugaSem).length; return { s, n }; });
+    const lack = rows.filter(r => r.n < NUGA_GOAL);
+    const el = document.createElement('div');
+    el.id = 'nugaClassModal';
+    el.setAttribute('style', 'position:fixed;inset:0;background:rgba(30,20,60,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;');
+    el.onclick = ev => { if (ev.target === el) nugaClassClose(); };
+    el.innerHTML = `<div style="background:#fff;border-radius:14px;max-width:520px;width:100%;max-height:86vh;overflow:auto;padding:16px 18px;">
+      <div style="display:flex;align-items:center;"><b style="font-size:15px;">📊 누가기록 현황 · ${semLabel(nugaSem)}</b><button type="button" onclick="nugaClassClose()" style="margin-left:auto;min-width:44px;min-height:44px;border:none;background:none;font-size:18px;cursor:pointer;">✕</button></div>
+      <div style="font-size:12.5px;margin:4px 0 10px;">${rs.length ? (lack.length ? `⏳ <b style="color:#b45309;">2건이 안 된 학생 ${lack.length}명</b> — ${lack.map(r => `${e(r.s.num)}번 ${e(r.s.name)}(${r.n})`).join(', ')}` : '✅ 모든 학생이 2건을 채웠어요!') : '명렬표가 없어요. 성적 파일을 먼저 올려 주세요.'}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;">${rows.map(r => `<div style="border-radius:8px;padding:6px 8px;font-size:12px;background:${r.n >= NUGA_GOAL ? '#e9f7f2' : '#fff8e6'};">${e(r.s.num)}. ${e(r.s.name)} <b style="float:right;color:${r.n >= NUGA_GOAL ? '#048a6c' : '#b45309'};">${r.n}</b></div>`).join('')}</div>
+      <button type="button" onclick="nugaExportXlsx()" style="${btn}width:100%;margin-top:12px;border:none;background:linear-gradient(135deg,#7c5cbf,#9b7dd4);color:#fff;">📥 이 학기 누가기록 엑셀로 받기</button>
+      <div style="font-size:10.5px;color:#9e8fb8;margin-top:6px;">열: 번호 · 이름 · 회차 · 구분 · 날짜 · 시간대/비고 · 누가기록 내용 · 글자수</div></div>`;
+    document.body.appendChild(el);
+  };
+  window.nugaExportXlsx = function () {
+    if (typeof XLSX === 'undefined') { showToast('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요', 'error'); return; }
+    const all = nAll(), rs = roster();
+    const aoa = [['번호', '이름', '회차', '구분', '날짜', '시간대/비고', '누가기록 내용', '글자수']];
+    rs.forEach(s => {
+      const list = (all[`${s.num}_${s.name}`] || []).filter(x => x.sem === nugaSem).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      if (!list.length) aoa.push([+s.num || s.num, s.name, '', '', '', '', '(미작성)', 0]);
+      list.forEach((x, i) => aoa.push([+s.num || s.num, s.name, i + 1, `상담(${x.cat})`, neisDate(x.date), x.time || '-', x.text || '', String(x.text || '').length]));
+    });
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 5 }, { wch: 22 }, { wch: 10 }, { wch: 10 }, { wch: 80 }, { wch: 6 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '누가기록');
+    XLSX.writeFile(wb, `누가기록_${semLabel(nugaSem).replace(/\s+/g, '_')}.xlsx`);
+    showToast('엑셀로 내려받았어요 📥', 'success');
+  };
+})();
+</script>
 </body>
 </html>
