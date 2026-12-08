@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<!-- ════════════════════════════════════════════════════════
+     🔎 생기부 점검기 (Cheon-R-saengibu-checker.html)
+     - 생기부어플(Cheon-R-saengibu-ai-2026.html)에서 만든 결과를 다시 점검하는 도구
+     - API 키를 쓰지 않음: ① 규칙 점검(즉시) ② AI 채팅창(Claude·ChatGPT·Gemini)에 붙여넣는 점검
+     - 같은 GitHub Pages 주소라 생기부어플 저장 데이터를 자동으로 읽음
+     ▌ 읽는 localStorage 키 (생기부어플 것, 읽기 전용 · '생기부어플로 넘기기' 때만 씀)
+     - adum_basic_settings                 : 학년도·학기
+     - saengiboo_v5_data_{년도}_{학기}      : 교과 {과목:{반:{count,list:[{name,result}]}}}
+     - damin_v2_students_{년도}년도 + damin_v2_settings : 담임 [{name,results:{자율,진로,행발}}]
+     - club_v1_data_{년도}년도              : 동아리 [{name,count,students:[{name,result}]}]
+     ▌ 이 앱 전용 키
+     - adum_checker_v1 : 점검기에서 고친 글(작업본)·마지막 복사 정보
+     ════════════════════════════════════════════════════════ -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>🔎 생기부 점검기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:#F4F2FA;color:#1f2937;font-size:14px;line-height:1.6}
+button,select,textarea,input{font-family:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 30px}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.head h1{font-size:20px}
+.head .sub{font-size:12px;color:#6b7280}
+.src{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap;align-items:center}
+.chip{border:1px solid #d6d0ea;background:#fff;border-radius:999px;padding:5px 13px;font-size:12.5px;cursor:pointer;color:#4b5563}
+.chip.on{background:#9B8EC4;color:#fff;border-color:#9B8EC4;font-weight:700}
+.chip:disabled{opacity:.4;cursor:default}
+select.sel{border:1px solid #d6d0ea;border-radius:8px;padding:5px 8px;font-size:12.5px;background:#fff;color:#1f2937;max-width:260px}
+.linked{font-size:12px;border-radius:8px;padding:7px 11px;margin-bottom:12px}
+.linked.ok{color:#166534;background:#f0fdf4;border:1px solid #bbf7d0}
+.linked.no{color:#92400e;background:#fffbeb;border:1px solid #fde68a}
+.summary{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.sum{background:#fff;border-radius:10px;padding:7px 12px;border:1px solid #ebe7f5;font-size:12px;cursor:pointer}
+.sum.on{border-color:#9B8EC4;box-shadow:0 0 0 2px #e4dff3}
+.sum b{font-size:16px;margin:0 2px}
+.card{background:#fff;border-radius:12px;border:1px solid #ebe7f5;padding:14px 16px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.btn{border:1px solid #9B8EC4;background:#fff;color:#6d5fa8;border-radius:8px;padding:7px 12px;font-size:12.5px;cursor:pointer;font-weight:600}
+.btn:hover{background:#f6f4fb}
+.btn.main{background:#9B8EC4;color:#fff}
+.btn.main:hover{background:#8a7cb8}
+.btn.gray{border-color:#d1d5db;color:#374151}
+.btn.green{border-color:#16a34a;color:#15803d}
+.btn.blue{border-color:#2563eb;color:#1d4ed8}
+.btn.red{border-color:#fca5a5;color:#b91c1c}
+.btn.sm{padding:4px 9px;font-size:11.5px}
+.bar .h{font-size:11.5px;color:#6b7280}
+.sep{width:1px;height:22px;background:#e5e7eb;margin:0 2px}
+.two{display:grid;grid-template-columns:250px 1fr;gap:12px;align-items:start}
+@media(max-width:760px){.two{grid-template-columns:1fr}}
+.list{max-height:calc(100vh - 120px);overflow:auto;position:sticky;top:10px;padding:8px}
+.list .it{padding:8px 10px;border-radius:9px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;border:1px solid transparent;font-size:13.5px}
+.list .it:hover{background:#f6f4fb}
+.list .it.sel{background:#efebf9;border-color:#d6d0ea}
+.list .it.empty{color:#9ca3af}
+.list .it .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cnt{font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.cnt.bad{background:#fee2e2;color:#b91c1c}
+.cnt.ok{background:#dcfce7;color:#166534}
+.cnt.ai{background:#ede9fe;color:#6d28d9}
+.cnt.ed{background:#e0f2fe;color:#0369a1}
+.tag{display:inline-block;font-size:11px;border-radius:6px;padding:1px 7px;margin:2px 3px 2px 0;font-weight:600;white-space:nowrap}
+.t-rep{background:#fee2e2;color:#b91c1c}
+.t-cls{background:#fce7f3;color:#be185d}
+.t-self{background:#fef3c7;color:#92400e}
+.t-voice{background:#ffedd5;color:#9a3412}
+.t-end{background:#ede9fe;color:#6d28d9}
+.t-rule{background:#e0e7ff;color:#3730a3}
+.t-dot{background:#e0f2fe;color:#0369a1}
+.t-byte{background:#f3f4f6;color:#4b5563}
+.t-ok{background:#dcfce7;color:#166534}
+.txt{font-size:14.5px;line-height:1.95;padding:12px 14px;background:#faf9fd;border-radius:8px;border:1px dashed #d6d0ea;word-break:keep-all}
+.s-self{background:#fef3c7;border-radius:3px}
+.s-voice{background:#ffedd5;border-radius:3px}
+mark{border-radius:3px;padding:0 1px;background:none;color:inherit}
+mark.rep{background:#fecaca;text-decoration:underline wavy #dc2626;text-underline-offset:3px}
+mark.cls{background:#fbcfe8}
+mark.end{background:#ddd6fe}
+mark.rule{background:#c7d2fe}
+mark.dot{background:#7dd3fc}
+.sn{font-size:10px;color:#9B8EC4;font-weight:700;vertical-align:super;margin-right:1px}
+.issues{margin-top:10px;font-size:12.5px;color:#374151;list-style:none}
+.issues li{padding:3px 0;border-top:1px solid #f3f4f6}
+.issues li:first-child{border-top:none}
+.dhead{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.dhead .who{font-size:16px;font-weight:700}
+.dhead .bytes{margin-left:auto;font-size:12px;color:#6b7280}
+.dhead .bytes.over{color:#dc2626;font-weight:700}
+textarea.ed{width:100%;min-height:220px;border:1px solid #d6d0ea;border-radius:8px;padding:10px 12px;font-size:14px;line-height:1.8;resize:vertical}
+.sug{margin-top:12px;border:1px solid #ddd6fe;background:#faf8ff;border-radius:10px;padding:10px 12px}
+.sug h3{font-size:13.5px;margin-bottom:6px;color:#5b4b99}
+.sg{display:flex;gap:8px;padding:8px 0;border-top:1px solid #ece8f8;font-size:13px}
+.sg:first-of-type{border-top:none}
+.sg .o{color:#6b7280;text-decoration:line-through;text-decoration-color:#d1d5db}
+.sg .n{color:#111;font-weight:500}
+.sg .n.del{color:#b91c1c;font-style:italic}
+.sg .why{font-size:11.5px;color:#7c6fb0}
+.empty-box{text-align:center;padding:50px 20px;color:#6b7280;line-height:1.9}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;padding:16px;z-index:1000}
+.modal.on{display:flex}
+.mbox{background:#fff;border-radius:16px;width:100%;max-width:760px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.25)}
+.mh{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid #f3f4f6}
+.mh b{font-size:15.5px;flex:1}
+.mh .x{width:30px;height:30px;border:none;border-radius:8px;background:#f3f4f6;cursor:pointer;color:#6b7280}
+.mb{padding:14px 18px;overflow:auto;flex:1;font-size:13px}
+.mf{padding:12px 18px;border-top:1px solid #f3f4f6;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.mb textarea{width:100%;min-height:240px;border:1px solid #d6d0ea;border-radius:8px;padding:10px;font-size:12.5px;line-height:1.6}
+.steps{counter-reset:s;list-style:none;margin:6px 0 10px}
+.steps li{counter-increment:s;padding:4px 0 4px 28px;position:relative}
+.steps li:before{content:counter(s);position:absolute;left:0;top:5px;width:20px;height:20px;border-radius:50%;background:#9B8EC4;color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:20px}
+.warnbox{font-size:12.5px;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 11px;margin:6px 0}
+.okbox{font-size:12.5px;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:8px 11px;margin:6px 0}
+table.t{width:100%;border-collapse:collapse;font-size:12px}
+table.t th{background:#f9fafb;color:#6b7280;text-align:left;padding:5px 7px}
+table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
+.foot{text-align:center;font-size:11.5px;color:#9ca3af;margin-top:20px}
+.foot a{color:#7c6fb0}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:2000;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1>🔎 생기부 점검기</h1>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.08 15:48</span>
+    <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
+    <div class="src" id="src"></div>
+  </div>
+  <div id="linked"></div>
+  <div class="summary" id="summary"></div>
+  <div class="card bar" id="bar">
+    <button class="btn main" onclick="openCopy()">🤖 AI 점검 문구 복사</button>
+    <button class="btn" onclick="openPaste()">📋 AI 답 붙여넣기</button>
+    <span class="sep"></span>
+    <button class="btn green" onclick="exportXlsx()">📥 엑셀</button>
+    <button class="btn blue" onclick="openNeis()">🏫 나이스 양식</button>
+    <button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>
+    <span class="h" id="barHint"></span>
+  </div>
+  <div class="two">
+    <div class="card list" id="list"></div>
+    <div class="card" id="detail"></div>
+  </div>
+  <div class="foot">🔎 생기부 점검기_made by Cheon R · 문의 <a href="mailto:fond7509@naver.com?subject=%5B%EC%83%9D%EA%B8%B0%EB%B6%80%20%EC%A0%90%EA%B2%80%EA%B8%B0%5D%20%EB%AC%B8%EC%9D%98">fond7509@naver.com</a></div>
+</div>
+
+<div class="modal" id="modal"><div class="mbox"><div class="mh"><b id="mTitle"></b><button class="x" onclick="closeModal()">✕</button></div><div class="mb" id="mBody"></div><div class="mf" id="mFoot"></div></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="neisFile" accept=".xlsx" style="display:none" onchange="neisPick(this)"/>
+<input type="file" id="xlsFile" accept=".xlsx,.xls,.csv" style="display:none" onchange="xlsPick(this)"/>
+<input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restorePick(this)"/>
+
+<script>
+"use strict";
+/* ══════════════════════════════════════════════
+   1. 공통 유틸
+   ══════════════════════════════════════════════ */
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function strip(s){return String(s||"").replace(/\*\*/g,"");}
+function norm(s){return strip(s).replace(/\s+/g," ").trim();}
+function neisBytes(s){var n=0;s=String(s||"");for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);n+=c===10?2:(c>127?3:1);}return n;}
+function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}
+function toast(m){var t=document.getElementById("toast");t.textContent=m;t.classList.add("on");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("on");},2200);}
+function saveBlob(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);}
+function safeName(s){return String(s).replace(/[\\\/:*?"<>|]/g,"_");}
+function stamp(){var d=new Date(),p=function(n){return String(n).padStart(2,"0");};return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes());}
+/* 문장 나누기: 마침표 뒤 띄어쓰기(또는 줄바꿈) 기준 */
+function splitSents(t){return String(t||"").replace(/\s*\n+\s*/g," ").split(/(?<=\.)\s+/).map(function(s){return s.trim();}).filter(Boolean);}
+var JOSA=/(에서는|에서도|에서|에게서|에게|으로서|으로써|으로|부터|까지|처럼|보다|하고|하며|하여|해서|하는|하게|하기|한|할|을|를|이|가|은|는|과|와|의|로|에|도|만)$/;
+function stem(w){var x=w.replace(/[.,·"'“”‘’()]/g,"");var y=x.replace(JOSA,"");return y.length>=1?y:x;}
+function toks(s){return s.split(/\s+/).filter(Boolean);}
+
+/* ══════════════════════════════════════════════
+   2. 생기부어플 데이터 읽기
+   ══════════════════════════════════════════════ */
+var KIND_LABEL={g:"교과",d:"담임",c:"동아리",f:"엑셀"};
+var LIMIT={교과:1500,자율:1500,진로:1500,행발:900,동아리:1500};
+var S={kind:"",srcId:"",students:[],sel:0,filter:"",editing:false,showOrig:false,sources:{g:[],d:[],c:[],f:[]}};
+var FILE_SRC=[],FILE_DATA={};
+var W=lsGet("adum_checker_v1")||{};W.work=W.work||{};W.snap=W.snap||{};W.ai=W.ai||{};
+function saveW(){try{localStorage.setItem("adum_checker_v1",JSON.stringify(W));}catch(e){toast("⚠️ 저장 공간이 부족해요");}}
+
+function settings(){return lsGet("adum_basic_settings")||{};}
+function curYear(){return settings().year||new Date().getFullYear();}
+function curSem(){return settings().semester||"1학기";}
+function keysWith(prefix){var o=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf(prefix)===0)o.push(k);}return o.sort().reverse();}
+function hasText(v){return !!(v&&String(v).trim());}
+
+function scanSources(){
+  var src={g:[],d:[],c:[],f:FILE_SRC};
+  // 교과: 현재 학년도·학기 키를 먼저
+  var gk=keysWith("saengiboo_v5_data_"),cur="saengiboo_v5_data_"+curYear()+"_"+curSem();
+  gk.sort(function(a,b){return (b===cur)-(a===cur);});
+  gk.forEach(function(k){var d=lsGet(k);if(!d||typeof d!=="object")return;
+    Object.keys(d).forEach(function(subj){var sd=d[subj];if(!sd||typeof sd!=="object")return;
+      Object.keys(sd).forEach(function(cls){var cd=sd[cls];if(!cd||!Array.isArray(cd.list))return;
+        var n=cd.list.slice(0,cd.count||cd.list.length).filter(function(s){return s&&hasText(s.result);}).length;
+        if(n)src.g.push({id:"g|"+k+"|"+subj+"|"+cls,label:subj+" · "+cls+(k===cur?"":" ("+k.replace("saengiboo_v5_data_","")+")"),n:n,area:"교과",key:k,subj:subj,cls:cls});});});});
+  // 담임: 자율·진로·행발
+  var dk=keysWith("damin_v2_students_"),curD="damin_v2_students_"+curYear()+"년도",dset=lsGet("damin_v2_settings")||{};
+  dk.sort(function(a,b){return (b===curD)-(a===curD);});
+  dk.forEach(function(k){var d=lsGet(k);if(!Array.isArray(d))return;var cnt=dset.count||d.length;
+    ["자율","진로","행발"].forEach(function(tab){var n=d.slice(0,cnt).filter(function(s){return s&&s.results&&hasText(s.results[tab]);}).length;
+      if(n)src.d.push({id:"d|"+k+"|"+tab,label:(dset.className||"")+" "+tab+(k===curD?"":" ("+k.replace("damin_v2_students_","")+")"),n:n,area:tab,key:k,tab:tab});});});
+  // 동아리
+  var ck=keysWith("club_v1_data_"),curC="club_v1_data_"+curYear()+"년도";
+  ck.sort(function(a,b){return (b===curC)-(a===curC);});
+  ck.forEach(function(k){var d=lsGet(k);if(!Array.isArray(d))return;
+    d.forEach(function(club,ci){if(!club||!Array.isArray(club.students))return;
+      var n=club.students.slice(0,club.count||club.students.length).filter(function(s){return s&&hasText(s.result);}).length;
+      if(n)src.c.push({id:"c|"+k+"|"+ci,label:(club.name||("동아리"+(ci+1)))+(k===curC?"":" ("+k.replace("club_v1_data_","")+")"),n:n,area:"동아리",key:k,ci:ci});});});
+  S.sources=src;
+}
+function srcById(id){var k=id.split("|")[0];return (S.sources[k]||[]).filter(function(s){return s.id===id;})[0]||null;}
+/* 원본 학생 목록 읽기 (저장소에서 매번 새로) → [{no,name,orig}] */
+function readOriginal(src){
+  if(src.id[0]==="f")return (FILE_DATA[src.id]||[]).map(function(s){return {no:s.no,name:s.name,orig:s.orig};});
+  var out=[],d=lsGet(src.key);if(!d)return out;
+  if(src.id[0]==="g"){var cd=d[src.subj]&&d[src.subj][src.cls];if(!cd)return out;
+    cd.list.slice(0,cd.count||cd.list.length).forEach(function(s,i){out.push({no:i+1,name:(s&&s.name)||"",orig:(s&&s.result)||""});});}
+  else if(src.id[0]==="d"){var cnt=(lsGet("damin_v2_settings")||{}).count||d.length;
+    d.slice(0,cnt).forEach(function(s,i){out.push({no:i+1,name:(s&&s.name)||"",orig:(s&&s.results&&s.results[src.tab])||""});});}
+  else{var club=d[src.ci];if(!club)return out;
+    club.students.slice(0,club.count||club.students.length).forEach(function(s,i){out.push({no:i+1,name:(s&&s.name)||"",orig:(s&&s.result)||""});});}
+  return out;
+}
+function loadSource(id){
+  var src=srcById(id);if(!src)return;
+  S.srcId=id;S.kind=id[0];S.area=src.area;S.limit=LIMIT[src.area]||1500;
+  var work=W.work[id]||{};
+  S.students=readOriginal(src).map(function(s){
+    var w=work[s.no];
+    // 작업본은 원본이 그대로일 때만 이어서 씀 (생기부어플에서 다시 만들었으면 새 원본 기준)
+    var cur=(w&&w.base===s.orig)?w.text:s.orig;
+    return {no:s.no,name:s.name,orig:s.orig,cur:cur};
+  });
+  W.last=id;saveW();
+  var first=S.students.findIndex(function(s){return hasText(s.cur);});S.sel=first<0?0:first;
+  S.editing=false;S.showOrig=false;S.filter="";
+  runChecks();renderAll();
+}
+function setCur(st,text){
+  st.cur=text;var id=S.srcId;W.work[id]=W.work[id]||{};
+  if(text===st.orig)delete W.work[id][st.no];else W.work[id][st.no]={base:st.orig,text:text};
+  saveW();
+}
+
+/* ══════════════════════════════════════════════
+   3. 규칙 점검 (AI 없이, 매번 같은 결과)
+   ══════════════════════════════════════════════ */
+var VOICE_END=/(밝힘|이야기함|언급함|말함|전함|소감을 남김|다짐함|포부를 드러냄)\.?$/;
+var SELF_WORDS=/(뿌듯|보람|자부심|깨달|느꼈|느끼|느낌을|아쉬움이 남|아쉬움을|설렘|설레|기억에 남|생각을 하게|생각이 들|생각하게 됨|자신감을 얻|만족감|흥미를 느|즐거움을 느|재미를 느|성취감을 느|감동)/;
+var FIRST_P=/(^|[\s(])(나는|내가|나의|나도|저는|제가|저의|저도)(?=\s)/;
+var END_WORDS=["드러남","돋보임","뛰어남","인상적임","엿보임","눈에 띔","두드러짐"];
+var RULES=[ // 기재요령 (생기부어플 기재요령 점검 규칙 중 자주 걸리는 것)
+  {re:/했다|하였다|됐다|되었다|있었다|없었다|[가-힣]다\.$/,m:"과거형·~다 종결",past:1},
+  {re:/[“”‘’"']/,m:"따옴표"},
+  {re:/(^|\s)학생(은|이|의|가)\s|(^|\s)(그는|그녀는)\s/,m:"주어 노출"},
+  {re:/부모(님|가|은|의|께서)|형제|자매|가족/,m:"가족 언급"},
+  {re:/수상(했|하였|함)|최우수상|금상|은상|동상|장려상/,m:"수상 실적"},
+  {re:/[《》『』∙]/,m:"특수문자"},
+  {re:/[가-힣](았|었|였|했)(음|으며|고|지만|던)/,m:"과거형 어미",past:1}
+];
+// 독서 표기: 책 이야기가 나오면 반드시 도서명(저자) 순서 (예: 풍산자가 들려주는 고등학교 1학년 수학(임해호))
+var BOOK_CTX=/(읽고|읽은|읽으며|읽어|읽음|탐독|독서\s?탐구|독서\s?보고서|독후|서평)/;
+var BOOK_OK=/[^\s(]\([가-힣A-Za-z·][가-힣A-Za-z·,\s]{1,30}\)/;
+var BOOK_REV=/(^|\s)\([가-힣A-Za-z·]{2,12}\)\s?[^\s.,]/;
+var BOOK_QT=/[「」『』<>《》]/;
+var TYPE_LABEL={rep:"반복",cls:"반 전체",self:"셀프",voice:"소감 과다",end:"끝말 반복",rule:"기재요령",dot:"마침표",byte:"바이트"};
+var TYPE_DESC={rep:"한 글 안에서 같은 어구가 다시 나와요",cls:"여러 학생 글에 똑같은 어구가 들어갔어요",self:"학생 감정·생각을 사실처럼 썼어요 (셀프 생기부)",voice:"'~밝힘·이야기함' 소감 문장이 3개 이상이에요",end:"'드러남·돋보임' 같은 끝말이 반복돼요",rule:"기재요령 위반 가능성",dot:"마침표가 겹쳤어요",byte:"바이트 한도를 넘었어요"};
+var TYPES=["rep","cls","self","voice","end","rule","dot","byte"];
+
+function sentInfo(text){return splitSents(norm(text)).map(function(s){var t=toks(s);return {s:s,t:t,st:t.map(stem)};});}
+/* 연속으로 겹치는 어절 구간 찾기: a의 [i..] 와 b의 [j..] 가 n어절 이상 같은 어간 */
+function commonRuns(a,b,minN){
+  var runs=[],usedA={};
+  for(var i=0;i<a.length;i++){if(usedA[i])continue;
+    for(var j=0;j<b.length;j++){var k=0;while(i+k<a.length&&j+k<b.length&&a[i+k]&&a[i+k]===b[j+k])k++;
+      if(k>=minN){runs.push({ai:i,bj:j,n:k});for(var q=0;q<k;q++)usedA[i+q]=1;break;}}}
+  return runs;
+}
+function runChecks(){
+  var all=S.students;
+  // 반 전체 반복용: 5어절 어간 묶음 → 학생 수
+  var gram={};
+  all.forEach(function(st){if(!hasText(st.cur))return;var seen={};
+    sentInfo(st.cur).forEach(function(x){for(var k=0;k+5<=x.st.length;k++){var g=x.st.slice(k,k+5).join(" ");if(!seen[g]){seen[g]=1;gram[g]=(gram[g]||0)+1;}}});});
+  var clsMin=Math.max(3,Math.ceil(all.filter(function(s){return hasText(s.cur);}).length*0.15));
+  all.forEach(function(st){st.iss=[];st.sents=[];st.bytes=neisBytes(strip(st.cur));if(!hasText(st.cur))return;
+    var ss=sentInfo(st.cur);st.sents=ss;ss.forEach(function(x){x.marks=[];x.cls="";});
+    // ① 한 글 안 반복 어구 (3어절 이상 같은 어간 연속)
+    for(var i=0;i<ss.length;i++)for(var j=i+1;j<ss.length;j++){
+      commonRuns(ss[i].st,ss[j].st,3).forEach(function(r){
+        var pa=ss[i].t.slice(r.ai,r.ai+r.n).join(" "),pb=ss[j].t.slice(r.bj,r.bj+r.n).join(" ");
+        if(norm(pa).replace(/\s/g,"").length<6)return;
+        ss[i].marks.push(["rep",pa]);ss[j].marks.push(["rep",pb]);
+        st.iss.push({t:"rep",m:"“"+pa.replace(/[.,]$/,"")+"” — "+(i+1)+"·"+(j+1)+"번째 문장",si:[i,j]});});}
+    // ② 반 전체 반복 (5어절 이상, 일정 인원 이상)
+    ss.forEach(function(x,si){var k=0;while(k+5<=x.st.length){var g=x.st.slice(k,k+5).join(" ");
+      if(gram[g]>=clsMin){var e=k+5;while(e<x.st.length&&gram[x.st.slice(e-4,e+1).join(" ")]>=clsMin)e++;
+        var ph=x.t.slice(k,e).join(" ");x.marks.push(["cls",ph]);st.iss.push({t:"cls",m:"“"+ph.replace(/[.,]$/,"")+"” — "+gram[g]+"명 글에 같음",si:[si]});k=e;}else k++;}});
+    // ③ 셀프 / ④ 소감 과다
+    var voice=[];
+    ss.forEach(function(x,si){var isVoice=VOICE_END.test(x.s);
+      if(isVoice)voice.push(si);
+      else if(SELF_WORDS.test(x.s)){x.cls="s-self";st.iss.push({t:"self",m:(si+1)+"번째 문장: “"+(x.s.match(SELF_WORDS)||[""])[0]+"…”를 사실처럼 씀",si:[si]});}
+      if(FIRST_P.test(x.s)){x.cls="s-self";st.iss.push({t:"self",m:(si+1)+"번째 문장: 1인칭 ‘"+x.s.match(FIRST_P)[2]+"’",si:[si]});}});
+    if(voice.length>2){voice.forEach(function(si){if(!ss[si].cls)ss[si].cls="s-voice";});
+      st.iss.push({t:"voice",m:"소감 문장 "+voice.length+"개 ("+voice.map(function(v){return v+1;}).join("·")+"번째) — 2개까지",si:voice});}
+    // ⑤ 끝말 반복
+    END_WORDS.forEach(function(w){var hits=[];ss.forEach(function(x,si){if(x.s.indexOf(w)>=0)hits.push(si);});
+      if(hits.length>=2){hits.forEach(function(si){ss[si].marks.push(["end",w]);});st.iss.push({t:"end",m:"‘"+w+"’ "+hits.length+"번 ("+hits.map(function(v){return v+1;}).join("·")+"번째)",si:hits});}});
+    // ⑥ 기재요령
+    ss.forEach(function(x,si){var vo=VOICE_END.test(x.s);RULES.forEach(function(r){if(vo&&r.past)return;var m=x.s.match(r.re);if(m){var ph=m[0].trim();if(ph.length>1)x.marks.push(["rule",ph]);st.iss.push({t:"rule",m:(si+1)+"번째 문장: "+r.m+" (“"+ph+"”)",si:[si]});}});});
+    // ⑥-2 독서 표기 (도서명(저자))
+    ss.forEach(function(x,si){if(!BOOK_CTX.test(x.s))return;var m=null;
+      if(BOOK_REV.test(x.s))m="저자가 앞에 있어요 → 도서명(저자) 순서로";
+      else if(!BOOK_OK.test(x.s))m="도서명(저자) 표기가 안 보여요";
+      else if(BOOK_QT.test(x.s))m="책 제목은 괄호·따옴표 없이 도서명(저자)로";
+      if(m){x.marks.push(["rule",(x.s.match(BOOK_CTX)||[""])[0]]);st.iss.push({t:"rule",m:(si+1)+"번째 문장: 독서 표기 — "+m,si:[si]});}});
+    // ⑦ 마침표 겹침
+    var flat=norm(st.cur);if(/\.\s*\.|\s\.|,\./.test(flat)){ss.forEach(function(x){var m=x.s.match(/\.\s*\.|\s\.$|,\./);if(m)x.marks.push(["dot",m[0]]);});
+      st.iss.push({t:"dot",m:"마침표 겹침·띄어진 마침표"});}
+    // ⑧ 바이트
+    if(st.bytes>S.limit)st.iss.push({t:"byte",m:st.bytes+"B / 한도 "+S.limit+"B"});
+  });
+}
+
+/* ══════════════════════════════════════════════
+   4. 화면 그리기
+   ══════════════════════════════════════════════ */
+function renderSrc(){
+  var h="";["g","d","c","f"].forEach(function(k){var n=S.sources[k].length;if(k==="f"&&!n)return;h+='<button class="chip'+(S.kind===k?" on":"")+'" '+(n?"":"disabled")+' onclick="pickKind(\''+k+'\')">'+KIND_LABEL[k]+(n?"":" 없음")+'</button>';});
+  var list=S.sources[S.kind]||[];
+  if(list.length)h+='<select class="sel" onchange="loadSource(this.value)">'+list.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===S.srcId?" selected":"")+'>'+esc(s.label)+' · '+s.n+'명</option>';}).join("")+'</select>';
+  h+='<button class="btn gray sm" onclick="document.getElementById(\'xlsFile\').click()" title="생기부어플에서 내려받은 엑셀이나 직접 만든 엑셀(번호·이름·세특 열)을 올려요">📂 엑셀 올리기</button>';
+  h+='<button class="btn gray sm" onclick="reload()" title="생기부어플에서 새로 만든 결과를 다시 불러와요">🔄 다시 불러오기</button>';
+  document.getElementById("src").innerHTML=h;
+  var tot=S.sources.g.length+S.sources.d.length+S.sources.c.length,L=document.getElementById("linked");
+  if(!tot)L.innerHTML='<div class="linked no">⚠️ 생기부어플 결과를 찾지 못했어요. 생기부어플과 <b>같은 브라우저·같은 주소</b>에서 열어 주세요. (생기부어플에서 결과를 만든 뒤 🔄 다시 불러오기)</div>';
+  else{var src=srcById(S.srcId);var edited=Object.keys(W.work[S.srcId]||{}).length;
+    L.innerHTML='<div class="linked ok">✅ 생기부어플에서 불러왔어요 · '+esc(KIND_LABEL[S.kind]+" "+(src?src.label:""))+' · 결과 '+S.students.filter(function(s){return hasText(s.cur);}).length+'명'+(edited?' · <b>점검기에서 고친 글 '+edited+'명</b> (생기부어플에는 아직 안 넘어감)':'')+'</div>';}
+}
+function pickKind(k){var l=S.sources[k];if(l&&l.length)loadSource(l[0].id);}
+function reload(){var id=S.srcId;scanSources();if(id&&srcById(id))loadSource(id);else init();toast("🔄 다시 불러왔어요");}
+function renderSummary(){
+  var c={},bad=0;S.students.forEach(function(st){if(st.iss&&st.iss.length)bad++;var seen={};(st.iss||[]).forEach(function(i){if(!seen[i.t]){seen[i.t]=1;c[i.t]=(c[i.t]||0)+1;}});});
+  var n=S.students.filter(function(s){return hasText(s.cur);}).length,ai=aiCount();
+  var h='<div class="sum'+(S.filter===""?" on":"")+'" onclick="setFilter(\'\')"><b>'+bad+'</b>/'+n+'명 확인 필요</div>';
+  TYPES.forEach(function(t){if(c[t])h+='<div class="sum'+(S.filter===t?" on":"")+'" onclick="setFilter(\''+t+'\')" title="'+esc(TYPE_DESC[t])+'"><span class="tag t-'+t+'">'+TYPE_LABEL[t]+'</span><b>'+c[t]+'</b>명</div>';});
+  if(ai)h+='<div class="sum'+(S.filter==="ai"?" on":"")+'" onclick="setFilter(\'ai\')"><span class="tag" style="background:#ede9fe;color:#6d28d9">💡 AI 수정안</span><b>'+ai+'</b>명</div>';
+  document.getElementById("summary").innerHTML=h;
+}
+function setFilter(t){S.filter=t;renderSummary();renderList();}
+function stuAi(st){var a=W.ai[S.srcId];return a&&a.items&&a.items[st.no]?a.items[st.no].filter(function(x){return !x.done;}):[];}
+function aiCount(){return S.students.filter(function(s){return stuAi(s).length;}).length;}
+function renderList(){
+  var h="";S.students.forEach(function(st,i){
+    var has=hasText(st.cur),ai=stuAi(st).length,ed=st.cur!==st.orig;
+    if(S.filter==="ai"&&!ai)return;if(S.filter&&S.filter!=="ai"&&!(st.iss||[]).some(function(x){return x.t===S.filter;}))return;
+    var badge=!has?'<span class="cnt" style="color:#9ca3af">-</span>':(ai?'<span class="cnt ai">💡'+ai+'</span>':'')+(ed?'<span class="cnt ed">고침</span>':'')+(st.iss.length?'<span class="cnt bad">'+st.iss.length+'</span>':'<span class="cnt ok">✓</span>');
+    h+='<div class="it'+(i===S.sel?" sel":"")+(has?"":" empty")+'" onclick="pick('+i+')"><span class="nm"><b>'+st.no+'번</b> '+esc(st.name)+'</span><span>'+badge+'</span></div>';});
+  document.getElementById("list").innerHTML=h||'<div style="padding:16px;color:#9ca3af;font-size:12.5px;text-align:center">해당 학생이 없어요</div>';
+}
+function pick(i){S.sel=i;S.editing=false;S.showOrig=false;renderList();renderDetail();}
+/* 한 문장 안에 표시(겹치면 긴 것 우선) */
+function hlSent(x){
+  var s=x.s,rs=[];
+  x.marks.forEach(function(m){if(!m[1])return;var p=m[1].trim(),from=0,idx;while((idx=s.indexOf(p,from))>=0){rs.push([idx,idx+p.length,m[0]]);from=idx+p.length;}});
+  rs.sort(function(a,b){return a[0]-b[0]||(b[1]-b[0])-(a[1]-a[0]);});
+  var out="",pos=0;rs.forEach(function(r){if(r[0]<pos)return;out+=esc(s.slice(pos,r[0]))+'<mark class="'+r[2]+'">'+esc(s.slice(r[0],r[1]))+'</mark>';pos=r[1];});
+  out+=esc(s.slice(pos));
+  return x.cls?'<span class="'+x.cls+'">'+out+'</span>':out;
+}
+function renderDetail(){
+  var st=S.students[S.sel],D=document.getElementById("detail");
+  if(!st){D.innerHTML='<div class="empty-box">왼쪽에서 학생을 골라 주세요.</div>';return;}
+  var tags=st.iss.length?uniq(st.iss.map(function(i){return i.t;})).map(function(t){return '<span class="tag t-'+t+'">'+TYPE_LABEL[t]+'</span>';}).join(""):(hasText(st.cur)?'<span class="tag t-ok">문제 없음</span>':"");
+  var h='<div class="dhead"><span class="who">'+st.no+'번 '+esc(st.name)+'</span>'+tags+'<span class="bytes'+(st.bytes>S.limit?" over":"")+'">'+st.bytes+'B / '+S.limit+'B</span></div>';
+  if(!hasText(st.cur)){D.innerHTML=h+'<div class="empty-box">생기부어플에 아직 결과가 없어요.</div>';return;}
+  if(S.editing){
+    h+='<textarea class="ed" id="edBox">'+esc(st.cur)+'</textarea><div class="bar" style="margin:8px 0 0"><button class="btn main" onclick="saveEdit()">✓ 고친 글 저장</button><button class="btn gray" onclick="S.editing=false;renderDetail()">취소</button><span class="h">굵게(**)는 그대로 둬도 돼요</span></div>';
+  }else{
+    h+='<div class="txt">'+st.sents.map(function(x,i){return '<span class="sn">'+(i+1)+'</span>'+hlSent(x);}).join(" ")+'</div>';
+    h+='<div class="bar" style="margin:8px 0 0"><button class="btn sm" onclick="S.editing=true;renderDetail()">✏️ 직접 고치기</button>'
+      +'<button class="btn gray sm" onclick="copyOne()">📋 이 글 복사</button>'
+      +(st.cur!==st.orig?'<button class="btn gray sm" onclick="S.showOrig=!S.showOrig;renderDetail()">'+(S.showOrig?"원문 숨기기":"🕘 원문 보기")+'</button><button class="btn red sm" onclick="resetOne()">원래대로</button>':'')+'</div>';
+    if(S.showOrig&&st.cur!==st.orig)h+='<div class="txt" style="margin-top:8px;background:#f9fafb;color:#6b7280;border-style:solid">'+esc(strip(st.orig))+'</div>';
+  }
+  if(st.iss.length)h+='<ul class="issues">'+st.iss.map(function(i){return '<li><span class="tag t-'+i.t+'">'+TYPE_LABEL[i.t]+'</span>'+esc(i.m)+'</li>';}).join("")+'</ul>';
+  var sg=stuAi(st);
+  if(sg.length){
+    h+='<div class="sug"><h3>💡 AI 수정안 '+sg.length+'개 — 체크한 것만 반영돼요</h3>';
+    sg.forEach(function(x){var k=x.k;
+      h+='<label class="sg"><input type="checkbox" class="sgc" data-k="'+k+'" checked/><div><div class="why">'+esc(x.n)+'번째 문장 · '+esc(x.type||"수정")+(x.missing?' · ⚠️ 원래 문장을 못 찾음(이미 바뀐 듯)':'')+'</div><div class="o">'+esc(x.from)+'</div><div class="n'+(x.to?"":" del")+'">'+(x.to?esc(x.to):"(이 문장 빼기)")+'</div></div></label>';});
+    h+='<div class="bar" style="margin:8px 0 0"><button class="btn main sm" onclick="applyAi(false)">✓ 체크한 것 반영</button><button class="btn gray sm" onclick="dropAi()">수정안 버리기</button></div></div>';
+  }
+  D.innerHTML=h;
+}
+function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i;});}
+function renderAll(){renderSrc();renderSummary();renderList();renderDetail();
+  document.getElementById("barHint").textContent=S.srcId?"이름은 빼고 번호만 복사돼요":"";}
+function saveEdit(){var st=S.students[S.sel];setCur(st,document.getElementById("edBox").value.trim());S.editing=false;runChecks();renderAll();toast("저장했어요 (점검기 안에서만)");}
+function resetOne(){var st=S.students[S.sel];if(!confirm(st.no+"번 글을 생기부어플 원문으로 되돌릴까요?"))return;setCur(st,st.orig);runChecks();renderAll();}
+function copyOne(){var st=S.students[S.sel];navigator.clipboard.writeText(strip(st.cur)).then(function(){toast("복사했어요");});}
+
+/* ══════════════════════════════════════════════
+   5. AI 점검 (채팅창에 붙여넣기 → 답 붙여넣기)
+   ══════════════════════════════════════════════ */
+var M=document.getElementById("modal");
+function openModal(t,b,f){document.getElementById("mTitle").textContent=t;document.getElementById("mBody").innerHTML=b;document.getElementById("mFoot").innerHTML=f;M.classList.add("on");}
+function closeModal(){M.classList.remove("on");}
+M.addEventListener("click",function(e){if(e.target===M)closeModal();});
+function buildPrompt(onlyBad){
+  var area=S.area==="교과"?"교과 세부능력 및 특기사항":S.area==="동아리"?"동아리활동 특기사항":S.area==="행발"?"행동특성 및 종합의견":S.area+"활동 특기사항";
+  var pick=S.students.filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});
+  var p="당신은 한국 고등학교 학교생활기록부 '"+area+"'을 검토하는 교사입니다.\n"
+   +"아래 학생 글을 문장 번호 단위로 점검하고, 고쳐야 할 문장만 고쳐 쓰세요.\n\n"
+   +"## 점검 기준\n"
+   +"1. 셀프 생기부: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: 뿌듯함을 느낌, 아쉬움이 남음, ~하고 싶다는 생각을 하게 됨, 자신감을 얻음, 기억에 남음, 사고의 폭을 넓히게 됨), 1인칭(나는·내가·저는)이 든 문장\n"
+   +"2. 소감 과다: '~을 밝힘', '~을 이야기함'처럼 학생이 말한 것으로 전하는 소감 문장은 글 전체에서 2개까지만 허용. 세 번째부터 고침. 2개 이하면 소감 문장은 고치지 말 것\n"
+   +"3. 반복: 한 글 안에서 앞 문장과 같은 내용·같은 어구가 다시 나오는 문장 (예: '필요한 물품을 준비하고'가 두 번). 뒤 문장을 다른 관찰 내용으로 바꾸거나, 겹치는 부분을 빼고 다듬음\n"
+   +"4. 어색함: '~이 드러남', '~이 돋보임', '~이 뛰어남' 같은 끝말이 반복되거나 뜻이 어색한 문장, 주어 노출(학생은·자신의), 마침표 겹침\n"
+   +"5. 독서 표기: 책을 언급하면 반드시 '도서명(저자)' 순서로 씀 (예: 풍산자가 들려주는 고등학교 1학년 수학(임해호)을 읽고). 저자를 앞에 쓰거나(임해호의 ~, (임해호) ~), 제목을 따옴표·『』·「」로 묶었으면 고침. 저자가 글에 없으면 지어내지 말고 그 문장은 그대로 둠\n"
+   +"6. 각 학생 아래 [프로그램 점검]은 프로그램이 미리 찾은 문제예요. 꼭 확인하세요.\n\n"
+   +"## 고쳐 쓰기 규칙\n"
+   +"- 교사가 관찰한 행동·역할·태도로 씀\n- 글에 없는 새 사실·활동·숫자를 지어내지 말 것\n- 문장 끝은 ~함·~임·~음 형태, 과거형(~했음, ~였음) 금지. 단, '~밝힘·~이야기함'으로 전하는 학생 소감 문장 안의 과거형(예: 당황했지만, 뿌듯했음을 이야기함)은 학생이 한 말이라 그대로 둠\n"
+   +"- 감정어·1인칭·따옴표·굵게(**) 쓰지 말 것\n- 길이는 원래 문장과 비슷하게. 빼는 게 낫다면 \"수정\"을 빈 문자열 \"\"로\n- 고친 문장끼리 끝말이 겹치지 않게\n- 문제 없는 문장은 출력하지 말 것\n\n"
+   +"## 출력 형식 — 아래 JSON 하나만, 다른 설명 없이\n"
+   +'{"결과":[{"번호":2,"고침":[{"문장":4,"종류":"반복","수정":"고친 문장"}]}]}\n'
+   +"(종류: 셀프 / 소감과다 / 반복 / 어색함 / 독서표기 중 하나. 고칠 문장이 없는 학생은 빼기)\n\n## 점검할 글\n";
+  var snap={};
+  pick.forEach(function(st){var ss=splitSents(norm(st.cur));snap[st.no]=ss;
+    p+="\n[번호 "+st.no+"]\n"+ss.map(function(s,i){return "("+(i+1)+") "+s;}).join("\n")+"\n";
+    var iss=st.iss.filter(function(i){return i.t!=="byte";});
+    if(iss.length)p+="[프로그램 점검] "+iss.map(function(i){return TYPE_LABEL[i.t]+": "+i.m;}).join(" / ")+"\n";});
+  return {p:p,snap:snap,n:pick.length};
+}
+function openCopy(){
+  if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
+  var bad=S.students.filter(function(s){return hasText(s.cur)&&s.iss.length;}).length,all=S.students.filter(function(s){return hasText(s.cur);}).length;
+  openModal("🤖 AI 점검 문구 복사",
+    '<ol class="steps"><li>아래 버튼으로 점검 문구를 복사해요 (<b>이름은 빠지고 번호만</b> 들어가요)</li><li>Claude · ChatGPT · Gemini 중 쓰시는 채팅창에 붙여넣어요</li><li>AI가 준 답(JSON)을 통째로 복사해서 <b>📋 AI 답 붙여넣기</b>에 넣어요</li></ol>'
+    +'<div class="okbox">걸린 학생 '+bad+'명만 보내면 답이 짧고 빨라요. 반 전체('+all+'명)를 보내면 규칙이 못 잡는 어색한 문장까지 봐 줘요.</div>'
+    +'<div class="warnbox">학생 수가 많아 답이 중간에 끊기면 "이어서"라고 보내고, 두 답을 이어서 붙여넣어도 돼요.</div>',
+    '<button class="btn" onclick="doCopy(false)">반 전체 '+all+'명 복사</button><button class="btn main" onclick="doCopy(true)"'+(bad?"":" disabled")+'>걸린 학생 '+bad+'명 복사</button>');
+}
+function doCopy(onlyBad){
+  var r=buildPrompt(onlyBad);if(!r.n){toast("보낼 학생이 없어요");return;}
+  W.snap[S.srcId]=r.snap;saveW();
+  navigator.clipboard.writeText(r.p).then(function(){closeModal();toast("📋 "+r.n+"명 점검 문구를 복사했어요. AI 채팅창에 붙여넣어 주세요");},function(){
+    openModal("직접 복사해 주세요",'<textarea readonly onclick="this.select()">'+esc(r.p)+'</textarea>','<button class="btn" onclick="closeModal()">닫기</button>');});
+}
+function openPaste(){
+  if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
+  openModal("📋 AI 답 붙여넣기",'<div style="margin-bottom:6px;color:#6b7280">AI가 준 답을 그대로 붙여넣어 주세요. ```json 같은 표시가 섞여 있어도 괜찮아요.</div><textarea id="pasteBox" placeholder=\'{"결과":[{"번호":2,"고침":[...]}]}\'></textarea><div id="pasteMsg"></div>',
+    '<button class="btn gray" onclick="closeModal()">취소</button><button class="btn main" onclick="doPaste()">수정안 불러오기</button>');
+  setTimeout(function(){var b=document.getElementById("pasteBox");if(b)b.focus();},50);
+}
+function parseAiJson(txt){
+  txt=String(txt||"").replace(/```(?:json)?/gi,"").replace(/[“”]/g,'"');
+  var res=[],re=/\{\s*"결과"\s*:/g,m,starts=[];while((m=re.exec(txt)))starts.push(m.index);
+  if(!starts.length){var f=txt.indexOf("{");if(f>=0)starts.push(f);}
+  starts.forEach(function(s){var depth=0,inStr=false,escp=false;
+    for(var i=s;i<txt.length;i++){var c=txt[i];
+      if(inStr){if(escp)escp=false;else if(c==="\\")escp=true;else if(c==='"')inStr=false;continue;}
+      if(c==='"')inStr=true;else if(c==="{")depth++;else if(c==="}"){depth--;if(!depth){try{var o=JSON.parse(txt.slice(s,i+1));res=res.concat(o["결과"]||o.results||[]);}catch(e){}break;}}}});
+  return res;
+}
+function doPaste(){
+  var arr=parseAiJson(document.getElementById("pasteBox").value),snap=W.snap[S.srcId]||{},msg=document.getElementById("pasteMsg");
+  if(!arr.length){msg.innerHTML='<div class="warnbox">답에서 정해진 형식(JSON)을 찾지 못했어요. AI 답을 처음부터 끝까지 통째로 복사했는지 확인해 주세요.</div>';return;}
+  var items={},cnt=0,miss=0,seq=0;
+  arr.forEach(function(r){var no=parseInt(r["번호"],10),st=S.students.filter(function(s){return s.no===no;})[0];if(!st)return;
+    var ss=snap[no]||splitSents(norm(st.cur)),curFlat=norm(st.cur);
+    (r["고침"]||[]).forEach(function(f){var n=parseInt(f["문장"],10),from=ss[n-1];if(!from)return;
+      var to=String(f["수정"]==null?"":f["수정"]).replace(/\*\*/g,"").trim();if(to===from)return;
+      var missing=curFlat.indexOf(from)<0;if(missing)miss++;
+      (items[no]=items[no]||[]).push({k:"k"+(seq++),n:n,type:f["종류"]||"",from:from,to:to,missing:missing});cnt++;});});
+  if(!cnt){msg.innerHTML='<div class="okbox">AI가 고칠 문장이 없다고 답했어요 👍</div>';return;}
+  W.ai[S.srcId]={at:Date.now(),items:items};saveW();closeModal();
+  S.filter="ai";var first=S.students.findIndex(function(s){return items[s.no];});if(first>=0)S.sel=first;
+  renderAll();
+  openModal("💡 수정안 "+cnt+"개를 불러왔어요",'<div>'+Object.keys(items).length+'명의 수정안이 왼쪽 목록에 💡로 표시돼요. 학생마다 확인하고 체크한 것만 반영하거나, 아래 버튼으로 한 번에 반영할 수 있어요.</div>'+(miss?'<div class="warnbox">'+miss+'개는 복사한 뒤 글이 바뀌어서 원래 문장을 못 찾았어요. 그 수정안은 반영되지 않아요.</div>':''),
+    '<button class="btn gray" onclick="closeModal()">하나씩 볼게요</button><button class="btn main" onclick="applyAi(true);closeModal()">모두 한 번에 반영</button>');
+}
+function applyOne(st,list){
+  var raw=splitSents(st.cur),done=0;
+  list.forEach(function(x){if(x.missing)return;
+    for(var i=0;i<raw.length;i++){if(norm(raw[i])===x.from){raw[i]=x.to;done++;x.done=true;return;}}
+    x.missing=true;});
+  if(done)setCur(st,raw.filter(function(s){return s&&s.trim();}).join(" "));
+  return done;
+}
+function applyAi(all){
+  var a=W.ai[S.srcId];if(!a)return;var total=0;
+  if(all){S.students.forEach(function(st){var l=(a.items[st.no]||[]).filter(function(x){return !x.done;});if(l.length)total+=applyOne(st,l);});}
+  else{var st=S.students[S.sel],keep={};document.querySelectorAll(".sgc").forEach(function(c){if(c.checked)keep[c.getAttribute("data-k")]=1;});
+    var l=(a.items[st.no]||[]).filter(function(x){return !x.done&&keep[x.k];});total=applyOne(st,l);
+    (a.items[st.no]||[]).forEach(function(x){if(!keep[x.k])x.done=true;});}
+  saveW();runChecks();renderAll();toast("✓ "+total+"문장 반영했어요 (점검기 안에서만)");
+}
+function dropAi(){var a=W.ai[S.srcId],st=S.students[S.sel];if(a&&a.items[st.no])a.items[st.no].forEach(function(x){x.done=true;});saveW();renderAll();}
+
+/* ══════════════════════════════════════════════
+   6. 엑셀 내보내기
+   ══════════════════════════════════════════════ */
+function exportXlsx(){
+  if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
+  if(typeof XLSX==="undefined"){alert("엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.");return;}
+  var rows=[["번호","이름","점검 후 글","바이트","고침 여부","남은 문제","생기부어플 원문"]];
+  S.students.forEach(function(st){if(!hasText(st.cur))return;var t=strip(st.cur);
+    rows.push([st.no,st.name,t,neisBytes(t),st.cur!==st.orig?"고침":"",st.iss.map(function(i){return TYPE_LABEL[i.t];}).filter(function(x,i,a){return a.indexOf(x)===i;}).join(", "),strip(st.orig)]);});
+  var ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=[{wch:5},{wch:8},{wch:80},{wch:7},{wch:8},{wch:18},{wch:80}];
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"점검결과");
+  var src=srcById(S.srcId);XLSX.writeFile(wb,safeName("점검_"+KIND_LABEL[S.kind]+"_"+(src?src.label:""))+".xlsx");
+}
+
+/* ══════════════════════════════════════════════
+   7. 나이스 양식 채우기 (생기부어플 나이스 내보내기와 같은 방식: 원본 서식 유지, 값만 교체)
+   ══════════════════════════════════════════════ */
+var NX=null;
+function hn(s){return String(s==null?"":s).replace(/[\s ]+/g,"");}
+function colNum(L){var n=0;for(var i=0;i<L.length;i++)n=n*26+(L.charCodeAt(i)-64);return n;}
+function unesc(s){return s.replace(/&#x([0-9a-fA-F]+);/g,function(_,h){return String.fromCharCode(parseInt(h,16));}).replace(/&#(\d+);/g,function(_,d){return String.fromCharCode(+d);}).replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,"&");}
+function xesc(s){return String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function parseSST(xml){var out=[],re=/<si\b[^>]*>([\s\S]*?)<\/si>/g,m;while((m=re.exec(xml))){var b=m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g,"");var ts=b.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[];out.push(ts.map(function(x){return unesc(x.replace(/^<t\b[^>]*>/,"").replace(/<\/t>$/,""));}).join(""));}return out;}
+function parseSheet(xml,sst){
+  var rows={},rowRe=/<row\b[^>]*?\br="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g,m;
+  while((m=rowRe.exec(xml))){var rn=+m[1],body=m[2]||"",cells={},cRe=/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g,cm;
+    while((cm=cRe.exec(body))){var attrs=cm[1],inner=cm[2]||"",rm=/\br="([A-Z]+)\d+"/.exec(attrs);if(!rm)continue;
+      var tm=/\bt="([^"]*)"/.exec(attrs),t=tm?tm[1]:"",val="";
+      if(t==="inlineStr"){var ts=inner.match(/<t\b[^>]*>[\s\S]*?<\/t>/g)||[];val=ts.map(function(x){return unesc(x.replace(/^<t\b[^>]*>/,"").replace(/<\/t>$/,""));}).join("");}
+      else if(t==="s"){var vm=/<v>([\s\S]*?)<\/v>/.exec(inner);val=vm?(sst[+vm[1]]||""):"";}
+      else{var v2=/<v>([\s\S]*?)<\/v>/.exec(inner);val=v2?unesc(v2[1]):"";}
+      cells[rm[1]]=val;}
+    rows[rn]=cells;}
+  return rows;
+}
+async function loadXlsx(file){
+  var zip=await JSZip.loadAsync(await file.arrayBuffer());
+  var wbf=zip.file("xl/workbook.xml");if(!wbf)throw new Error("엑셀(.xlsx) 파일이 아니에요.");
+  var wb=await wbf.async("string"),sh=/<sheet\b[^>]*>/.exec(wb);if(!sh)throw new Error("시트를 찾지 못했어요.");
+  var rid=/r:id="([^"]+)"/.exec(sh[0]),nm=/\bname="([^"]*)"/.exec(sh[0]),relsF=zip.file("xl/_rels/workbook.xml.rels"),rels=relsF?await relsF.async("string"):"",target="worksheets/sheet1.xml";
+  (rels.match(/<Relationship\b[^>]*>/g)||[]).forEach(function(r){var i=/\bId="([^"]+)"/.exec(r),t=/\bTarget="([^"]+)"/.exec(r);if(i&&t&&rid&&i[1]===rid[1])target=t[1];});
+  var sheetPath=target.charAt(0)==="/"?target.slice(1):"xl/"+target,sf=zip.file(sheetPath);if(!sf)throw new Error("시트 파일을 찾지 못했어요.");
+  var xml=await sf.async("string"),sstF=zip.file("xl/sharedStrings.xml"),sst=sstF?parseSST(await sstF.async("string")):[];
+  return {zip:zip,sheetPath:sheetPath,sheetName:nm?unesc(nm[1]):"",xml:xml,rows:parseSheet(xml,sst),fileName:file.name};
+}
+function setCell(xml,L,rn,text){
+  var ref=L+rn,rowRe=new RegExp('<row\\b[^>]*?\\br="'+rn+'"[^>]*?(\\/>|>)'),rm=rowRe.exec(xml);if(!rm)throw new Error("행 "+rn+"을 찾지 못했어요.");
+  var rowStart=rm.index,openEnd=rowStart+rm[0].length,openTag=rm[0];
+  if(rm[1]==="/>"){openTag=openTag.slice(0,-2)+">";return xml.slice(0,rowStart)+openTag+'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xesc(text)+'</t></is></c></row>'+xml.slice(openEnd);}
+  var closeIdx=xml.indexOf("</row>",openEnd);if(closeIdx<0)throw new Error("행 구조 오류");
+  var body=xml.slice(openEnd,closeIdx),cRe=/<c\b([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g,cm,found=null,insertAt=body.length;
+  while((cm=cRe.exec(body))){var rr=/\br="([A-Z]+)\d+"/.exec(cm[1]);if(!rr)continue;if(rr[1]===L){found={idx:cm.index,len:cm[0].length,attrs:cm[1]};break;}if(colNum(rr[1])>colNum(L)){insertAt=cm.index;break;}}
+  var sAttr="";if(found){var sm=/\bs="(\d+)"/.exec(found.attrs);if(sm)sAttr=' s="'+sm[1]+'"';}
+  var cell='<c r="'+ref+'"'+sAttr+' t="inlineStr"><is><t xml:space="preserve">'+xesc(text)+'</t></is></c>';
+  var nb=found?body.slice(0,found.idx)+cell+body.slice(found.idx+found.len):body.slice(0,insertAt)+cell+body.slice(insertAt);
+  return xml.slice(0,openEnd)+nb+xml.slice(closeIdx);
+}
+function openNeis(){
+  if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
+  if(typeof JSZip==="undefined"){alert("엑셀 처리 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.");return;}
+  NX=null;renderNeis();
+}
+function renderNeis(){
+  var b='<div style="color:#6b7280;margin-bottom:8px">나이스에서 내려받은 빈 업로드 양식(.xlsx)을 올리면, 원본 서식 그대로 <b>점검기에서 고친 글</b>을 채워 드려요. 번호와 이름이 모두 맞는 학생만 들어가요. 양식 파일은 저장되지 않아요.</div>'
+    +'<button class="btn green" onclick="document.getElementById(\'neisFile\').click()">📂 나이스 양식 선택</button>';
+  var tp=lsGet("neis_ext_tpl_v1")||{},tk=Object.keys(tp);
+  if(!NX&&tk.length){
+    b+='<div style="margin-top:12px;font-weight:700">📌 생기부어플에 저장해 둔 양식 (올리지 않고 바로 쓰기)</div>';
+    tk.forEach(function(k,i){var t=tp[k],d=new Date(t.savedAt||0);
+      b+='<div style="display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid #f3f4f6"><span style="flex:1">📄 '+esc(t.name)+' <span style="color:#9ca3af">('+esc([t.type,t.label,t.subj].filter(Boolean).join(" · ")||"-")+' · '+(d.getMonth()+1)+'/'+d.getDate()+' 저장)</span></span><button class="btn green sm" onclick="neisStored('+i+')">이 양식 쓰기</button></div>';});
+  }else if(!NX){
+    b+='<div style="margin-top:10px;font-size:12px;color:#6b7280">💡 생기부어플의 🏫 나이스 양식 창에서 "양식 저장: 이 기기에만 저장"을 켜 두면, 여기서 양식을 다시 올리지 않고 바로 쓸 수 있어요.</div>';
+  }
+  var f='<button class="btn gray" onclick="closeModal()">닫기</button>';
+  if(NX){
+    b+='<div style="margin-top:10px;font-weight:700">📄 '+esc(NX.fileName)+'</div>';
+    b+='<div style="margin:6px 0">입력할 열 <select class="sel" onchange="NX.col=this.value;neisCalc();renderNeis()">'+[["","(선택)"]].concat(NX.headers.map(function(x){return [x.L,x.L+"열 · "+x.raw];})).map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===NX.col?" selected":"")+'>'+esc(o[1])+'</option>';}).join("")+'</select></div>';
+    NX.warn.forEach(function(w){b+='<div class="warnbox">⚠️ '+esc(w)+'</div>';});
+    var s=NX.sum;b+='<div class="okbox">✅ 입력 '+s.write+'명'+(s.mis?' · 🔸 이름 불일치 '+s.mis+'명(건너뜀)':'')+(s.none?' · ➖ 글 없음 '+s.none+'명':'')+(s.over?' · ⚠️ 바이트 초과 '+s.over+'명':'')+'</div>';
+    if(s.exists)b+='<label style="display:block;color:#991b1b;font-size:12.5px;margin:4px 0"><input type="checkbox" '+(NX.ow?"checked":"")+' onchange="NX.ow=this.checked;neisCalc();renderNeis()"/> 양식 칸에 이미 내용이 있는 '+s.exists+'명도 덮어쓰기</label>';
+    b+='<div style="max-height:260px;overflow:auto;border:1px solid #f3f4f6;border-radius:8px;margin-top:6px"><table class="t"><tr><th>번호</th><th>양식 이름</th><th>점검기 이름</th><th>상태</th><th style="text-align:right">바이트</th></tr>'
+      +NX.items.map(function(it){return '<tr'+(it.st!=="ok"||it.over?' style="background:#fff7ed"':'')+'><td>'+it.no+'</td><td>'+esc(it.nn)+'</td><td>'+esc(it.an||"-")+'</td><td>'+({ok:"✅ 입력",mis:"🔸 이름 다름",none:"➖ 글 없음",keep:"⏸ 기존 내용 유지"}[it.st])+'</td><td style="text-align:right;'+(it.over?"color:#dc2626;font-weight:700":"")+'">'+(it.text?it.bytes:"")+'</td></tr>';}).join("")+'</table></div>';
+    f='<button class="btn gray" onclick="closeModal()">닫기</button><button class="btn green" onclick="neisDownload()">⬇️ 채운 양식 내려받기</button>';
+  }
+  openModal("🏫 나이스 양식으로 내보내기",b,f);
+}
+function neisStored(i){
+  var tp=lsGet("neis_ext_tpl_v1")||{},t=tp[Object.keys(tp)[i]];if(!t||!t.b64)return;
+  var bin=atob(t.b64),u=new Uint8Array(bin.length);for(var q=0;q<bin.length;q++)u[q]=bin.charCodeAt(q);
+  neisPick({files:[new File([u],t.name||"나이스양식.xlsx")],value:""});
+}
+async function neisPick(inp){
+  var file=inp.files&&inp.files[0];inp.value="";if(!file)return;
+  try{var x=await loadXlsx(file),hdr=x.rows[1]||{};
+    x.headers=Object.keys(hdr).sort(function(a,b){return colNum(a)-colNum(b);}).map(function(L){return {L:L,h:hn(hdr[L]),raw:String(hdr[L]||"").replace(/[\r\n]+/g," ")};}).filter(function(h){return h.h;});
+    function col(names,pred){for(var i=0;i<x.headers.length;i++){var h=x.headers[i];if(names&&names.indexOf(h.h)>=0)return h.L;if(pred&&pred(h.h))return h.L;}return "";}
+    x.c={no:col(["번호"]),banno:col(["반/번호"]),name:col(["성명","이름"])};
+    x.col=S.area==="교과"?col(null,function(h){return h.indexOf("세부능력")>=0;}):S.area==="행발"?col(null,function(h){return h.indexOf("행동특성")>=0;}):col(null,function(h){return h.indexOf("특기사항")>=0&&h.indexOf("세부능력")<0;});
+    x.ow=false;NX=x;neisCalc();renderNeis();
+  }catch(e){alert("'"+file.name+"' 읽기 오류: "+e.message);}
+}
+function neisCalc(){
+  var x=NX,by={};S.students.forEach(function(s){by[s.no]=s;});
+  x.items=[];x.warn=[];var c={write:0,mis:0,none:0,over:0,exists:0};
+  Object.keys(x.rows).map(Number).filter(function(n){return n>=2;}).sort(function(a,b){return a-b;}).forEach(function(rn){
+    var r=x.rows[rn],nn=x.c.name?String(r[x.c.name]||"").trim():"",no="";
+    if(x.c.banno){no=(String(r[x.c.banno]||"").split("/")[1]||"").trim();}else if(x.c.no)no=String(r[x.c.no]||"").trim();
+    if(!nn&&!no)return;var n=parseInt(parseFloat(no),10),st=by[n],it={r:rn,no:isNaN(n)?"":n,nn:nn,an:st?st.name:"",text:"",bytes:0,st:"none",over:false};
+    var exist=x.col?hasText((x.rows[rn]||{})[x.col]):false;
+    if(st&&hasText(st.cur)){it.text=strip(st.cur).replace(/\s*[\r\n]+\s*/g," ").trim();it.bytes=neisBytes(it.text);it.over=it.bytes>S.limit;
+      if(hn(st.name)&&hn(st.name)===hn(nn)){it.st=(exist&&!x.ow)?"keep":"ok";if(exist)c.exists++;}else it.st="mis";}
+    if(it.st==="ok"){c.write++;if(it.over)c.over++;}else if(it.st==="mis")c.mis++;else if(it.st==="none")c.none++;
+    x.items.push(it);});
+  x.sum=c;
+  if(!x.col)x.warn.push("입력할 열을 찾지 못했어요. 위에서 열을 직접 골라 주세요.");
+  if(!x.items.length)x.warn.push("학생 행을 찾지 못했어요. 양식 1행이 제목줄인지 확인해 주세요.");
+  if(x.items.length&&!c.write&&c.mis)x.warn.push("이름이 하나도 안 맞아요. 지금 고른 반·동아리와 같은 양식인지 확인해 주세요.");
+}
+async function neisDownload(){
+  var x=NX;if(!x||!x.col){alert("입력할 열을 먼저 골라 주세요.");return;}
+  var w=x.items.filter(function(it){return it.st==="ok"&&it.text;});if(!w.length){alert("입력할 학생이 없어요.");return;}
+  if(x.sum.over&&!confirm("⚠️ 바이트 한도("+S.limit+"B)를 넘는 학생이 "+x.sum.over+"명 있어요.\n그대로 내려받을까요?"))return;
+  try{var xml=x.xml;w.forEach(function(it){xml=setCell(xml,x.col,it.r,it.text);});
+    x.zip.file(x.sheetPath,xml,{createFolders:false});
+    var blob=await x.zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"});
+    saveBlob(blob,x.fileName.replace(/\.xlsx$/i,"")+"_점검.xlsx");toast("⬇️ "+w.length+"명 채워서 내려받았어요");
+  }catch(e){alert("내보내기 오류: "+e.message);}
+}
+
+/* ══════════════════════════════════════════════
+   8. 생기부어플로 넘기기 (백업 먼저, 바뀐 학생만, 생기부어플 원문이 그대로일 때만)
+   ══════════════════════════════════════════════ */
+/* ══════════════════════════════════════════════
+   7-1. 엑셀 올리기 (생기부어플 엑셀 내보내기, 또는 번호·이름·세특 열이 있는 엑셀)
+   ══════════════════════════════════════════════ */
+var TEXT_HDR=/세특|특기사항|세부능력|자율|진로|행발|행동특성|종합의견|동아리|결과|내용/;
+var SKIP_HDR=/^(반|번호|이름|성명|역할|글자수|바이트|학년|학번|과목|영역|비고|반\/번호)$/;
+function areaOf(h){h=hn(h);return /행발|행동특성|종합의견/.test(h)?"행발":/자율/.test(h)?"자율":/진로/.test(h)?"진로":/동아리/.test(h)?"동아리":/세부능력|과세특|교과/.test(h)?"교과":"교과";}
+async function xlsPick(inp){
+  var file=inp.files&&inp.files[0];inp.value="";if(!file)return;
+  if(typeof XLSX==="undefined"){alert("엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.");return;}
+  try{
+    var buf=await file.arrayBuffer(),wb=XLSX.read(new Uint8Array(buf),{type:"array",codepage:65001});
+    var added=[];
+    wb.SheetNames.forEach(function(sn){
+      var rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:""});
+      var hr=-1;for(var i=0;i<Math.min(rows.length,8);i++){if(rows[i].some(function(c){return /^(이름|성명)$/.test(hn(c));})){hr=i;break;}}
+      if(hr<0)return;
+      var H=rows[hr].map(function(c){return String(c||"").trim();}),body=rows.slice(hr+1).filter(function(r){return r.some(function(c){return String(c).trim();});});
+      var ci=function(re){for(var k=0;k<H.length;k++)if(re.test(hn(H[k])))return k;return -1;};
+      var cNo=ci(/^번호$/),cBn=ci(/^반\/번호$/),cName=ci(/^(이름|성명)$/),cBan=ci(/^반$/);
+      var textCols=[];H.forEach(function(h,k){if(!h||SKIP_HDR.test(hn(h))||k===cName)return;
+        var lens=body.map(function(r){return String(r[k]||"").length;}),avg=lens.reduce(function(a,b){return a+b;},0)/Math.max(1,lens.length);
+        if(TEXT_HDR.test(hn(h))||avg>40)textCols.push(k);});
+      // 반 열이 있으면 반별로 나눔
+      var groups={};body.forEach(function(r,ri){var g=cBan>=0?String(r[cBan]||"").trim():(cBn>=0?String(r[cBn]||"").split("/")[0].trim():"");(groups[g]=groups[g]||[]).push({r:r,ri:ri});});
+      Object.keys(groups).forEach(function(g){textCols.forEach(function(k){
+        var list=groups[g].map(function(x,i){var no=cNo>=0?parseInt(x.r[cNo],10):(cBn>=0?parseInt(String(x.r[cBn]).split("/")[1],10):NaN);
+          return {no:isNaN(no)?i+1:no,name:String(x.r[cName]||"").trim(),orig:String(x.r[k]||"").replace(/\r/g,"").trim()};});
+        if(!list.some(function(x){return hasText(x.orig);}))return;
+        var id="f|"+file.name+"|"+sn+"|"+g+"|"+H[k];
+        FILE_DATA[id]=list;FILE_SRC=FILE_SRC.filter(function(x){return x.id!==id;});
+        var label=file.name.replace(/\.(xlsx|xls|csv)$/i,"")+(g?" · "+g+(/반$/.test(g)?"":"반"):"")+" · "+H[k];
+        FILE_SRC.push({id:id,label:label,n:list.filter(function(x){return hasText(x.orig);}).length,area:areaOf(H[k]+" "+sn+" "+file.name)});added.push(id);});});
+    });
+    if(!added.length){alert("'"+file.name+"'에서 이름 열과 세특 글 열을 찾지 못했어요. 1행(제목줄)에 '번호', '이름', '세특' 같은 제목이 있는지 확인해 주세요.");return;}
+    scanSources();loadSource(added[0]);toast("📂 "+added.length+"개 묶음을 불러왔어요");
+  }catch(e){alert("'"+file.name+"' 읽기 오류: "+e.message);}
+}
+
+function changed(){return S.students.filter(function(s){return s.cur!==s.orig;});}
+function openSend(){
+  if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
+  if(S.kind==="f"){openModal("↩️ 생기부어플로 넘기기",'<div class="warnbox">올린 엑셀은 생기부어플로 넘길 수 없어요. 📥 엑셀이나 🏫 나이스 양식으로 받아 주세요.</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
+  var ch=changed();
+  if(!ch.length){openModal("↩️ 생기부어플로 넘기기",'<div class="okbox">점검기에서 고친 글이 없어요. 먼저 수정안을 반영하거나 직접 고쳐 주세요.</div><div style="margin-top:10px;font-size:12px;color:#6b7280">예전에 넘긴 걸 되돌리려면 백업 파일로 복구할 수 있어요.</div>','<button class="btn gray" onclick="document.getElementById(\'restoreFile\').click()">🗂 백업 파일로 되돌리기</button><button class="btn" onclick="closeModal()">닫기</button>');return;}
+  openModal("↩️ 생기부어플로 넘기기",
+    '<div class="warnbox"><b>⚠️ 생기부어플 창(탭)을 먼저 닫아 주세요.</b><br>생기부어플을 열어 둔 채 넘기면, 생기부어플이 저장할 때 넘긴 글을 덮어쓸 수 있어요. 다 넘긴 뒤 생기부어플을 다시 열면 고친 글이 보여요.</div>'
+    +'<div style="margin:8px 0">고친 학생 <b>'+ch.length+'명</b>: '+ch.map(function(s){return s.no+"번";}).join(", ")+'</div>'
+    +'<div class="okbox">넘기기 전에 지금 생기부어플 데이터를 <b>백업 파일(.json)로 자동 저장</b>해요. 문제가 생기면 이 창의 [백업 파일로 되돌리기]로 원래대로 돌릴 수 있어요.</div>'
+    +'<label style="display:block;margin-top:8px;font-weight:600"><input type="checkbox" id="closedChk"/> 생기부어플 창을 닫았어요</label>',
+    '<button class="btn gray" onclick="document.getElementById(\'restoreFile\').click()">🗂 백업 파일로 되돌리기</button><button class="btn gray" onclick="closeModal()">취소</button><button class="btn main" onclick="doSend()">↩️ '+ch.length+'명 넘기기</button>');
+}
+function doSend(){
+  if(!document.getElementById("closedChk").checked){alert("생기부어플 창을 닫았는지 먼저 확인해 주세요.");return;}
+  var src=srcById(S.srcId),raw=localStorage.getItem(src.key);if(!raw){alert("생기부어플 데이터를 찾지 못했어요.");return;}
+  // ① 백업
+  saveBlob(new Blob([JSON.stringify({app:"생기부점검기 백업",key:src.key,at:new Date().toISOString(),value:raw})],{type:"application/json"}),safeName("생기부어플_백업_"+src.key+"_"+stamp())+".json");
+  // ② 저장소에서 새로 읽어 바뀐 학생만 고침 (생기부어플 원문이 점검기가 읽은 것과 같을 때만)
+  var d=JSON.parse(raw),ok=[],skip=[];
+  changed().forEach(function(st){var i=st.no-1,ref=null;
+    if(S.kind==="g"){var cd=d[src.subj]&&d[src.subj][src.cls];ref=cd&&cd.list[i];if(ref&&(ref.result||"")===st.orig){ref.result=st.cur;ok.push(st);}else skip.push(st);}
+    else if(S.kind==="d"){ref=d[i];if(ref&&ref.results&&(ref.results[src.tab]||"")===st.orig){ref.results[src.tab]=st.cur;ok.push(st);}else skip.push(st);}
+    else{var club=d[src.ci];ref=club&&club.students[i];if(ref&&(ref.result||"")===st.orig){ref.result=st.cur;ok.push(st);}else skip.push(st);}});
+  if(!ok.length){closeModal();alert("넘길 수 있는 학생이 없어요.\n생기부어플에서 그 사이 글이 바뀐 것 같아요. 🔄 다시 불러오기 후 확인해 주세요.");return;}
+  try{localStorage.setItem(src.key,JSON.stringify(d));}catch(e){alert("저장 실패: 저장 공간이 부족해요.\n"+e.message);return;}
+  // ③ 넘긴 학생은 작업본 정리 (이제 원문 = 고친 글)
+  ok.forEach(function(st){st.orig=st.cur;if(W.work[S.srcId])delete W.work[S.srcId][st.no];});saveW();
+  closeModal();runChecks();renderAll();
+  openModal("✅ 넘기기 완료",'<div class="okbox">'+ok.length+'명을 생기부어플로 넘겼어요. 이제 생기부어플을 열면 고친 글이 보여요.</div>'+(skip.length?'<div class="warnbox">'+skip.map(function(s){return s.no+"번";}).join(", ")+'은 생기부어플에서 그 사이 글이 바뀌어서 넘기지 않았어요.</div>':'')+'<div style="font-size:12px;color:#6b7280;margin-top:6px">백업 파일은 다운로드 폴더에 저장됐어요.</div>','<button class="btn main" onclick="closeModal()">확인</button>');
+}
+function restorePick(inp){
+  var file=inp.files&&inp.files[0];inp.value="";if(!file)return;
+  file.text().then(function(t){var o;try{o=JSON.parse(t);}catch(e){alert("백업 파일이 아니에요.");return;}
+    if(!o||o.app!=="생기부점검기 백업"||!o.key||typeof o.value!=="string"){alert("생기부 점검기가 만든 백업 파일이 아니에요.");return;}
+    if(!confirm("'"+o.key+"' 데이터를 "+new Date(o.at).toLocaleString()+" 상태로 되돌릴까요?\n\n생기부어플 창을 닫은 상태에서 해 주세요."))return;
+    try{localStorage.setItem(o.key,o.value);}catch(e){alert("되돌리기 실패: "+e.message);return;}
+    closeModal();reload();toast("🗂 백업 상태로 되돌렸어요");});
+}
+
+/* ══════════════════════════════════════════════
+   9. 시작
+   ══════════════════════════════════════════════ */
+function init(){
+  scanSources();
+  var id=(W.last&&srcById(W.last))?W.last:null;
+  if(!id){var k=["c","d","g"].filter(function(k){return S.sources[k].length;})[0];if(k)id=S.sources[k][0].id;}
+  if(id)loadSource(id);else{S.kind="";renderAll();document.getElementById("detail").innerHTML='<div class="empty-box">생기부어플에서 결과를 만들면 여기에 자동으로 나타나요.</div>';}
+}
+// 생기부어플이 다른 탭에서 저장하면 알려 줌
+window.addEventListener("storage",function(e){if(e.key&&/^(saengiboo_v5_data_|damin_v2_students_|club_v1_data_)/.test(e.key))toast("생기부어플 결과가 바뀌었어요. 🔄 다시 불러오기를 눌러 주세요");});
+init();
+</script>
+</body>
+</html>
