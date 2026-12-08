@@ -20679,6 +20679,24 @@ window.openChecker=function(){
   setInterval(tick,700);
 })();
 </script>
+<script>
+/* ══ [나이스 양식 창 드래그로 넣기] 🏫 교과·담임 / 동아리 '나이스 양식으로 내보내기' 창에 .xlsx 파일을 끌어다 놓으면 '📂 양식 선택'과 똑같이 들어감 (추가만) ══ */
+(function(){
+  var BOX=[{id:"c-neis-modal",pick:"cNeisPick"},{id:"neis-export-modal",pick:"neisPick"}];
+  function openBox(){for(var i=0;i<BOX.length;i++){var m=document.getElementById(BOX[i].id);if(m&&getComputedStyle(m).display!=="none")return {m:m,b:BOX[i]};}return null;}
+  function hasFiles(e){var t=e.dataTransfer&&e.dataTransfer.types;return !!t&&Array.prototype.indexOf.call(t,"Files")>=0;}
+  function mark(m,on){var c=m&&m.firstElementChild;if(!c)return;c.style.outline=on?"3px dashed #059669":"";c.style.outlineOffset=on?"-6px":"";}
+  document.addEventListener("dragover",function(e){var o=openBox();if(!o||!hasFiles(e))return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="copy";mark(o.m,true);},true);
+  document.addEventListener("dragleave",function(e){var o=openBox();if(!o)return;if(!e.relatedTarget||!o.m.contains(e.relatedTarget))mark(o.m,false);},true);
+  document.addEventListener("drop",function(e){
+    var o=openBox();if(!o||!hasFiles(e))return;
+    e.preventDefault();e.stopPropagation();mark(o.m,false);
+    var fs=Array.prototype.slice.call(e.dataTransfer.files||[]).filter(function(f){return /\.xlsx?$/i.test(f.name);});
+    if(!fs.length){alert("나이스 양식(.xlsx) 파일을 끌어다 놓아 주세요.");return;}
+    var fn=window[o.b.pick];if(typeof fn==="function")fn({files:fs,value:""});
+  },true);
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
