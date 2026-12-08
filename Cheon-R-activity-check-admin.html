@@ -4629,7 +4629,7 @@ function rsGivCopy(el){ const e = rsOf(el.dataset.sid, el.dataset.iid) || []; co
 function rsGivBar(it){
   const L = (DATA.roster || []).filter(r => r.iid === it.id && r.giv); if (!L.length) return '';
   const n = new Set(L.map(r => r.sid)).size;
-  return `<div class="rsbox ok" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>📝 <b>교사 제공 문구</b> ${n}명 받음 <small style="display:inline">(학생 화면에는 안 보여요)</small></span><button class="btn sm sub" data-a="rsGivAll" data-iid="${esc(it.id)}">📋 문구 전체 복사</button></div>`;
+  return `<div class="rsbox ok" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>📝 <b>교사 제공 문구</b> ${n}명 받음 <small style="display:inline">(학생 화면에는 안 보여요)</small></span><button class="btn sm sub" data-a="acxFwd" data-q='#p-stat .stmode [data-m="recv"]'>📂 받은 자료에서 보기·복사 ▸</button></div>`;
 }
 function rsGivAll(el){
   const iid = el.dataset.iid, L = (DATA.roster || []).filter(r => r.iid === iid && r.giv).sort((a, b) => a.sid.localeCompare(b.sid));
@@ -7729,6 +7729,22 @@ Object.assign(ACT, {
   printPickAll: el => { psOpen(el); if (!document.getElementById('psOv').classList.contains('hide')) psAll(); }
 });
 dupNyPut();
+}
+</script>
+<!-- [추가] 남은 정리: ⚙️ 설정 링크 카드 — 주소칸 옆 [복사]는 작게 '📋 주소만', 메인은 🔗 링크 복사(글자에 링크) — 버튼 동작은 그대로 -->
+<style>
+#p-set .link>button.dupAddr{flex:none;font-size:12.5px;padding:6px 10px;min-height:40px}
+#p-set .dupRich small{font-weight:500;opacity:.85;margin-left:4px}
+</style>
+<script>
+{
+function dupLinkTidy(){
+  try{
+    document.querySelectorAll('#p-set .link>button[data-a="copyStuText"], #p-set .link>button[data-a="copyLk"]').forEach(b => { if (b.classList.contains('dupAddr')) return; b.classList.add('dupAddr', 'sub'); b.textContent = '📋 주소만'; b.title = '주소(https://…)를 그대로 복사해요 — 메신저에 붙일 때'; });
+    document.querySelectorAll('#p-set [data-a="copyStuRich"], #p-set [data-a="richLk"]').forEach(b => { if (b.classList.contains('dupRich')) return; b.classList.add('dupRich'); const l = b.dataset.l || 'ACTIVITY CHECK_made by Cheon R'; b.title = b.textContent; b.innerHTML = `🔗 링크 복사 <small>(글자에 링크: ${l})</small>`; });
+  }catch(e){}
+}
+dupLinkTidy();
 }
 </script>
 </body>
