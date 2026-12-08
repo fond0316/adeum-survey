@@ -20227,7 +20227,7 @@ window.openChecker=function(){
     else if(nm.indexOf("문제")>=0&&nm.indexOf("발표")>=0)it.type="problem";
     if(!it.type){it.why="어떤 활동인지 모르겠어요";return it;}
     var body=data.slice(hi+1).filter(function(r){return r&&r.some(function(c){return String(c).trim();});});
-    it.rows=body.length;
+    it.rows=body.length;it.head=data.slice(0,hi+1);it.body=body;it.sheet=sn;
     /* 반: 파일 이름 끝의 1-1 → 없으면 학번(10101)에서 */
     var m=nm.replace(/\.xlsx?$/i,"").match(/(\d)\s*-\s*(\d{1,2})(?!.*\d\s*-\s*\d)/);
     if(m)it.cls=m[1]+"-"+Number(m[2]);
@@ -20237,7 +20237,20 @@ window.openChecker=function(){
     if(!it.cls){it.why="몇 반인지 모르겠어요";return it;}
     var cls=[];try{cls=getClasses(curName);}catch(e){}
     if(cls.length&&cls.indexOf(it.cls)<0){it.why="지금 과목에 "+it.cls+"반이 없어요";return it;}
-    it.on=it.rows>0;return it;
+    it.on=it.rows>0;
+    /* 학번(10123)이 파일 반과 다른 줄은 그 학생의 반으로 보냄 (예: 1-2 파일에 섞인 1-1 학생) */
+    var other={};body.forEach(function(r){var v=String(r[0]||"").trim();if(/^\d{5}$/.test(v)){var k=v[0]+"-"+Number(v.slice(1,3));if(k!==it.cls)other[k]=(other[k]||0)+1;}});
+    var ok=Object.keys(other).filter(function(k){return !cls.length||cls.indexOf(k)>=0;});
+    if(ok.length)it.why="학번이 다른 반: "+ok.map(function(k){return k+" "+other[k]+"명";}).join(", ")+" → 그 반으로 넣어요";
+    return it;
+  }
+  function rowCls(r,def){var v=String(r[0]||"").trim();if(/^\d{5}$/.test(v)){var k=v[0]+"-"+Number(v.slice(1,3));var cl=[];try{cl=getClasses(curName);}catch(e){}if(!cl.length||cl.indexOf(k)>=0)return k;}return def;}
+  function splitFiles(x){
+    if(!x.body)return [{cls:x.cls,file:x.file}];
+    var g={},order=[];x.body.forEach(function(r){var k=rowCls(r,x.cls);if(!g[k]){g[k]=[];order.push(k);}g[k].push(r);});
+    if(order.length===1&&order[0]===x.cls)return [{cls:x.cls,file:x.file}];
+    return order.map(function(k){var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(x.head.concat(g[k])),x.type==="reading"?"보고서 데이터":"sheet1");
+      var buf=XLSX.write(wb,{bookType:"xlsx",type:"array"});return {cls:k,file:new File([buf],x.name,{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})};});
   }
   function list(){
     var box=$("g-bulk-list");if(!box)return;
@@ -20268,7 +20281,9 @@ window.openChecker=function(){
       a.forEach(function(x){items=items.filter(function(y){return y.name!==x.name;});items.push(x);});list();});
   };
   window._gBulkApply=function(){
-    var todo=items.filter(function(x){return x.on&&TYPES[x.type];});if(!todo.length)return;
+    var todo0=items.filter(function(x){return x.on&&TYPES[x.type];});if(!todo0.length)return;
+    var todo=[];todo0.forEach(function(x){if(x.type==="extra"){todo.push(x);return;}
+      try{splitFiles(x).forEach(function(pt){todo.push({type:x.type,cls:pt.cls,file:pt.file,name:x.name});});}catch(e){todo.push(x);}});
     var btn=$("g-bulk-go");if(btn){btn.disabled=true;btn.textContent="넣는 중…";}
     try{if(!bulkMode)saveCurrentInput();}catch(e){}
     var orig=activeClass,origStu=selStu,oa=window.alert,log=[];
