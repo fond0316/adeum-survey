@@ -757,6 +757,20 @@
 
 <!-- 메인 -->
 <div class="main">
+  <!-- B 레이아웃: 왼쪽 목차 (학생 + 바로가기) — 기존 카드는 그대로, 오른쪽 넓은 본문에 세로로 쌓임 -->
+  <nav id="bNav" class="no-print" aria-label="바로가기">
+    <div class="bnav-stu">
+      <div style="font-size:11px;color:var(--text3);">학생</div>
+      <div id="bNavName" style="font-size:16px;font-weight:900;color:var(--text);line-height:1.3;">아직 선택 안 함</div>
+      <div id="bNavSub" style="font-size:11px;color:var(--text2);margin-top:2px;"></div>
+      <div style="display:flex;gap:6px;margin-top:8px;">
+        <button type="button" onclick="bNavStep(-1)" class="bnav-btn">◀ 이전</button>
+        <button type="button" onclick="bNavStep(1)" class="bnav-btn">다음 ▶</button>
+      </div>
+      <button type="button" onclick="cvOpen()" class="cv-open-btn">🗣️ 상담 화면</button>
+    </div>
+    <div class="bnav-links" id="bNavLinks"></div>
+  </nav>
 
   <!-- 왼쪽: 입력 패널 -->
   <div class="input-panel">
@@ -13063,6 +13077,266 @@ async function bulkCommit() {
   document.getElementById('bulkPanel').style.display = 'none';
   showToast(`${todo.length}개 파일을 올렸어요 📥`, 'success');
   bulkItems = [];
+}
+</script>
+<style id="layoutB">
+/* ===== B 레이아웃: 왼쪽 목차 + 넓은 본문 (기존 CSS 위에 덮어쓰기만) ===== */
+.main { max-width: 1440px; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; font-family: Pretendard, 'Noto Sans KR', sans-serif; }
+.main > .input-panel, .main > .result-panel, .main > .setuk-panel { grid-column: 2; min-width: 0; }
+#bNav { grid-column: 1; grid-row: 1 / span 3; position: sticky; top: 80px; align-self: start; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 96px); overflow-y: auto; }
+.bnav-stu, .bnav-links { background: #fff; border: 1.5px solid var(--border); border-radius: 14px; padding: 12px; }
+.bnav-btn { flex: 1; min-height: 36px; border-radius: 8px; border: 1.5px solid var(--border); background: #fff; color: var(--text2); font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.bnav-links a { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 10px; color: var(--text2); text-decoration: none; font-size: 13px; font-weight: 700; cursor: pointer; }
+.bnav-links a:hover { background: var(--primary-bg); }
+.bnav-links a.on { background: var(--primary-bg); color: var(--primary-dark); }
+.bnav-links a.off { color: var(--text3); font-weight: 500; }
+/* 입력 칸: 넓어진 본문에서 2열 (왼쪽 파일 올리기 / 오른쪽 학생·진로) */
+.main > .input-panel { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.main > .input-panel > .card:first-child { grid-column: 1; grid-row: 1 / span 6; }
+.main > .input-panel > *:not(:first-child) { grid-column: 2; }
+.main > .setuk-panel { display: flex !important; }
+[id] { scroll-margin-top: 80px; }
+@media (max-width: 1100px) {
+  .main > .input-panel { grid-template-columns: 1fr; }
+  .main > .input-panel > .card:first-child, .main > .input-panel > *:not(:first-child) { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 900px) {
+  .main { grid-template-columns: minmax(0, 1fr); }
+  .main > .input-panel, .main > .result-panel, .main > .setuk-panel { grid-column: 1; }
+  #bNav { grid-column: 1; grid-row: auto; top: 64px; z-index: 20; max-height: none; flex-direction: row; align-items: center; background: var(--bg, #f4f2fa); padding: 6px 0; }
+  .bnav-stu { flex: none; padding: 6px 10px; }
+  .bnav-stu > div:first-child, #bNavSub { display: none; }
+  .bnav-links { display: flex; overflow-x: auto; padding: 4px; flex: 1; }
+  .bnav-links a { flex: none; }
+}
+@media (max-width: 700px) {
+  /* 폰: 머리줄이 화면 밖으로 넘치던 것 정리 (원래부터 있던 문제) — 줄바꿈 + 글씨 크기 버튼 숨김 */
+  .header { position: static; height: auto; flex-wrap: wrap; gap: 6px; padding: 8px 12px; }
+  .header > div { flex-wrap: wrap; }
+  #zoomCtl { display: none !important; }
+  #bNav { top: 0; }
+  #bNavName { font-size: 13px; }
+  .bnav-btn { min-height: 34px; font-size: 11px; padding: 0 6px; }
+}
+@media print { #bNav { display: none !important; } .main { grid-template-columns: 1fr !important; } .main > .input-panel { display: none !important; } }
+</style>
+<script>
+// ===== B 레이아웃 목차 =====
+{
+  const BNAV = [
+    { id: 'bnavUpload', label: '📥 자료 올리기', el: () => document.querySelector('.main > .input-panel > .card') },
+    { id: 'studentCard', label: '🧑‍🎓 학생 선택' },
+    { id: 'extraCard', label: '🎯 진로·상담 입력' },
+    { id: 'statCard', label: '📊 성적 분석' },
+    { id: 'statCard', label: '🎓 진학·입시', go: () => { try { switchStatAdmit(); } catch (e) {} } },
+    { id: 'resultCard', label: '🤖 AI 분석' },
+    { id: 'setukCard', label: '📝 세특 로드맵' },
+    { id: 'sgbCard', label: '📄 생기부 PDF' },
+    { id: 'memoCard', label: '🗒️ 상담 메모' }
+  ];
+  const elOf = it => (it.el ? it.el() : document.getElementById(it.id));
+  const shown = el => !!(el && el.offsetParent !== null && el.getBoundingClientRect().height > 0);
+  window.bNavGo = function (i) {
+    const it = BNAV[i]; if (!it) return;
+    if (it.go) it.go();
+    setTimeout(() => { const el = elOf(it); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, it.go ? 60 : 0);
+  };
+  window.bNavStep = function (d) {
+    const sel = document.getElementById('studentSelect'); if (!sel || sel.options.length < 2) return;
+    let i = sel.selectedIndex + d;
+    if (i < 1) i = 1; if (i > sel.options.length - 1) i = sel.options.length - 1;
+    if (i === sel.selectedIndex) return;
+    sel.selectedIndex = i; try { selectStudent(); } catch (e) {}
+  };
+  function render() {
+    const box = document.getElementById('bNavLinks'); if (!box) return;
+    let active = -1, best = Infinity;
+    BNAV.forEach((it, i) => { const el = elOf(it); if (!shown(el)) return; const t = el.getBoundingClientRect().top - 90; if (t <= 40 && -t < best) { best = -t; active = i; } });
+    const admit = (typeof statTab !== 'undefined' && statTab === 'admit');
+    if (active === 3 && admit) active = 4;
+    box.innerHTML = BNAV.map((it, i) => `<a onclick="bNavGo(${i})" class="${i === active ? 'on' : ''}${shown(elOf(it)) ? '' : ' off'}">${it.label}</a>`).join('');
+    const nm = document.getElementById('bNavName'), sub = document.getElementById('bNavSub');
+    if (nm) {
+      const st = (typeof selectedStudent !== 'undefined' && selectedStudent) ? selectedStudent : null;
+      nm.textContent = st ? `${st.num}번 ${st.name || ''}` : '아직 선택 안 함';
+      let tr = ''; try { const v = document.getElementById('careerTrackVal')?.value; const b = v && document.querySelector(`.track-btn[data-track="${v}"]`); tr = b ? b.textContent.trim() : ''; } catch (e) {}
+      const cr = document.getElementById('career')?.value?.trim() || '';
+      if (sub) sub.textContent = [tr, cr].filter(Boolean).join(' · ');
+    }
+  }
+  let raf = 0; const kick = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+  window.addEventListener('scroll', kick, { passive: true });
+  window.addEventListener('resize', kick);
+  document.addEventListener('click', () => setTimeout(kick, 80));
+  document.addEventListener('change', () => setTimeout(kick, 80));
+  setInterval(kick, 1500);
+  render();
+}
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style id="consultView">
+/* 글꼴: Pretendard로 통일 (없으면 기존 Noto Sans KR) */
+body, body *:not(svg):not(svg *) { font-family: Pretendard, 'Noto Sans KR', sans-serif !important; }
+.cv-open-btn { width: 100%; min-height: 44px; margin-top: 8px; border: none; border-radius: 10px; background: linear-gradient(135deg, var(--primary-dark), var(--primary)); color: #fff; font-size: 14px; font-weight: 800; cursor: pointer; }
+/* ===== C: 상담 화면 (전체 화면) ===== */
+#cView { position: fixed; inset: 0; z-index: 900; background: #f4f2fa; overflow-y: auto; display: none; }
+#cView.open { display: block; }
+.cv-wrap { max-width: 1180px; margin: 0 auto; padding: 16px 20px 40px; display: flex; flex-direction: column; gap: 12px; }
+.cv-card { background: #fff; border: 1.5px solid var(--border); border-radius: 16px; padding: 16px 18px; }
+.cv-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cv-name { font-size: 22px; font-weight: 900; color: var(--text); }
+.cv-chip { border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700; background: var(--primary-bg); color: var(--primary-dark); }
+.cv-btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1.5px solid var(--border); background: #fff; color: var(--text2); font-size: 13px; font-weight: 700; cursor: pointer; }
+.cv-kpi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.cv-kpi > div { background: var(--primary-bg); border-radius: 12px; padding: 10px 12px; }
+.cv-kpi b { display: block; font-size: clamp(18px, 2.4vw, 26px); font-weight: 900; color: var(--text); line-height: 1.2; }
+.cv-kpi span { font-size: 12px; color: var(--text2); }
+.cv-points { margin-top: 12px; background: #fff8e6; border-radius: 12px; padding: 10px 14px; font-size: 14px; line-height: 1.7; color: #6b4a00; }
+.cv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cv-tile { cursor: pointer; text-align: left; transition: transform .12s, box-shadow .12s; }
+.cv-tile:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(94,64,166,.12); }
+.cv-tile h4 { margin: 0 0 6px; font-size: 15px; color: var(--text); }
+.cv-tile .big { font-size: 20px; font-weight: 900; color: var(--text); line-height: 1.3; }
+.cv-tile .sub { font-size: 12.5px; color: var(--text2); line-height: 1.6; margin-top: 2px; }
+.cv-tile .more { font-size: 12.5px; font-weight: 800; color: var(--primary); margin-top: 8px; }
+/* 팝업 */
+#cvPop { position: fixed; inset: 0; z-index: 950; background: rgba(30,20,50,.45); display: none; align-items: flex-start; justify-content: center; padding: 24px 12px; overflow-y: auto; }
+#cvPop.open { display: flex; }
+.cv-pop-box { background: #fff; border-radius: 16px; width: min(1000px, 100%); box-shadow: 0 12px 48px rgba(0,0,0,.25); }
+.cv-pop-head { position: sticky; top: 0; z-index: 2; background: #fff; border-radius: 16px 16px 0 0; display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.cv-pop-head b { font-size: 16px; }
+.cv-pop-body { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.cv-pop-body > .card { display: block !important; box-shadow: none; }
+@media (max-width: 760px) { .cv-grid { grid-template-columns: minmax(0, 1fr); } .cv-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cv-wrap { padding: 10px; } }
+@media print { #cView, #cvPop { display: none !important; } }
+</style>
+<div id="cView" class="no-print" role="dialog" aria-label="상담 화면"><div class="cv-wrap" id="cvWrap"></div></div>
+<div id="cvPop" class="no-print" onclick="if(event.target===this)cvPopClose()"><div class="cv-pop-box"><div class="cv-pop-head"><b id="cvPopTitle"></b><button type="button" class="cv-btn" style="margin-left:auto;" onclick="cvPopClose()">✕ 닫기</button></div><div class="cv-pop-body" id="cvPopBody"></div></div></div>
+<script>
+// ===== C: 🗣️ 상담 화면 — 요약 카드 → 누르면 팝업으로 자세히 (기존 카드를 잠깐 팝업으로 옮겨 보여주고, 닫으면 제자리로) =====
+{
+  const e = s => escapeHTML(s);
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const slotAvg = sl => { const g = SUBJECTS.map(k => sl.subjects[k] && sl.subjects[k].grade).filter(v => typeof v === 'number' && v >= 1 && v <= 5); return g.length ? mean(g) : null; };
+  const short = k => trendSubjShort(k).replace('공통', '');
+  let moved = [];   // [{node, holder}]
+
+  function data() {
+    const st = selectedStudent; if (!st) return null;
+    const slots = (uploadMode === 'cumul' ? [] : getStudentSlots()).filter(sl => slotAvg(sl) !== null);
+    const last = slots[slots.length - 1], prev = slots[slots.length - 2];
+    const avg = last ? slotAvg(last) : null, pavg = prev ? slotAvg(prev) : null;
+    let track = ''; try { track = getSetukTrack(); } catch (er) {}
+    const plan = (typeof SUBJ_PLAN !== 'undefined' && SUBJ_PLAN[track]) || null;
+    let sgb = null; try { sgb = sgbLoad(); } catch (er) {}
+    const multiG = new Set(slots.map(x => x.g)).size > 1;
+    return { st, slots, last, prev, avg, pavg, track, plan, sgb, multiG };
+  }
+
+  function points(d) {
+    const out = [];
+    if (d.last && d.prev) {
+      const ch = SUBJECTS.map(k => { const a = d.prev.subjects[k] && d.prev.subjects[k].grade, b = d.last.subjects[k] && d.last.subjects[k].grade; return (a && b) ? { k, a, b, dv: b - a } : null; }).filter(Boolean);
+      ch.filter(c => c.dv >= 1).sort((x, y) => y.dv - x.dv).slice(0, 2).forEach(c => out.push(`📉 ${short(c.k)} ${c.a}→${c.b}등급 하락 — 원인 같이 짚어보기`));
+      ch.filter(c => c.dv <= -1).sort((x, y) => x.dv - y.dv).slice(0, 1).forEach(c => out.push(`📈 ${short(c.k)} ${c.a}→${c.b}등급 상승 — 칭찬하고 비결 묻기`));
+    }
+    if (d.last) {
+      const w = SUBJECTS.map(k => ({ k, g: d.last.subjects[k] && d.last.subjects[k].grade })).filter(x => x.g).sort((a, b) => b.g - a.g)[0];
+      if (w && w.g >= 3 && !out.some(t => t.includes(short(w.k)))) out.push(`🎯 보완 1순위: ${short(w.k)} (${w.g}등급)`);
+    }
+    if (d.sgb && d.sgb.result && d.sgb.result.gaps && d.sgb.result.gaps[0]) out.push(`🧩 세특: ${d.sgb.result.gaps[0]}`);
+    const gy = parseInt(document.getElementById('gradeYearVal')?.value || '1');
+    if (d.plan && gy <= 2) { const set = gy === 1 ? d.plan.g2 : d.plan.g3; const sub = [...(set.진로 || []), ...(set.일반 || [])].slice(0, 3); if (sub.length) out.push(`📘 ${gy + 1}학년 과목 선택 확인: ${sub.join(', ')}`); }
+    if (!out.length) out.push('성적 파일을 올리면 상담 포인트가 자동으로 정리돼요.');
+    return out.slice(0, 5);
+  }
+
+  function spark(d) {
+    const vs = d.slots.map(slotAvg); if (vs.length < 2) return '';
+    const W = 220, H = 56, n = vs.length, x = i => 8 + i * (W - 16) / (n - 1), y = v => 6 + (v - 1) / 4 * (H - 12);
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" style="display:block;margin-top:6px;"><polyline points="${vs.map((v, i) => x(i) + ',' + y(v)).join(' ')}" fill="none" stroke="#7c5cbf" stroke-width="2.5"/>${vs.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="#fff" stroke="#7c5cbf" stroke-width="2"/>`).join('')}</svg>`;
+  }
+
+  window.cvRender = function () {
+    const wrap = document.getElementById('cvWrap'); if (!wrap) return;
+    const d = data();
+    if (!d) { wrap.innerHTML = `<div class="cv-card"><div class="cv-top"><span class="cv-name">학생을 먼저 골라주세요</span><button type="button" class="cv-btn" style="margin-left:auto;" onclick="cvClose()">✕ 닫기</button></div></div>`; return; }
+    const band = v => (v ? (UNIV_BANDS.find(x => v <= x.max) || UNIV_BANDS[UNIV_BANDS.length - 1]).short.split(' (')[0] : '-');
+    const dv = (d.avg !== null && d.pavg !== null) ? d.avg - d.pavg : null;
+    const dvTxt = dv === null ? '' : Math.abs(dv) < 0.05 ? '– 유지' : (dv > 0 ? `▼ ${dv.toFixed(2)}` : `▲ ${(-dv).toFixed(2)}`);
+    const dvCol = dv === null || Math.abs(dv) < 0.05 ? '#8a8aa0' : dv > 0 ? '#c0392b' : '#048a6c';
+    const sgbScore = d.sgb && d.sgb.result && d.sgb.result.consistency ? d.sgb.result.consistency.score : null;
+    const trLabel = (d.plan && d.plan.label) || '';
+    const career = document.getElementById('career')?.value?.trim() || '';
+    let mok = ''; try { const md = getAllMokData(); const r = [...MOK_ROUNDS].reverse().find(k => md[k] && Object.values(md[k]).some(v => v && v.grade)); if (r) { const x = md[r]; mok = `${r} · 국${x['국어']?.grade || '-'} 수${x['수학']?.grade || '-'} 영${x['영어']?.grade || '-'}`; } } catch (er) {}
+    let memoN = 0; try { memoN = JSON.parse(localStorage.getItem(getMemoKey()) || '[]').length; } catch (er) {}
+    const gy = parseInt(document.getElementById('gradeYearVal')?.value || '1');
+    const planSet = d.plan ? (gy === 1 ? d.plan.g2 : d.plan.g3) : null;
+    const tile = (fn, icon, title, big, sub, more) => `<button type="button" class="cv-card cv-tile" onclick="cvShow('${fn}')"><h4>${icon} ${title}</h4>${big ? `<div class="big">${big}</div>` : ''}${sub ? `<div class="sub">${sub}</div>` : ''}<div class="more">${more} →</div></button>`;
+    wrap.innerHTML = `
+      <div class="cv-card">
+        <div class="cv-top">
+          <span class="cv-name">${e(d.st.num)}번 ${e(d.st.name || '')}</span>
+          ${trLabel ? `<span class="cv-chip">${e(trLabel)}</span>` : ''}${career ? `<span class="cv-chip">🎯 ${e(career)}</span>` : ''}
+          ${d.last ? `<span class="cv-chip">${e(slotShortLabel(d.last, d.multiG))} 기준</span>` : ''}
+          <span style="margin-left:auto;display:flex;gap:6px;"><button type="button" class="cv-btn" onclick="bNavStep(-1);setTimeout(cvRender,250)">◀ 이전</button><button type="button" class="cv-btn" onclick="bNavStep(1);setTimeout(cvRender,250)">다음 ▶</button><button type="button" class="cv-btn" onclick="cvClose()">✕ 닫기</button></span>
+        </div>
+        <div class="cv-kpi">
+          <div><b>${d.avg !== null ? d.avg.toFixed(2) : '-'}<span style="font-size:13px;color:${dvCol};font-weight:800;margin-left:6px;">${dvTxt}</span></b><span>평균 등급 (지난 시험 대비)</span></div>
+          <div><b>${e(band(d.avg))}</b><span>지금 갈 수 있는 구간 (추정)</span></div>
+          <div><b>${d.avg !== null ? e(band(Math.max(1, d.avg - 0.5))) : '-'}</b><span>0.5등급 올리면</span></div>
+          <div><b>${sgbScore !== null && sgbScore !== undefined ? e(sgbScore) + '점' : '-'}</b><span>세특 연결성 ${sgbScore === null || sgbScore === undefined ? '(생기부 PDF 분석 전)' : ''}</span></div>
+        </div>
+        <div class="cv-points"><b>💬 이번 상담 포인트</b><br>${points(d).map(t => '• ' + e(t)).join('<br>')}</div>
+      </div>
+      <div class="cv-grid">
+        ${tile('grade', '📊', '성적', d.avg !== null ? `${d.avg.toFixed(2)}등급` : '성적 없음', spark(d), '과목별 자세히')}
+        ${tile('admit', '🎓', '진학·입시', e(band(d.avg)), d.avg !== null ? `올리면 ${e(band(Math.max(1, d.avg - 0.5)))} · 떨어지면 ${e(band(Math.min(5, d.avg + 0.5)))}` : '', '시나리오·요강 찾기')}
+        ${tile('setuk', '📝', '세특·생기부', sgbScore !== null && sgbScore !== undefined ? `연결성 ${e(sgbScore)}점` : '로드맵', d.sgb && d.sgb.result && d.sgb.result.story ? e(String(d.sgb.result.story).slice(0, 70)) + '…' : '생기부 PDF를 올리면 실제 세특으로 분석해요', '로드맵 보기')}
+        ${tile('plan', '📘', '선택과목', planSet ? `${gy + 1}학년 추천` : '', planSet ? e([...(planSet.진로 || []), ...(planSet.일반 || [])].slice(0, 4).join(' · ')) : '계열을 고르면 과목을 제안해요', '과목 제안 전체')}
+        ${tile('mock', '📝', '모의고사', '', mok ? e(mok) : '모의고사 성적 없음', '자세히')}
+        ${tile('memo', '🗒️', '상담 메모', memoN ? `${memoN}건` : '', memoN ? '지난 메모 보기·새로 쓰기' : '아직 메모가 없어요', '메모 쓰기')}
+      </div>
+      <div style="font-size:11px;color:var(--text3);text-align:center;">숫자·구간은 업로드한 성적 기준 추정이에요. 자세한 내용은 카드를 눌러 팝업으로 보세요.</div>`;
+  };
+
+  function moveIn(id) {
+    const node = typeof id === 'string' ? document.getElementById(id) : id; if (!node) return;
+    const holder = document.createComment('cv-holder'); node.parentNode.insertBefore(holder, node);
+    moved.push({ node, holder, disp: node.style.display });
+    document.getElementById('cvPopBody').appendChild(node);
+  }
+  window.cvPopClose = function () {
+    moved.forEach(m => { if (m.holder.parentNode) { m.holder.parentNode.insertBefore(m.node, m.holder); m.holder.remove(); } });
+    moved = [];
+    document.getElementById('cvPopBody').innerHTML = '';
+    document.getElementById('cvPop').classList.remove('open');
+    cvRender();
+  };
+  window.cvShow = function (what) {
+    if (!selectedStudent) return;
+    cvPopClose();
+    const body = document.getElementById('cvPopBody'), title = document.getElementById('cvPopTitle');
+    const d = data();
+    document.getElementById('cvPop').classList.add('open');   // 먼저 열어야 그래프가 팝업 폭에 맞게 그려져요
+    try {
+      if (what === 'grade') { title.textContent = '📊 성적'; moveIn('statCard'); if (d && d.last) switchStatSlot(d.last.key); else startStatAnalysis(); }
+      else if (what === 'admit') { title.textContent = '🎓 진학·입시'; moveIn('statCard'); switchStatAdmit(); }
+      else if (what === 'mock') { title.textContent = '📝 모의고사'; moveIn('statCard'); switchStatMock(); }
+      else if (what === 'setuk') { title.textContent = '📝 세특·생기부'; moveIn('sgbCard'); moveIn('setukCard'); }
+      else if (what === 'memo') { title.textContent = '🗒️ 상담 메모'; moveIn('memoCard'); }
+      else if (what === 'plan') { title.textContent = '📘 선택과목'; body.innerHTML = `<div class="card" style="padding:12px 0;">${buildSubjectPlanHTML()}</div>`; }
+    } catch (er) { console.warn('상담 화면 팝업 오류', er); }
+    document.getElementById('cvPop').classList.add('open');
+    document.getElementById('cvPop').scrollTop = 0;
+  };
+  window.cvOpen = function () { cvRender(); document.getElementById('cView').classList.add('open'); document.body.style.overflow = 'hidden'; };
+  window.cvClose = function () { cvPopClose(); document.getElementById('cView').classList.remove('open'); document.body.style.overflow = ''; };
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape') return;
+    if (document.getElementById('cvPop').classList.contains('open')) cvPopClose();
+    else if (document.getElementById('cView').classList.contains('open')) cvClose();
+  });
 }
 </script>
 </body>
