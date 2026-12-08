@@ -19295,11 +19295,14 @@ var ORDER={
    +"3. [노력] 1~2문장, [상담]이 있으면 한 문장\n"
    +"4. [계획]이 있으면 '~하겠다는 계획을 밝힘.' 한 문장 (학과·직업·진학을 단정하지 않음)\n"
    +"5. [인상적]이 자연스럽게 이어지면 '~하는 모습이 인상적임.' 한 번. [소감]이 있으면 1개만 '~을 느꼈음을 이야기함.'으로 ('~밝힘'·'~이야기함'은 글 전체 최대 2번)\n"
+   +"5-1. [활동]·[노력] 문장 2~3곳의 끝을 교사의 관찰·평가로 맺음 ('~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남' — 같은 끝말 반복 금지)\n"
+   +"5-2. 학생의 감정·생각(아쉬움, 설렘, 뿌듯함, '~하고 싶다는 생각')은 소감·계획 문장에만 담고, 다른 문장에서 '아쉬움이 남음', '~생각을 하게 됨'처럼 사실로 쓰지 말 것 (셀프 생기부 금지)\n"
    +"6. 마지막 한 문장: [강점]을 바탕으로 한 진로 분야에서의 기대 ('~할 것으로 기대됨.'). 특정 학과·직업 단정 금지\n",
  행발:"1. 첫 문장: [특성] 첫째가 드러나는 관찰된 구체 행동 장면. '성격이 밝고', '모범적인 학생으로'처럼 추상적으로 시작하지 않음\n"
    +"2. [특성]마다 근거 [장면]을 1~2문장으로 (특성 이름은 그 행동과 같은 문장에 한 번만)\n"
    +"3. [영역] 1~2개를 한 문장씩\n"
    +"4. [변화]가 있으면 한 문장, [지도점]이 있으면 구체 행동 사실 + 변화 가능성을 함께 한 문장\n"
+   +"4-1. 모든 문장은 교사가 본 행동·평가로 씀. 학생의 감정·생각을 '~을 느낌', '~생각을 하게 됨', '~이 기억에 남음'처럼 사실로 쓰지 말 것 (셀프 생기부 금지)\n"
    +"5. 마지막 한 문장: [강점]을 짚은 종합 평가 ('~하는 모습이 돋보임.', '~할 것으로 기대됨.' 등). '앞으로도 큰 힘이 될 것으로 기대됨'처럼 누구에게나 붙는 문장 금지\n"
 };
 function writeSys(tab,mn,mx,exs,firsts){
@@ -19407,7 +19410,7 @@ async function twoStep(f,url,opt,x,tab){
   var out=finish(list.join(" "));
   for(var gi=0;gi<2&&bytes(out)<mn;gi++){ /* 모자라면 보충 최대 2번 */
     try{
-      var d4=await call(f,url,key,x.model,[{role:"system",content:growSys(mn,mx)+(tab==="자율"?GROW_OBS:"")},{role:"user",content:"[지금 글]\n"+out+"\n\n[학생 입력 자료 원문]\n"+userNoEx.slice(0,6000)}],{temperature:0.3});
+      var d4=await call(f,url,key,x.model,[{role:"system",content:growSys(mn,mx)+GROW_OBS},{role:"user",content:"[지금 글]\n"+out+"\n\n[학생 입력 자료 원문]\n"+userNoEx.slice(0,6000)}],{temperature:0.3});
       addUsage(usage,d4);
       var gr=String(d4.choices[0].message.content||"").trim();
       if(gr){var gl2=dedupe(sents(gr));try{if(typeof window._cCapReal==="function")gl2=window._cCapReal(gl2,mn);}catch(e){}gr=finish(gl2.join(" "));if(bytes(gr)>bytes(out)&&bytes(gr)<=mx*1.08)out=gr;}
@@ -19422,10 +19425,10 @@ async function twoStep(f,url,opt,x,tab){
     }catch(e){}
   }
   /* 🔎 [자율] AI 판정 검사 (동아리 mini와 같은 기준): 가운데 문장마다 관찰/소감/셀프 판정 → 셀프와 세 번째 이후 소감만 그 자리에서 교사 관찰로 + 마침표 겹침·새 굵게·1인칭 정리 */
-  if(tab==="자율"){try{out=await judgeFix(f,url,key,x.model,out,usage,"담임 자율활동 특기사항");}catch(e){}}
-  if(tab==="자율"){try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){}} /* 겹치는 구절 빼기 */
+  {var WH={자율:"담임 자율활동 특기사항",진로:"담임 진로활동 특기사항",행발:"행동특성 및 종합의견"};try{out=await judgeFix(f,url,key,x.model,out,usage,WH[tab]||"담임 특기사항");}catch(e){}} /* 자율·진로·행발 모두 */
+  {try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){}} /* 겹치는 구절 빼기 (모든 탭) */
   try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){} /* 내가 → 자신이 (담임 모든 탭) */
-  if(tab==="자율"){try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:"자율활동 특기사항",career:""});}catch(e){}} /* 🎯 마지막 기대 문장 검사 */
+  if(tab!=="행발"){try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:tab+"활동 특기사항",career:tab==="진로"?String(P["진로"]||""):""});}catch(e){}} /* 🎯 마지막 기대 문장 검사 (자율·진로) */
   return {content:out,usage:usage,model:x.model};
 }
 var GROW_OBS="\n- 보태는 문장은 교사가 본 행동·평가로 ('~하는 모습이 돋보임', '~한 태도가 드러남'). 학생 소감 문장('~밝힘', '~이야기함', '~느꼈음')은 새로 만들지 말 것. 학생 소감에서 가져온 내용도 교사가 본 모습으로 바꿔 씀";
@@ -19618,6 +19621,7 @@ function writeSys(mn,mx){
   +"5. [탐구] '주제 → 동기 → 과정 → 결론' 2~4문장. 주제명은 작은따옴표로 감싸도 됨. [독서]가 '있음'이면 이 부분 맨 앞에 "+TOKEN+" 을 글자 그대로 딱 한 번, 마침표 없이 넣고 바로 이어서 과정·결론을 씀 (도서명·저자를 직접 쓰지 않음). 탐구 [소감]이 있으면 '~음을 느꼈음을 밝힘.'\n"
   +"6. [학습]과 [역량]을 근거 행동과 함께 한 문장 ('성취수준'이라는 말은 쓰지 않음)\n"
   +"7. 마지막 한 문장: [강점]을 짚어 등급에 맞는 강도로 한 기대. '앞으로의 학습에서도 큰 힘이 될 것'처럼 누구에게나 붙는 문장 금지\n"
+  +"7-1. 학생 소감 문장('~음을 밝힘', '~을 이야기함')은 글 전체 2개까지. 학생의 감정·생각(아쉬움, 뿌듯함, '~하고 싶다는 생각')을 '아쉬움이 남음', '~생각을 하게 됨'처럼 사실로 쓰지 말 것 (셀프 생기부 금지). 나머지 문장은 교사가 본 행동·평가로, 끝말은 아래 등급 규칙에 맞게\n"
   +"- 목표가 350자 이하로 짧으면 1·2(가장 구체적인 활동 1~2개)·7만으로 구성\n\n"
   +"## 지킬 것\n"
   +"- 재료에 없는 사실·수치·활동을 만들지 말 것. 재료 하나는 한 번만 씀 (같은 내용을 표현만 바꿔 다시 쓰지 않음)\n"
@@ -19746,6 +19750,14 @@ async function twoStep(f,url,opt,x){
       if(tr&&keepTok(tr)&&chars(tr)<chars(out)&&chars(tr)>=mn*0.85)out=finish(tr);
     }catch(e){}
   }
+  /* 동아리·담임과 같은 마무리: AI 판정(셀프·소감 과다) → 겹치는 구절 빼기 → 내가→자신이 → 마지막 기대 문장 검사 (등급 금지어가 들어가면 버림, 독서 고정문장 자리 보존) */
+  var gAsk=function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});};
+  var gEnds={최상:"'~하는 모습이 돋보임', '~하는 점이 뛰어남', '~이 인상적임'",상:"'~하는 모습이 돋보임', '~한 태도가 드러남'",중:"'~하는 모습이 확인됨', '~한 태도가 엿보임'",하:"'~하려는 시도가 보임', '~하는 모습이 관찰됨'",최하:"'~하려는 시도가 보임', '~하는 모습이 관찰됨'"}[g];
+  var gOk=function(v){return banCount(v,g)===0;};
+  try{if(typeof window._miniJudgeFix==="function"){var jt=await window._miniJudgeFix(gAsk,out,{what:"수학 과목세부능력 및 특이사항",ends:gEnds,ok:gOk,extra:"- "+(GRADE[g]||"")});if(keepTok(jt))out=jt;}}catch(e){}
+  try{if(typeof window._miniClauseDedupe==="function"){var ct=window._miniClauseDedupe(out);if(keepTok(ct))out=ct;}}catch(e){}
+  try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){}
+  try{if(typeof window._miniLastFix==="function"){var lt=await window._miniLastFix(gAsk,out,{what:"수학 과목세부능력 및 특이사항",career:"",ok:gOk,extra:"- "+(GRADE[g]||"")});if(keepTok(lt))out=lt;}}catch(e){}
   return {content:out,usage:usage,model:x.model};
 }
 var _f=window.fetch;
@@ -20014,7 +20026,7 @@ tick();setInterval(tick,700);
       +"- 누구에게나 붙는 말 ('큰 자산이 될 것', '다양한 문제를 해결하는 데 기여', '지속적으로 발휘될 것', '믿어 의심치 않음')\n- '이 태도', '이러한 역량'처럼 무엇인지 모를 말로 시작, 기대 문장이 두 개 이상, 마침표 누락, 1인칭\n\n"
       +"## 다시 쓸 때\n- 한 문장, 50~90자. '[앞 글의 구체 행동에서 보인 강점]을 바탕으로 [그 강점이 이어질 자연스러운 앞으로의 모습]이 기대됨.' 꼴\n"
       +"- 강점은 앞 글에 실제로 있는 행동에서만 (새 사실 금지). "+(info.career?"희망 진로 '"+info.career+"'와 자연스럽게 이어지면 연결, 억지면 연결하지 말 것. 특정 학과·직업 단정 금지":"진로를 지어내지 말 것")+"\n"
-      +"- 종결은 '~할 것으로 기대됨.' 또는 '~이 기대됨.' 한 번, 감정어·1인칭·굵게(**) 금지\n\n"
+      +"- 종결은 '~할 것으로 기대됨.' 또는 '~이 기대됨.' 한 번, 감정어·1인칭·굵게(**) 금지\n"+(info.extra?info.extra+"\n":"")+"\n"
       +"## 출력 (JSON 하나만)\n{\"적절\": true 또는 false, \"새문장\": \"부적절할 때만 다시 쓴 한 문장\"}";
     var d=await ask([{role:"system",content:sys},{role:"user",content:"[앞 글]\n"+body+"\n\n[마지막 문장]\n"+last}],{temperature:0.3,response_format:{type:"json_object"}});
     var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
@@ -20022,7 +20034,34 @@ tick();setInterval(tick,700);
     var nv=String(J["새문장"]||"").trim().replace(/\*\*/g,"");if(nv&&!/[.]$/.test(nv))nv+=".";
     if(!bad||!nv)return text;
     if(GENERIC.test(nv)||/(^|\s)(내가|나는|저는|제가)\s/.test(nv)||nv.split(/(?<=[.])\s+/).length>1||nv.length<25||nv.length>140)return text;
+    if(typeof info.ok==="function"&&!info.ok(nv))return text; /* 교과 등급 금지어 등 */
     ss[ss.length-1]=nv;return ss.join(" ");
+  };
+  /* 🔎 AI 판정 검사 (공용: 교과에서 씀 — 동아리·담임과 같은 기준) */
+  window._miniJudgeFix=async function(ask,text,opt){
+    var js=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(js.length<=3)return text;
+    var mid=js.slice(1,-1),idxs=[],jq=[];
+    mid.forEach(function(t,i){if(t.indexOf("[[")>=0)return;idxs.push(i);jq.push((idxs.length)+". "+t);});
+    if(!jq.length)return text;
+    var ends=opt.ends||"'~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남'";
+    var sys="당신은 생활기록부 "+opt.what+"을 검토하는 교사입니다. 번호 문장마다 종류를 판정하고, 고칠 문장만 고쳐 쓰세요.\n\n"
+      +"## 종류\n- 관찰: 교사가 본 학생의 행동·역할·태도·평가\n- 소감: 학생이 밝힌 생각·깨달음을 학생이 말한 것으로 전달 ('~을 깨달았음을 밝힘', '~을 느꼈음을 이야기함')\n"
+      +"- 셀프: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: '아쉬움이 남음', '~하고 싶다는 생각을 하게 됨', '뿌듯함을 느낌', '기억에 남음', '~을 이해함', '자신감을 얻음'), 1인칭('내가·나는')이 든 문장, 어색한 문장\n\n"
+      +"## 고쳐 쓰기\n- 셀프 문장 전부와, 소감 문장 중 세 번째 이후는 같은 사실을 교사가 본 모습·평가로 바꿈 ("+ends+" — 서로 끝말이 겹치지 않게)\n"
+      +"- 감정어·'밝힘·이야기함'·1인칭 금지, 새 사실 금지, 길이는 원래와 비슷하게, 굵게(**) 새로 넣지 말 것\n- 관찰 문장과 앞의 소감 2개는 고치지 않음\n"+(opt.extra?opt.extra+"\n":"")+"\n"
+      +"## 출력 (JSON 하나만)\n{\"판정\":[{\"n\":1,\"종류\":\"관찰\"}, …], \"고침\":{\"번호\":\"고친 문장\"}}";
+    var d=await ask([{role:"system",content:sys},{role:"user",content:jq.join("\n")}],{temperature:0.2,response_format:{type:"json_object"}});
+    var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+    var pj=Array.isArray(J["판정"])?J["판정"]:[],fx=J["고침"]||{};if(!pj.length)return text;
+    var kinds={},vc=0;pj.forEach(function(o){if(o&&o.n)kinds[+o.n]=String(o["종류"]||"");});
+    var BAD=/(밝힘|이야기함|말함|언급함)\.$|(^|\s)(내가|나는|나의|저는|제가)\s|아쉬움이 남|생각을 하게 됨|감정을 떠올/;
+    idxs.forEach(function(mi,j){var n=j+1,k=kinds[n]||"",need=false;
+      if(k.indexOf("셀프")>=0)need=true;else if(k.indexOf("소감")>=0){vc++;if(vc>2)need=true;}
+      if(!need)return;var v=String(fx[String(n)]||fx[n]||"").trim();if(!v)return;if(!/[.]$/.test(v))v+=".";
+      if(mid[mi].indexOf("**")<0)v=v.replace(/\*\*/g,"");
+      var L0=mid[mi].length;if(BAD.test(v)||v.length<L0*0.5||v.length>L0*2)return;
+      if(typeof opt.ok==="function"&&!opt.ok(v))return;mid[mi]=v;});
+    return [js[0]].concat(mid,[js[js.length-1]]).join(" ").replace(/([^.])\.{2,}(\s|$)/g,"$1.$2");
   };
   window._miniClauseDedupe=function(text){
     try{
@@ -20032,7 +20071,7 @@ tick();setInterval(tick,700);
         var s=ss[i],last=i===ss.length-1,prev=keep.join(" "),prevCl=[];keep.forEach(function(p){prevCl=prevCl.concat(clauses(p));});
         if(!last&&cover(s,prev)>=0.75)continue; /* 문장 거의 전체가 앞에 이미 있음 → 뺌 */
         var m=s.match(/^([^,]{8,}?(며|고|여|서|해|하며|하고)),\s*(.{12,})$/);
-        if(!last&&m){
+        if(!last&&m&&s.indexOf("[[")<0){ /* 독서 고정문장 자리표시가 든 문장은 건드리지 않음 */
           var lead=m[1],rest=m[3];
           if(prevCl.some(function(pc){return Math.max(cover(lead,pc),cover(pc,lead))>=0.5;}))s=rest; /* 앞 구절만 겹침 → 그 구절만 뺌 */
         }
