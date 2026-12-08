@@ -18808,6 +18808,10 @@ function trimSys(mn,mx){
 /* 코드 다듬기: '이러한'은 첫 번째만 남김 · 너무 긴 굵게(21자 이상)는 풀기 */
 function polish(t){
   var n=0;
+  /* 문장 맨 앞 '또한,' 빼기 / '경험을 통해·바탕으로'와 '이 과정에서'는 글 전체 1번만 (두 번째부터: 통해·과정에서 → 빼기, 바탕으로 → '이를 바탕으로') */
+  t=String(t).replace(/(^|[.]\s+)또한,?\s*/g,"$1");
+  var ne=0;t=t.replace(/(이러한 |이 |이런 )?경험을 (통해|바탕으로),?\s?/g,function(m,a,b){ne++;return ne===1?m:(b==="바탕으로"?"이를 바탕으로 ":"");});
+  var np=0;t=t.replace(/이 과정에서,?\s?/g,function(m){np++;return np===1?m:"";});
   t=String(t).replace(/이러한 (경험을 통해|과정에서|과정을 통해|활동을 통해) ?|이러한 /g,function(m){n++;return n===1?m:(m==="이러한 "?"이 ":"");});
   t=t.replace(/\*\*([^*]+)\*\*/g,function(m,w){return w.replace(/\s/g,"").length>20?w:m;});
   /* 셀프 생기부 끝맺음 → 학생이 밝힌 말로: '~느끼게 됨.' → '~느끼게 됨을 이야기함.' / '~을 깨달음.' → '~을 깨달았음을 밝힘.' (번갈아 씀) */
@@ -18921,6 +18925,16 @@ async function twoStep(f,url,opt,x){
       if(tr&&bytes(tr)<bytes(out)&&bytes(tr)>=mn*0.85){out=tr;try{if(typeof window._cFixDa==="function")out=window._cFixDa(out);}catch(e){}}
     }catch(e){}
   }
+  /* 마지막 문장에 첫 문장 역량 이름이 다시 나오면 → 마지막 문장만 이 학생의 구체 강점으로 다시 씀 */
+  try{
+    var st2=comps.map(stem).filter(function(k){return k.length>=2;}),ls=sents(out),lastS=ls[ls.length-1]||"";
+    if(ls.length>2&&st2.some(function(k){return lastS.replace(/\s|\*\*/g,"").indexOf(k)>=0;})){
+      var scene=[M.인상적,M.태도].concat(M.역할).filter(Boolean).join(" / ");
+      var d7=await call(f,url,key,x.model,[{role:"system",content:"생활기록부 동아리활동 특기사항의 마지막 기대 문장 한 문장만 다시 씁니다. 역량 이름("+comps.join(", ")+")은 쓰지 말고, [장면]에서 드러난 이 학생만의 구체 강점 하나를 짚어 '~을 바탕으로 ~할 것으로 기대됨.' 형태로. [진로]가 있으면 그 분야와 자연스럽게 잇고 없으면 지어내지 말 것. '앞으로의 활동에서도', '경험을 바탕으로' 금지. 새 사실 금지, 주어 생략, 따옴표 없음. 그 한 문장만 출력."},{role:"user",content:"[지금 마지막 문장]\n"+lastS+"\n\n[장면]\n"+(scene||"(없음)")+"\n\n[진로]\n"+(M.진로||"(없음)")}],{temperature:0.4});
+      addUsage(usage,d7);var nl=sents(String(d7.choices[0].message.content||"").trim())[0]||"";
+      if(nl&&/됨\.$/.test(nl)&&!st2.some(function(k){return nl.replace(/\s|\*\*/g,"").indexOf(k)>=0;})){ls[ls.length-1]=nl;out=ls.join(" ");try{if(typeof window._cFixDa==="function")out=window._cFixDa(out);}catch(e){}}
+    }
+  }catch(e){}
   try{out=polish(out);}catch(e){}
   return {content:out,usage:usage,model:x.model};
 }
@@ -19201,8 +19215,26 @@ function planSys(tab){
   +"## 칸\n{\n"+PLAN_FIELDS[tab]
   +" \"인상적\": \"교사가 '인상적임'이라고 쓸 만한 구체 장면 한 구절 (없으면 빈 문자열)\",\n"
   +" \"소감\": [\"학생이 설문·소감문에 밝힌 깨달음·느낌의 핵심 1~2개, '무엇을 느꼈는지'만 짧게 (없으면 빈 배열)\"],\n"
+  +" \"키워드\": [\"이 학생 자료에 근거 장면이 있는 키워드 1~2개 — 반드시 아래 [키워드 목록]의 말을 글자 그대로. [교사가 고른 키워드]가 있으면 그중 근거 있는 것부터\"],\n"
   +" \"강점\": \"앞의 재료에서 드러난 이 학생만의 구체 강점 한 구절 (예: '친구의 몫까지 끝까지 챙기는 책임감')\"\n"
-  +"}\n\nJSON 하나만 출력.";
+  +"}\n\n## 키워드 목록\n{키워드목록}\n\nJSON 하나만 출력.";
+}
+/* 키워드 목록 (지금 탭의 칩) · 교사가 고른 키워드 */
+var KWLINE={자율:"참여·활동 키워드",진로:"진로·성장 키워드",행발:"성격·인성 키워드"};
+function kwList(tab){
+  var o=[];try{var src=tab==="자율"?D_JUYUL_KEYWORDS:tab==="진로"?D_JINRO_KEYWORDS:D_PERSONALITY;Object.keys(src).forEach(function(k){(src[k]||[]).forEach(function(w){if(o.indexOf(w)<0)o.push(w);});});}catch(e){}
+  return o;
+}
+/* 키워드 칸 정리: 목록(+교사가 고른 것) 밖의 말은 가장 비슷한 목록 말로 바꾸거나 빼고, 교사가 고른 것을 먼저 */
+function fixKw(raw,list,sel){
+  var all=list.concat(sel.filter(function(w){return list.indexOf(w)<0;})),out=[];
+  arr(raw).map(str).filter(Boolean).forEach(function(w){
+    var hit=all.indexOf(w)>=0?w:"";
+    if(!hit){var best=0;all.forEach(function(c){var v=sim(c,w);if(v>best){best=v;hit=c;}});if(best<0.6)hit="";}
+    if(hit&&out.indexOf(hit)<0)out.push(hit);
+  });
+  if(sel.length){var inSel=out.filter(function(w){return sel.indexOf(w)>=0;});out=inSel.length?inSel:sel.slice(0,2);}
+  return out.slice(0,2);
 }
 /* ── ② 작성 지시문 ── */
 var ORDER={
@@ -19232,6 +19264,7 @@ function writeSys(tab,mn,mx,exs,firsts){
   +"- 문장마다 '무엇을 → 어떻게 → 그때 보인 행동'이 보이게 구체적으로 (한 문장 50~90자), 한 문장에 한 내용. 종결은 ~함·~임·~됨. 과거형(-았/었/였-)은 학생 소감 전달('느꼈음을 밝힘')에만\n"
   +"- 주어·이름 생략('학생은', '그는' 금지), 따옴표·물음표·느낌표 없음, 수상·대회·자격증·성적·대학·기관명 없음\n"
   +"- 역량 꼬리표 금지: 문장마다 '~능력이 향상됨', '~역량을 발휘함', '성장하는 모습을 보임'을 붙이지 말 것. 역량·인성 이름은 그것을 보여 주는 행동과 같은 문장에만, 글 전체 최대 2개\n"
+  +"- [키워드]는 문구를 그대로 옮기지 말고, 그 태도가 드러나는 장면(첫 문장이나 강점)으로 녹여 씀\n"
   +"- 학생의 느낌·깨달음은 '~을 느끼게 됨.', '~을 깨달음.'처럼 사실로 끝내지 말고 학생이 밝힌 말로 끝냄: '~을 느꼈음을 이야기함.', '~을 깨달았음을 밝힘.' (셀프 생기부 금지)\n"
   +"- 같은 낱말 되풀이 금지: '과정', '다양한', '통해', '경험', '활동' 같은 말은 글 전체 2~3번까지, '이러한'은 1번만. 문장 시작도 서로 다르게\n"
   +"- '앞으로의 활동에서도 ~'처럼 다음 활동에 대한 기대 금지\n"
@@ -19282,6 +19315,7 @@ function matText(tab,P){
     arr(P["영역"]).slice(0,2).forEach(function(v,i){if(!v)return;L.push("영역"+(i+1)+": "+str(v["이름"])+" / 장면: "+(str(v["장면"])||"(없음)"));});
     L.push("변화: "+(str(P["변화"])||"(없음)"));L.push("지도점: "+(str(P["지도점"])||"(없음)"));
   }
+  L.push("키워드: "+(arr(P["키워드"]).map(str).filter(Boolean).join(" / ")||"(없음)"));
   L.push("인상적: "+(str(P["인상적"])||"(없음)"));
   L.push("소감: "+(arr(P["소감"]).map(str).filter(Boolean).slice(0,2).join(" / ")||"(없음)"));
   L.push("강점: "+(str(P["강점"])||"(없음)"));
@@ -19297,10 +19331,12 @@ async function twoStep(f,url,opt,x,tab){
   var me=typeof dSelStu==="number"?dSelStu:-1,firsts=otherFirsts(tab,me).slice(-6);
   var CU=(custom()[tab])||{};
   /* ① 재료 */
-  var pSys=CU.plan||planSys(tab);LAST[tab]={plan:pSys};
+  var kws=kwList(tab),ksel=(((t.match(new RegExp(KWLINE[tab]+":\\s*([^\\n]*)"))||[])[1])||"").split(/\s*,\s*/).map(str).filter(function(w){return w&&w!=="(없음)";});
+  var pSys=(CU.plan||planSys(tab)).replace(/\{키워드목록\}/g,kws.join(", ")+(ksel.length?"\n[교사가 고른 키워드] "+ksel.join(", "):""));LAST[tab]={plan:pSys};
   var d1=await call(f,url,key,x.model,[{role:"system",content:pSys},{role:"user",content:userNoEx}],{temperature:0.2,response_format:{type:"json_object"}});
   addUsage(usage,d1);
   var P=JSON.parse(d1.choices[0].message.content||"{}");
+  P["키워드"]=fixKw(P["키워드"],kws,ksel);
   var mat=matText(tab,P);
   /* 겹치는 재료 줄 거르기 (값 부분이 거의 같으면 뒤 줄을 뺌) */
   var seen=[];mat=mat.split("\n").filter(function(line){var v=line.replace(/^[^:]+:\s*/,"");if(!v||/^\(없음\)$/.test(v))return true;if(seen.some(function(p){return sim(p,v)>=0.7;}))return false;seen.push(v);return true;}).join("\n");
@@ -19490,7 +19526,7 @@ function planSys(){
   +" \"조별\": {\"역할\": \"팀장 또는 팀원 (입력된 경우)\", \"행동\": \"의사소통·협력이 드러난 행동\"},\n"
   +" \"탐구\": {\"주제\": \"탐구 주제 (독서탐구면 빈 문자열)\", \"동기\": \"탐구 동기\", \"과정\": [\"탐구 과정의 구체 행동 1~3개\"], \"결론\": \"핵심 결론\", \"소감\": \"학생이 밝힌 탐구 소감 (있을 때만)\"},\n"
   +" \"학습\": \"선택된 성취기준으로 무엇을 학습했는지 학생의 참여 모습과 함께 한 문장 (성취기준 문구를 그대로 옮기지 말 것)\",\n"
-  +" \"역량\": [\"행동 근거가 있는 교과역량 1~2개 (문제해결·추론·의사소통·연결·정보처리 중)과 그 근거 행동\"],\n"
+  +" \"역량\": [\"행동 근거가 있는 교과역량 1~2개를 '역량 이름 — 근거 행동' 형태로. 역량 이름은 반드시 이 목록의 말을 글자 그대로: {역량목록}. [교과역량]에 교사가 고른 것이 있으면 그중 근거 있는 것부터\"],\n"
   +" \"강점\": \"앞의 재료에서 드러난 이 학생만의 구체 강점 한 구절\"\n"
   +"}\n\nJSON 하나만 출력.";
 }
@@ -19546,6 +19582,20 @@ async function call(f,url,key,model,messages,opt2){
   return d;
 }
 function addUsage(u,d){if(d&&d.usage)["prompt_tokens","completion_tokens","total_tokens"].forEach(function(k){u[k]=(u[k]||0)+(d.usage[k]||0);});}
+var G_COMP_MAP=[[/정보\s*처리|자료|그래프|공학|정보/,"수학적 정보처리"],[/의사\s*소통|소통|설명|발표|전달/,"수학적 의사소통"],[/연결|연계|융합/,"수학적 연결"],[/추론|논리|증명|유도/,"수학적 추론"],[/문제\s*해결|해결/,"수학적 문제해결"]];
+function gCompList(){try{if(typeof COMPETENCIES!=="undefined"&&COMPETENCIES.length)return COMPETENCIES.slice();}catch(e){}return ["수학적 문제해결","수학적 추론","수학적 의사소통","수학적 연결","수학적 정보처리"];}
+/* 역량 칸 정리: 목록 밖 이름은 목록 말로 바꾸거나 빼고, 교사가 고른 역량을 먼저 */
+function fixComps(raw,sel){
+  var list=gCompList(),out=[];
+  arr(raw).map(str).filter(Boolean).forEach(function(e){
+    var parts=e.split(/\s*[—–:-]\s*/),nm=parts[0],why=parts.slice(1).join(" ").trim(),hit="";
+    list.forEach(function(c){if(!hit&&nm.indexOf(c)>=0)hit=c;});
+    if(!hit)for(var i=0;i<G_COMP_MAP.length;i++){if(G_COMP_MAP[i][0].test(nm)){hit=G_COMP_MAP[i][1];break;}}
+    if(hit&&list.indexOf(hit)>=0&&!out.some(function(o){return o.c===hit;}))out.push({c:hit,why:why});
+  });
+  if(sel.length){var inSel=out.filter(function(o){return sel.indexOf(o.c)>=0;});out=inSel.length?inSel:sel.slice(0,2).map(function(c){return {c:c,why:""};});}
+  return out.slice(0,2).map(function(o){return o.c+(o.why?" — "+o.why:" — (근거 행동과 함께 쓸 것)");});
+}
 function matText(P,reading){
   var L=[];
   L.push("태도: "+(str(P["태도"])||"(없음)"));
@@ -19570,11 +19620,13 @@ async function twoStep(f,url,opt,x){
   if(mEx)goodEx=mEx[1].split(/\n(?=예시\d+:)/).map(function(s){return s.replace(/^예시\d+:\s*/,"").trim();}).filter(Boolean);
   var firsts=otherFirsts(),CU=custom();
   /* ① 재료 */
-  var pSys=CU.plan||planSys();LAST.plan=pSys;
+  var gSel=(((t.match(/교과역량:\s*([^\n]*)/)||[])[1])||"").split(/\s*,\s*/).filter(function(c){return gCompList().indexOf(c)>=0;});
+  var pSys=(CU.plan||planSys()).replace(/\{역량목록\}/g,gCompList().join(", "));LAST.plan=pSys;
   var pUser=Array.isArray(u.content)?u.content.map(function(p){return (p&&p.type==="text")?{type:"text",text:p.text.replace(/\[문체 참고 예시[\s\S]*?\[\/문체 참고 예시\]/,"")}:p;}):userNoEx;
   var d1=await call(f,url,key,x.model,[{role:"system",content:pSys},{role:"user",content:pUser}],{temperature:0.2,response_format:{type:"json_object"}});
   addUsage(usage,d1);
   var P=JSON.parse(d1.choices[0].message.content||"{}");
+  P["역량"]=fixComps(P["역량"],gSel);
   var mat=matText(P,reading);
   /* ② 작성 */
   var base=CU.write?String(CU.write).replace(/\{최소글자\}/g,mn).replace(/\{최대글자\}/g,mx):writeSys(mn,mx);
