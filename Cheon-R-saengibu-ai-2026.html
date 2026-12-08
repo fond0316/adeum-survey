@@ -19202,6 +19202,87 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 <script>
+/* ══ [아듬샘 문체 가이드] ✍️ 작년(2025) 아듬샘 글에서 뽑은 '틀과 말투'를 mini 작성 지시문 끝(## 출력 앞)에 붙임 (추가만)
+   - 교과·자율·진로·행발 탭마다 그 탭 가이드만 붙음 (동아리는 해당 없음)
+   - 학생 이름·작년 학생 내용은 없음, 틀과 표현만
+   - 📋 mini 프롬프트 보기·수정 창 아래에 '③ 아듬샘 문체 가이드' 칸이 생겨서 보고 고칠 수 있음 (탭마다 따로, 동기화됨)
+   - 위치: 담임·교과 mini 모듈보다 먼저 fetch를 감싸서, 그 모듈이 보내는 '작성' 요청에만 끼움 ══ */
+(function(){
+var GK="saengiboo_style_guide_v1";
+var HEAD="## 아듬샘 문체 가이드 (작년 담당 교사 글의 틀과 말투 — 틀과 말투만 따라 하고 내용은 반드시 [재료]에서만. 위 규칙과 부딪히면 위 규칙을 따름. 아래 표현은 학생마다 골라 쓰고, 같은 조합을 되풀이하지 않음)\n";
+var DEF={
+ 교과:"- 첫 문장 끝은 등급 규칙 안에서 고름: '~하는 태도가 인상적임', '~태도가 돋보임', '~하는 모습이 관찰됨'\n"
+   +"- [탐구]가 있으면 \"'주제'를 주제로 심화탐구활동을 진행함\" 또는 \"'주제'를 주제로 심화탐구보고서를 작성함\" 틀로 시작하고 과정·결론을 이어 씀 (독서 고정문장이 있으면 그 문장이 먼저)\n"
+   +"- 등급 하·최하: '~에 어려움을 느끼기도 했으나 ~을 통해 기초를 다지려는 노력을 이어감', '~을 학습하며 ~하려고 꾸준히 노력함'\n"
+   +"- 마무리: 최상 '~성장할 것이라 확신함', 상 '~할 잠재력이 매우 큼', 중·하·최하 '~할 것으로 기대됨'\n"
+   +"- 학생 소감: '~이 흥미로웠음을 밝힘', '~을 인식하게 되었음을 밝힘'\n"
+   +"- 쓰지 않음: '~역량을 발휘함', '~능력을 발휘함', '성취수준에 도달'\n",
+ 자율:"- [역할]에 1인 1역이 있으면 \"1인 1역 활동에서 '역할명' 역할을 맡아 ~을 꾸준히 수행함\" 틀로 한 문장\n"
+   +"- 학급 활동은 '학급 ~활동에서 ~'로 시작 (예: '학급 교과연계 탐구활동에서 ~')\n"
+   +"- 마무리 후보: '공동체 속에서 긍정적 영향력을 미침', '~과 ~이 균형 있게 드러남' (기존 기대형 마무리 대신 써도 됨)\n",
+ 진로:"- 전공심화프로그램이 재료에 있으면 \"전공심화프로그램 '프로그램명'을 이수함(시작일-종료일/n회, n시간)\" 형식 그대로. 날짜·횟수·시간은 재료에 있을 때만 쓰고, 없으면 괄호를 쓰지 않음\n"
+   +"- 진로 탐색 활동은 '희망 전공 탐색 활동에 참여하여 자신의 (재료에 있는 흥미유형·다중지능 등)을 바탕으로 ~ 진로 로드맵을 설계함' 틀\n"
+   +"- 마무리 후보: '~ 가치관을 정립함', '~하겠다는 포부를 밝힘', '~ 진로 의지를 다짐' (기존 '~할 것으로 기대됨' 대신 써도 됨. 학과·직업 단정 금지는 그대로)\n",
+ 행발:"- 첫 문장: '~한 성품을 지녀, ~하는 모습을 보임'처럼 성품과 그 근거가 되는 구체 장면을 한 문장에 함께 씀 (성품만 쓰고 끝내지 않음)\n"
+   +"- [지도점]이 있으면 '~하기도 하였으나, 이를 극복하고자 ~함' 틀\n"
+   +"- 관계 표현은 장면과 이어질 때만, 글 전체 1~2개: '동료들에게 긍정적인 귀감이 됨', '주변 사람들에게 정서적인 안정감을 줌', '예의 바른 태도로 ~'\n"
+   +"- 마무리 후보: '~할 잠재력이 매우 큼', '~을 고루 갖추고 있음'\n"
+};
+function custom(){try{return JSON.parse(localStorage.getItem(GK))||{};}catch(e){return {};}}
+function guide(tab){var c=custom();var t=(typeof c[tab]==="string")?c[tab]:DEF[tab];return t&&t.trim()?HEAD+t.replace(/\s+$/,"")+"\n":"";}
+window._styleGuide={get:guide,def:DEF};
+/* 어느 탭의 '작성' 지시문인지 */
+function tabOf(sys){
+  if(typeof sys!=="string"||sys.indexOf("[재료]")<0||sys.indexOf("아듬샘 문체 가이드")>=0)return "";
+  if(/^당신은 고등학교 수학 교사입니다\. \[재료\]만 사용해/.test(sys))return "교과";
+  var m=/^당신은 고등학교 담임교사입니다\. \[재료\]만 사용해 학생의 '([^']+)'/.exec(sys);
+  if(m)return m[1].indexOf("자율")===0?"자율":m[1].indexOf("진로")===0?"진로":m[1].indexOf("행동")===0?"행발":"";
+  return "";
+}
+function addGuide(sys,g){var k=sys.lastIndexOf("## 출력");return k>=0?sys.slice(0,k)+g+"\n"+sys.slice(k):sys+"\n"+g;}
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  try{
+    if(typeof url==="string"&&/api\.openai\.com\/v1\/chat\/completions/.test(url)&&opt&&typeof opt.body==="string"){
+      var b=JSON.parse(opt.body),ms=b&&b.messages;
+      if(Array.isArray(ms)&&ms[0]&&ms[0].role==="system"){
+        var tab=tabOf(ms[0].content),g=tab?guide(tab):"";
+        if(g){ms[0].content=addGuide(ms[0].content,g);opt=Object.assign({},opt,{body:JSON.stringify(b)});}
+      }
+    }
+  }catch(e){}
+  return _f.apply(this,[url,opt].concat(Array.prototype.slice.call(arguments,2)));
+};
+/* 📋 mini 프롬프트 보기·수정 창에 ③ 칸 붙이기 */
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c];});}
+function inject(boxId,tab){
+  var m=document.getElementById(boxId);if(!m)return;
+  var scroll=m.querySelector('div[style*="overflow-y:auto"]');if(!scroll||scroll.querySelector(".sg-box"))return;
+  var c=custom(),mine=typeof c[tab]==="string";
+  var d=document.createElement("div");d.className="sg-box";d.style.cssText="margin-top:14px;padding-top:12px;border-top:1px dashed #d6d0ea;";
+  d.innerHTML='<div style="font-size:13px;font-weight:700;margin:0 0 4px;">③ ✍️ 아듬샘 문체 가이드 '+(mine?'<span style="font-size:11px;color:#7c3aed;">· 내가 고친 버전 사용 중</span>':'<span style="font-size:11px;color:#9ca3af;">· 기본 (작년 글에서 뽑은 틀)</span>')+'</div>'
+   +'<div style="font-size:11.5px;color:#6b7280;margin-bottom:6px;">② 작성 지시문 끝(## 출력 앞)에 자동으로 붙어요. 비워서 저장하면 이 탭은 가이드 없이 써요.</div>'
+   +'<textarea class="sg-ta" style="width:100%;border:1px solid #e5e7eb;border-radius:8px;padding:10px;font-size:12px;line-height:1.6;font-family:inherit;resize:vertical;min-height:140px;">'+esc(mine?c[tab]:DEF[tab]||"")+'</textarea>'
+   +'<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:6px;">'
+   +'<button type="button" class="sg-reset" style="padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;min-height:36px;border:1px solid #e5e7eb;background:#fff;color:#6b7280;">↩ 가이드 기본값</button>'
+   +'<button type="button" class="sg-save" style="padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;min-height:36px;border:none;background:#9B8EC4;color:#fff;">💾 가이드 저장</button></div>';
+  scroll.appendChild(d);
+  d.querySelector(".sg-save").onclick=function(e){e.stopPropagation();var v=d.querySelector(".sg-ta").value,A=custom();
+    if(v===DEF[tab])delete A[tab];else A[tab]=v;try{localStorage.setItem(GK,JSON.stringify(A));}catch(x){}
+    this.textContent="✓ 저장됨 — 다음 생성부터";var s=this;setTimeout(function(){s.textContent="💾 가이드 저장";},1500);};
+  d.querySelector(".sg-reset").onclick=function(e){e.stopPropagation();if(!confirm(tab+" 문체 가이드를 기본값으로 되돌릴까요?"))return;var A=custom();delete A[tab];try{localStorage.setItem(GK,JSON.stringify(A));}catch(x){}d.remove();inject(boxId,tab);};
+}
+function hook(){
+  [["_dMini","d-mini-viewer",function(){return typeof dActiveTab==="string"?dActiveTab:"자율";}],["_gMini","g-mini-viewer",function(){return "교과";}]].forEach(function(h){
+    var o=window[h[0]];if(!o||typeof o.open!=="function"||o.open._sg)return;
+    var op=o.open;o.open=function(){var r=op.apply(this,arguments);try{inject(h[1],h[2]());var m=document.getElementById(h[1]);if(m&&!m._sgObs&&window.MutationObserver){m._sgObs=new MutationObserver(function(){if(m.style.display!=="none"&&!m.querySelector(".sg-box"))try{inject(h[1],h[2]());}catch(x){}});m._sgObs.observe(m,{childList:true});}}catch(e){}return r;};o.open._sg=1; /* ①② 저장 뒤 창을 다시 그려도 ③ 칸 유지 */
+  });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(hook,0);});else setTimeout(hook,0);
+setTimeout(hook,1500);
+})();
+</script>
+<script>
 /* ══ [담임 4o-mini 생성 — 재료 정리 → 작성] (추가 모듈 · 기존 코드 수정 없음 · 맨 바깥에서 담임 생성 요청만 가로챔)
    왜: 동아리에서 효과 본 방식을 담임(자율·진로·행발)에도 — 한 번에 다 시키지 않고 나눠서
    ① 재료 정리 (AI, JSON): 영역마다 다른 칸 (자율: 활동·계기·한 일·결과·역할 / 진로: 진로·활동·노력·상담·계획 / 행발: 특성·근거 장면·영역·변화)
@@ -20695,6 +20776,62 @@ window.openChecker=function(){
     if(!fs.length){alert("나이스 양식(.xlsx) 파일을 끌어다 놓아 주세요.");return;}
     var fn=window[o.b.pick];if(typeof fn==="function")fn({files:fs,value:""});
   },true);
+})();
+</script>
+<script>
+/* ══ [동아리 나이스 양식 저장] 🏫 동아리 나이스 창에 올린 양식도 교과·담임과 같은 곳(neis_ext_tpl_v1)에 저장 → 동기화로 점검기에서 그대로 씀 (추가만)
+   - 저장 여부는 교과·담임 나이스 창의 '양식 저장' 선택(neis_ext_mode_v1)을 같이 따름. 동아리 창 위에도 같은 선택을 보여 줌
+   - 형식: key "club|동아리이름" → {name,type:"동아리",label:동아리이름,subj:"",savedAt,b64(원본 xlsx)}
+   - 창에서 앱 동아리를 바꿔 고르면 그 동아리 이름으로 다시 저장 ══ */
+(function(){
+  var LS_TPL="neis_ext_tpl_v1",LS_MODE="neis_ext_mode_v1",FILES={};
+  function mode(){try{return localStorage.getItem(LS_MODE)==="save"?"save":"off";}catch(e){return "off";}}
+  function load(){try{return JSON.parse(localStorage.getItem(LS_TPL)||"{}")||{};}catch(e){return {};}}
+  function b64of(f){return new Promise(function(ok){var r=new FileReader();r.onload=function(){ok(String(r.result||"").replace(/^data:[^,]*,/,""));};r.onerror=function(){ok("");};r.readAsDataURL(f);});}
+  function cards(){ // 창에 보이는 카드마다 {파일 이름, 고른 동아리 이름}
+    var m=document.getElementById("c-neis-modal");if(!m)return [];
+    return Array.prototype.map.call(m.querySelectorAll('select[onchange^="cNeisClub("]'),function(sel){
+      var card=sel.closest('div[style*="border:1.5px"]'),nm=card&&card.querySelector('div[style*="word-break"]');
+      var fn=nm?nm.textContent.replace(/^📄\s*/,"").trim():"",ci=+sel.value;
+      return {file:fn,club:(typeof cClubs!=="undefined"&&cClubs[ci]&&cClubs[ci].name)||""};
+    });
+  }
+  async function store(){
+    if(mode()!=="save")return;
+    var tp=load(),n=0;
+    for(var c of cards()){
+      var f=FILES[c.file];if(!f||!c.club)continue;
+      if(!f._b64)f._b64=await b64of(f);if(!f._b64)continue;
+      Object.keys(tp).forEach(function(k){if(tp[k]&&tp[k].type==="동아리"&&tp[k]._file===c.file&&k!=="club|"+c.club)delete tp[k];}); // 같은 파일을 다른 동아리로 바꿔 고른 경우 이전 것 지움
+      tp["club|"+c.club]={name:c.file,type:"동아리",label:c.club,subj:"",savedAt:Date.now(),b64:f._b64,_file:c.file};n++;
+    }
+    if(n){try{localStorage.setItem(LS_TPL,JSON.stringify(tp));}catch(e){alert("저장 공간이 부족해서 동아리 양식을 저장하지 못했어요.");}}
+    bar();
+  }
+  function bar(){
+    var m=document.getElementById("c-neis-modal");if(!m||getComputedStyle(m).display==="none")return;
+    var head=m.firstElementChild&&m.firstElementChild.children[1];if(!head)return; // '📂 양식 선택' 줄
+    var b=m.querySelector(".ctpl-bar");
+    if(!b){b=document.createElement("div");b.className="ctpl-bar";b.style.cssText="padding:8px 20px;border-bottom:1px solid #f3f4f6;background:#fafafa;font-size:12px;color:#374151;display:flex;gap:14px;flex-wrap:wrap;align-items:center;";head.parentNode.insertBefore(b,head.nextSibling);}
+    var md=mode(),tp=load(),saved=Object.keys(tp).filter(function(k){return tp[k]&&tp[k].type==="동아리";}).map(function(k){return tp[k].label;});
+    b.innerHTML='<b style="color:#111;">양식 저장</b>'
+      +'<label style="cursor:pointer;min-height:36px;display:inline-flex;align-items:center;gap:5px;"><input type="radio" name="ctpl-mode" '+(md==="off"?"checked":"")+' data-v="off"/> 저장 안 함</label>'
+      +'<label style="cursor:pointer;min-height:36px;display:inline-flex;align-items:center;gap:5px;"><input type="radio" name="ctpl-mode" '+(md==="save"?"checked":"")+' data-v="save"/> 저장 (점검기에서도 씀)</label>'
+      +'<span style="color:#6b7280;">'+(md==="save"?(saved.length?"저장됨: "+saved.map(function(s){return s.replace(/[<>&]/g,"");}).join(", "):"양식을 올리면 저장돼요"):"교과·담임 나이스 창의 선택과 같아요")+'</span>';
+    Array.prototype.forEach.call(b.querySelectorAll("input"),function(r){r.onchange=function(){if(typeof window.neisExtMode==="function")window.neisExtMode(this.getAttribute("data-v"));else{try{localStorage.setItem(LS_MODE,this.getAttribute("data-v"));}catch(e){}}if(mode()==="save")store();bar();};});
+  }
+  function wrap(){
+    var op=window.cNeisPick,oc=window.cNeisClub,oo=window.cNeisOpen;if(typeof op!=="function"||op._ct)return;
+    window.cNeisPick=async function(inp){
+      Array.prototype.forEach.call((inp&&inp.files)||[],function(f){FILES[f.name]=f;});
+      var r=await op.apply(this,arguments);try{await store();}catch(e){}return r;
+    };window.cNeisPick._ct=1;
+    if(typeof oc==="function")window.cNeisClub=function(){var r=oc.apply(this,arguments);setTimeout(function(){store();},0);return r;};
+    if(typeof oo==="function")window.cNeisOpen=function(){var r=oo.apply(this,arguments);setTimeout(bar,0);return r;};
+    var ob=new MutationObserver(function(){var m=document.getElementById("c-neis-modal");if(m&&!m._ctObs){m._ctObs=new MutationObserver(function(){if(!m.querySelector(".ctpl-bar"))bar();});m._ctObs.observe(m,{childList:true});bar();}});
+    ob.observe(document.body,{childList:true});
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){setTimeout(wrap,0);});else setTimeout(wrap,0);
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
