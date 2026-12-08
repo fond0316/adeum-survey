@@ -19762,6 +19762,34 @@ function tick(){try{mv("c");mv("d");mv("g");}catch(e){}}
 tick();setInterval(tick,700);
 })();
 </script>
+<!-- ══ [GAS 주소 자동 채우기] 액티비티체크·학급활동기록 주소가 비어 있으면, 같은 주소(github.io)의 앱·런처가 이미 아는 주소로 채움 (추가만) ══ -->
+<script>
+(function(){
+  var RE=/^https:\/\/script\.google\.com\/.+\/exec$/;
+  function raw(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
+  function js(k){var v=raw(k);try{v=JSON.parse(v);}catch(e){}return typeof v==='string'?v.trim():'';}
+  function fromLauncher(re){
+    try{var a=JSON.parse(raw('launcher_cache_v1')||'[]');if(!Array.isArray(a))return '';
+      for(var i=0;i<a.length;i++){var x=a[i]||{};if(re.test(String(x.url||''))&&RE.test(String(x.exec||'').trim()))return String(x.exec).trim();}
+    }catch(e){}return '';
+  }
+  function pick(list){for(var i=0;i<list.length;i++){var v=list[i]();if(v&&RE.test(v))return v;}return '';}
+  window._gasAuto={
+    ac:function(){return pick([function(){return js('ac_gas_v1');},function(){return fromLauncher(/activity-check/i);}]);},
+    cs:function(){return pick([function(){return raw('studyGasUrl').trim();},function(){return fromLauncher(/class-study/i);}]);}
+  };
+  function wrap(name,inputId,get){
+    var o=window[name];if(typeof o!=='function')return;
+    window[name]=function(){
+      var r=o.apply(this,arguments);
+      try{var el=document.getElementById(inputId);if(el&&!el.value.trim()){var v=get();if(v)el.value=v;}}catch(e){}
+      return r;
+    };
+  }
+  wrap('openAcLoadPopup','ac-gas-input',window._gasAuto.ac);
+  wrap('openCsLoadPopup','cs-gas-input',window._gasAuto.cs);
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
@@ -19864,13 +19892,14 @@ tick();setInterval(tick,700);
     }catch(e){}
   }
 
+  var autoDl=false;
   function download(){
     chip('down');
     return api('download',{}).then(function(d){
       if(!d||!d.ok)throw new Error((d&&d.error)||'받기 실패');
       var obj={};
       if(d.data){var parsed=JSON.parse(d.data);obj=(parsed&&parsed.keys)||{};}
-      if(hasLocalData())backupFile();
+      if(hasLocalData()&&!autoDl)backupFile(); // 자동 받기는 이 기기에 새 수정이 없을 때만이라 백업 파일 생략
       applying=true;
       syncKeys().forEach(function(k){if(!(k in obj))r(k);});
       Object.keys(obj).forEach(function(k){if(isSyncKey(k)&&obj[k]!=null)s(k,obj[k]);});
@@ -19893,6 +19922,7 @@ tick();setInterval(tick,700);
       if(m.rev===0){ if(hasLocalData())upload(false); chip(); return; }
       if(m.rev===localRev){ if(dirty)upload(false); chip(); return; }
       if(!hasLocalData()&&localRev===0){ download().catch(function(e){lastErr=e.message;chip();}); return; }
+      if(!dirty){ autoDl=true; download().catch(function(e){autoDl=false;lastErr=e.message;chip();}); return; } // 이 기기에 안 올린 수정이 없으면: 최신(마지막 저장) 자료를 자동으로 받기
       conflict=m;chip();openView('conflict');
     }).catch(function(e){lastErr=e.message;chip();});
   }
