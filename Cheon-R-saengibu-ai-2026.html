@@ -19698,6 +19698,34 @@ var _G_TOP=GRADE.최상,_G_STAR="\n  · ⭐ 이 학생은 교사가 반에서 �
 Object.defineProperty(GRADE,"최상",{configurable:true,enumerable:true,get:function(){return _G_TOP+(window._topStarNow?_G_STAR:"");},set:function(v){_G_TOP=v;}});
 var _B_TOP=BAN.최상,_B_NOSTAR=new RegExp("확신|확고한 믿음|독보적|시대를 선도|완벽히 성취|"+NEG_WORDS); /* 별 없는 최상은 가장 센 마무리 금지 → 남으면 그 문장만 고침 */
 Object.defineProperty(BAN,"최상",{configurable:true,enumerable:true,get:function(){return window._topStarNow?_B_TOP:_B_NOSTAR;},set:function(v){_B_TOP=v;}});
+/* 🎲 상·중 어휘 돌려쓰기 (추가만, 2026-12-09): 칸마다 비슷한 말 묶음을 두고, 같은 반 다른 학생 글에 덜 나온 말 2개씩만 이 학생에게 줌 → 같은 단어가 반복되지 않음. 같은 뜻이 필요하면 묶음 안 다른 말로 */
+var POOL={
+ 상:[["첫 문장 끝",["~하는 모습이 돋보임","~하려는 자세가 두드러짐","~하는 태도가 눈에 띔","~하는 적극성이 인상적임","~에 임하는 자세가 남다름"]],
+   ["부사",["적극적으로","논리적으로","체계적으로","정확하게","주도적으로","꼼꼼하게","능동적으로","짜임새 있게"]],
+   ["동사",["분석함","정리함","설명함","탐색함","적용함","비교함","해결함","풀어냄","구성함","짚어냄"]],
+   ["마무리",["~할 잠재력이 큼","~할 것으로 기대됨","~으로 이어질 가능성이 큼","~을 더욱 넓혀 갈 것으로 보임","~하는 모습이 기대됨"]]],
+ 중:[["첫 문장 끝",["~하는 모습이 확인됨","~한 태도가 엿보임","~하려는 모습이 나타남","~하는 모습이 관찰됨","~하려는 태도를 보임"]],
+   ["부사",["꾸준히","성실하게","차근차근","착실하게","빠짐없이","한 단계씩","묵묵히","끈기 있게"]],
+   ["동사",["수행함","정리함","익힘","참여함","확인함","연습함","풀어 봄","적어 봄","따라가며 이해함"]],
+   ["마무리",["꾸준한 노력을 통해 ~할 것으로 기대됨","~을 바탕으로 한층 성장할 것으로 기대됨","~이 더 단단해질 것으로 기대됨","~을 넓혀 갈 것으로 기대됨","지금의 성실함이 ~으로 이어질 것으로 기대됨"]]]
+};
+function poolKey(p){var w=p.replace(/~[가-힣]*/g," ").replace(/\s+/g," ").trim().split(" ").filter(function(x){return x&&!/^(것으로|기대됨|모습이|태도가|태도를|보임|는|한|할|을|를|이|으로)$/.test(x);});return w.slice(0,2).join(" ");} /* 반 글에서 세는 핵심 말 */
+function poolPick(g){
+  var P=POOL[g];if(!P)return "";
+  var txt="";try{var cd=getClsData(activeClass);(cd.list||[]).slice(0,cd.count||40).forEach(function(s,i){if(i!==selStu&&s&&s.result)txt+=" "+String(s.result).replace(/\*\*/g,"");});}catch(e){}
+  function cnt(p){var k=poolKey(p);if(!k)return 0;var n=0,at=0;while((at=txt.indexOf(k,at))>=0){n++;at+=k.length;}return n;}
+  var lines=[],avoid=[];
+  P.forEach(function(slot){
+    var arr=slot[1].map(function(p){return {p:p,n:cnt(p),r:Math.random()};});
+    arr.sort(function(a,b){return a.n-b.n||a.r-b.r;});
+    lines.push("  · "+slot[0]+": "+arr.slice(0,2).map(function(x){return "'"+x.p+"'";}).join(", "));
+    arr.forEach(function(x){if(x.n>=3)avoid.push("'"+poolKey(x.p)+"'");});
+  });
+  return "\n  ▶ 이 학생 글에서는 아래 말 중에서 골라 씀 (같은 반 다른 학생이 덜 쓴 말을 골라 둠. 같은 뜻이 필요하면 이 말들처럼 비슷한 다른 말로 바꿔 씀)\n"+lines.join("\n")
+    +(avoid.length?"\n  ▶ 같은 반에서 이미 많이 쓴 말이라 피함: "+avoid.slice(0,8).join(", "):"");
+}
+var _poolMemo={}; /* 한 학생을 만드는 동안(작성·검토·마무리)은 같은 고른 말을 씀 */
+["상","중"].forEach(function(g){var base=GRADE[g];Object.defineProperty(GRADE,g,{configurable:true,enumerable:true,get:function(){var a="",k="";try{k=g+"|"+activeClass+"|"+selStu;var m=_poolMemo[k];if(m&&Date.now()-m.t<120000)a=m.a;else{a=poolPick(g);_poolMemo={};_poolMemo[k]={a:a,t:Date.now()};}}catch(e){}return base+a;},set:function(v){base=v;}});});
 BAN.상=new RegExp("탁월|비약적|확신|"+NEG_WORDS);
 BAN.중=new RegExp(BAN.중.source+"|돋보|깊이 있|깊이있|주도적|비판적|확신|"+NEG_WORDS);
 BAN.하=new RegExp(BAN.하.source+"|깊이 있|깊이있|논리적으로|체계적으로|자신감|유용함|결론을 도출|발전할|발전시|발전하|더욱 발전|잠재력|가능성|기대|"+NEG_WORDS);
