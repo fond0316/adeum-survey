@@ -8032,5 +8032,70 @@ gdpInit();
   ACT.relCopy = () => msgRichCopy(msgText('tcKakao'), '안내문을 복사했어요 📋');
 })();
 </script>
+<!-- [추가] 📋 명단 대조 표 다듬기 — 빈 '명단 내용' 칸 숨기기 · 📎 교사 자료 칸에 문구·소감 첫 2줄 미리보기(누르면 펼치기/접기) · 📂로 받은 자료 → [◀ 명단 대조로 돌아가기] -->
+<style>
+.cmpt td.cmpgv{white-space:normal;min-width:280px;max-width:460px}
+.cgp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;font-size:12.5px;line-height:1.55;border-radius:8px;padding:4px 8px;margin:2px 0;text-align:left}
+.cgp.g{background:#FFF8E6;color:#4A3B12}
+.cgp.s{background:#EEF4FF;color:#23406E}
+.cgp.open{display:block;-webkit-line-clamp:unset}
+.cgp b{font-weight:800;margin-right:4px}
+.cgpw{display:flex;gap:6px;align-items:flex-start}
+.cgpw .cgpL{flex:1;min-width:0}
+.cgpGo{flex:none;border:1px solid var(--line,#E4E0F0);background:#fff;border-radius:8px;min-width:32px;min-height:32px;cursor:pointer;font-size:14px}
+.cmpBackBar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#F1EEF9;border-radius:12px;padding:8px 12px;margin:0 0 10px;position:sticky;top:10px;z-index:20;box-shadow:0 4px 14px rgba(40,30,70,.12)}
+body.tdemo .cmpBackBar{top:70px}
+</style>
+<script>
+(function(){
+  let BACK = null;   // 📂로 받은 자료에 갔을 때 돌아올 자리 { iid, sid }
+  const rsOfC = (iid, sid) => (DATA.roster || []).filter(r => r && r.iid === iid && String(r.sid) === String(sid));
+  function cgpDecorate(){
+    const body = $('statBody'); if (!body) return;
+    body.querySelectorAll('.cmpc').forEach(card => {
+      const all = card.querySelector('[data-a="excAll"]'), tb = card.querySelector('table.cmpt'); if (!all || !tb || tb.dataset.cgp) return;
+      tb.dataset.cgp = 1; const iid = all.dataset.iid;
+      const ths = [...tb.querySelectorAll('thead th')], ci = ths.findIndex(th => th.textContent.trim() === '명단 내용');
+      const rows = [...tb.querySelectorAll('tbody tr')];
+      if (ci >= 0 && rows.every(tr => !(tr.children[ci] && tr.children[ci].textContent.trim()))){ ths[ci].style.display = 'none'; rows.forEach(tr => { if (tr.children[ci]) tr.children[ci].style.display = 'none'; }); }
+      rows.forEach(tr => {
+        const td = tr.querySelector('td.cmpgv'); if (!td) return;
+        const sid = ((tr.children[1] || {}).textContent || '').trim(), rs = rsOfC(iid, sid);
+        const g = rs.map(r => r.giv).filter(Boolean), s = rs.map(r => r.sv).filter(Boolean);
+        if (!g.length && !s.length) return;
+        td.innerHTML = `<div class="cgpw"><div class="cgpL">${g.length ? `<div class="cgp g" data-a="cgpTog" title="눌러서 펼치기/접기"><b>📝 문구</b>${esc(g.join(' / '))}</div>` : ''}${s.length ? `<div class="cgp s" data-a="cgpTog" title="눌러서 펼치기/접기"><b>💬 소감</b>${esc(s.join(' / '))}</div>` : ''}</div>`
+          + `<button type="button" class="cgpGo" data-a="cmpGvGo" data-iid="${esc(iid)}" data-sid="${esc(sid)}" title="📂 받은 자료에서 원본 파일·등록일까지 보기">📂</button></div>`;
+      });
+    });
+  }
+  function backBar(){
+    const body = $('statBody'); if (!body || !BACK || body.querySelector('.cmpBackBar')) return;
+    const it = (DATA.items || []).find(i => i.id === BACK.iid) || {};
+    body.insertAdjacentHTML('afterbegin', `<div class="cmpBackBar"><button type="button" class="btn sm" data-a="cmpBack">◀ 명단 대조로 돌아가기</button><span class="hint" style="margin:0">${esc(it.title || '')} · ${esc(BACK.sid)}</span></div>`);
+  }
+  const r0 = renderStat;
+  renderStat = function(){
+    const r = r0.apply(this, arguments);
+    try{
+      const m = typeof statMode !== 'undefined' ? statMode : '';
+      if (m === 'cmp') cgpDecorate();
+      if (m === 'recv') backBar(); else if (m !== 'cmp') BACK = null;
+    }catch(e){}
+    return r;
+  };
+  ACT.cgpTog = el => el.classList.toggle('open');
+  const go0 = ACT.cmpGvGo;
+  ACT.cmpGvGo = el => { BACK = { iid:el.dataset.iid, sid:el.dataset.sid }; go0(el); backBar(); };
+  ACT.cmpBack = () => {
+    const b = BACK; BACK = null;
+    const m = document.querySelector('#p-stat .stmode [data-m="cmp"]'); if (!m) return; m.click();
+    if (!b) return;
+    const c = document.querySelector(`#statBody [data-a="cmpSel"][data-id="${CSS.escape(b.iid)}"]`); if (c && !c.classList.contains('on')) c.click();
+    const ck = document.querySelector(`#statBody [data-a="excAll"][data-iid="${CSS.escape(b.iid)}"]`), card = ck && ck.closest('.cmpc');
+    const tr = card && [...card.querySelectorAll('tbody tr')].find(t => ((t.children[1] || {}).textContent || '').trim() === String(b.sid));
+    const to = tr || card; if (to){ to.scrollIntoView({ behavior:'smooth', block:'center' }); if (tr){ tr.style.transition = 'background .4s'; tr.style.background = '#FFF3C4'; setTimeout(() => { tr.style.background = ''; }, 1600); } }
+  };
+})();
+</script>
 </body>
 </html>
