@@ -20607,6 +20607,41 @@ window.openChecker=function(){
     b.textContent=n?('받기 ('+n+'명)'):'바꿀 학생 없음';b.disabled=!n;b.style.opacity=n?'1':'.5';b.style.cursor=n?'pointer':'default';
   };
   window._chkRecvClose=function(){pending=null;document.getElementById('chk-recv-modal').style.display='none';};
+  /* ══ [점검기 확정 표시] (추가만, 2026-12-09) 점검기가 item에 lk:1을 붙여 보내면 학생 자료에 chkLock={at,text}를 저장, lk가 없으면 지움
+     - 교과 list[i].chkLock / 동아리 students[i].chkLock / 담임 학생.chkLock={자율|진로|행발:{at,text}} (그 탭만)
+     - 확정 기록이 생기부어플 자료에 있으니 동기화 시트로 올라가서 다른 계정·PC에서도 남음. 화면 표시는 없음(점검기가 읽음) */
+  function lockDiff(a){
+    var out=[];if(!a||!a.rows)return out;
+    a.rows.forEach(function(r){
+      var set=r.set,ent=a.cache&&a.cache[set.key],obj=ent&&ent.obj;if(!obj)return;
+      (set.items||[]).forEach(function(it){
+        var i=Number(it.no)-1;if(!(i>=0))return;
+        var h=null,tk=null;
+        if(set.kind==='g'){var c=obj[set.subj]&&obj[set.subj][set.cls];h=c&&c.list&&c.list[i];}
+        else if(set.kind==='c'){var cl=Array.isArray(obj)?obj[Number(set.ci)]:null;h=cl&&cl.students&&cl.students[i];}
+        else if(set.kind==='d'){h=Array.isArray(obj)?obj[i]:null;tk=TAB[set.tab]||set.tab;if(!tk)return;}
+        if(!h||typeof h!=='object')return;
+        var cur=tk?(h.chkLock&&h.chkLock[tk]):h.chkLock;
+        if(it.lk){
+          if(cur&&norm(cur.text)===norm(it.text))return;
+          out.push({k:set.key,apply:function(){var v={at:Date.now(),text:it.text};if(tk){if(!h.chkLock||typeof h.chkLock!=='object')h.chkLock={};h.chkLock[tk]=v;}else h.chkLock=v;}});
+        }else{
+          if(!cur)return;
+          out.push({k:set.key,apply:function(){if(tk){delete h.chkLock[tk];if(!Object.keys(h.chkLock).length)delete h.chkLock;}else delete h.chkLock;}});
+        }
+      });
+    });
+    return out;
+  }
+  var _cnt0=window._chkRecvCount;
+  window._chkRecvCount=function(){
+    _cnt0.apply(this,arguments);
+    var a=pending&&pending.an;if(!a)return;
+    var L=lockDiff(a).length;if(!L)return;
+    var b=document.getElementById('chk-recv-go');if(!b)return;
+    if(b.disabled){b.textContent='🔒 확정 표시만 저장 ('+L+'명)';b.disabled=false;b.style.opacity='1';b.style.cursor='pointer';}
+    else b.textContent+=' · 🔒 '+L+'명';
+  };
   function backup(keys){
     try{
       var o={};keys.forEach(function(k){o[k]=localStorage.getItem(k);});
@@ -20624,6 +20659,7 @@ window.openChecker=function(){
       var list=r.chg.concat(withFin?r.fin:[]);
       if(list.length)keys[r.set.key]=1;
     });
+    var LKC=lockDiff(a);LKC.forEach(function(x){keys[x.k]=1;x.apply();}); // [확정 표시] 점검기 lk → chkLock (동기화로 시트에 올라감)
     keys=Object.keys(keys);if(!keys.length)return;
     backup(keys);
     a.rows.forEach(function(r){
@@ -20635,6 +20671,7 @@ window.openChecker=function(){
     }catch(e){alert('저장하지 못했어요: '+e.message+'\n내려받은 백업 파일은 그대로 있어요.');return;}
     try{var tx=[];a.rows.forEach(function(r){r.chg.concat(withFin?r.fin:[]).forEach(function(x){tx.push(x.text);});});if(window._loadLogAdd)window._loadLogAdd('🔎 점검기',tx);}catch(e){} // [불러온 표시] 받은 글 기억
     var msg='🔎 점검기 결과 '+n+'명을 받아 저장했어요.';
+    if(LKC.length)msg+='\n🔒 점검기 확정 표시 '+LKC.length+'명도 저장했어요.';
     var done=function(extra){try{sessionStorage.setItem('saengiboo_sync_toast',msg+(extra||''));}catch(e){}setTimeout(function(){location.reload();},1200);}; // 백업 파일 내려받기가 끝날 틈을 두고 새로고침
     var b=document.getElementById('chk-recv-go');b.disabled=true;b.textContent='저장 중…';
     var st=typeof window._syncState==='function'?window._syncState():{on:false};
