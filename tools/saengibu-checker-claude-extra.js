@@ -75,6 +75,8 @@ async function cloudLoad(){
         if(o.work)W.work[id]=o.work;else delete W.work[id];
         if(o.ai)W.ai[id]=o.ai;else delete W.ai[id];
         if(o.snap)W.snap[id]=o.snap;else delete W.snap[id];
+        if(o.lock)W.lock[id]=o.lock;else delete W.lock[id];
+        W.sent=W.sent||{};if(o.sent)W.sent[id]=o.sent;else delete W.sent[id];
         W.t[id]=o.t||0;}
       else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
     saveWLocal();myTplSaveLocal();CLOUD.state=CLOUD.state||"saved";CLOUD.at=CLOUD.at||Date.now();cloudBadge();
@@ -87,7 +89,7 @@ async function cloudFlush(){
   CLOUD.state="saving";cloudBadge();
   try{
     for(var i=0;i<ids.length;i++){var id=ids[i];
-      await cloudCol().doc(cloudDocId(id)).set({srcId:id,t:(W.t&&W.t[id])||Date.now(),work:W.work[id]||null,ai:W.ai[id]||null,snap:W.snap[id]||null});}
+      await cloudCol().doc(cloudDocId(id)).set({srcId:id,t:(W.t&&W.t[id])||Date.now(),work:W.work[id]||null,ai:W.ai[id]||null,snap:W.snap[id]||null,lock:W.lock[id]||null,sent:(W.sent&&W.sent[id])||null});}
     if(W.last)await cloudCol().doc("meta").set({last:W.last});
     CLOUD.state="saved";CLOUD.at=Date.now();cloudBadge();
   }catch(e){ids.forEach(function(id){CLOUD.dirty[id]=1;});CLOUD.state="err";cloudBadge();
@@ -112,6 +114,44 @@ function staleNote(){
   var ago=m<1440?Math.floor(m/60)+"시간":Math.floor(m/1440)+"일";
   return '<div class="linked no" style="margin-top:6px">🕐 '+ago+' 전 동기화본이에요. 생기부어플에서 그 뒤에 고쳤다면, 생기부어플에서 ☁️ 동기화를 누른 다음 🔄 시트에서 다시 불러오기를 눌러 주세요.</div>';
 }
+/* ↩️ 생기부어플로 바로 보내기 (CHK2): 고친 글을 링크(#chk=)에 실어 생기부어플을 열면, 생기부어플이 확인 후 받아요
+   · 아직 안 보낸(그 뒤 고친) 학생만 기본 선택 · 생기부어플은 원래 글(base)이 그대로일 때만 바꿈 */
+var SAENGIBU_URL="https://fond0316.github.io/adeum-survey/Cheon-R-saengibu-ai-2026.html";
+W.sent=W.sent||{};
+function pendingSets(){
+  var out=[];["g","d","c"].forEach(function(k){(S.sources[k]||[]).forEach(function(src){
+    var work=W.work[src.id]||{},lock=W.lock[src.id]||{},sent=W.sent[src.id]||{},items=[];
+    readOriginal(src).forEach(function(o){var text=null,lk=lock[o.no],w=work[o.no];
+      if(lk&&typeof lk.text==="string")text=lk.text;else if(w&&w.base===o.orig)text=w.text;
+      if(text==null||text===o.orig)return;items.push({no:o.no,base:o.orig,text:text,isNew:sent[o.no]!==text,lk:!!lk});});
+    if(items.length)out.push({src:src,items:items});});});
+  return out;
+}
+function openSend2(){
+  var ps=pendingSets();
+  if(!ps.length){openModal("↩️ 생기부어플로 보내기",'<div class="okbox">생기부어플과 다른 글이 없어요. 점검기에서 고친 글은 모두 생기부어플에 들어가 있어요 👍</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
+  var b='<div style="margin-bottom:8px">생기부어플과 다른 글만 모았어요. <b>그 뒤로 새로 고친 학생</b>이 있는 묶음만 기본으로 체크돼요.</div>';
+  ps.forEach(function(p,i){var nw=p.items.filter(function(x){return x.isNew;}).length,lk=p.items.filter(function(x){return x.lk;}).length;
+    b+='<label style="display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #f3f4f6"><input type="checkbox" class="ps" data-i="'+i+'" '+(nw?"checked":"")+'/><span style="flex:1"><b>'+esc(KIND_LABEL[p.src.id[0]]+" "+p.src.label)+'</b> · '+p.items.length+'명'+(nw?' <span style="color:#6d28d9">(새로 고친 '+nw+'명)</span>':' <span style="color:#9ca3af">(전에 보낸 것과 같음)</span>')+(lk?' · 🔒 '+lk+'명':'')+'</span></label>';});
+  b+='<label style="display:block;margin-top:8px;font-size:12.5px;color:#6b7280"><input type="checkbox" id="psAll"/> 이미 보낸 학생도 다시 보내기 (생기부어플에 이미 같으면 알아서 건너뛰어요)</label>'
+    +'<div class="warnbox" style="margin-top:8px">생기부어플이 <b>다른 탭에 열려 있으면 먼저 닫아 주세요.</b> 새 탭으로 생기부어플이 열리고, 받기 전에 확인 창과 자동 백업이 나와요.</div>';
+  openModal("↩️ 생기부어플로 보내기",b,'<button class="btn gray" onclick="openHand()" title="링크가 안 열릴 때 쓰는 예전 방식">📋 코드로 보내기</button><button class="btn gray" onclick="closeModal()">취소</button><button class="btn main" onclick="doSend2()">🔗 생기부어플에서 받기</button>');
+  window.__ps=ps;
+}
+function doSend2(){
+  var ps=window.__ps||[],all=(document.getElementById("psAll")||{}).checked,sets=[];
+  document.querySelectorAll(".ps").forEach(function(c){if(!c.checked)return;var p=ps[+c.getAttribute("data-i")];if(!p)return;
+    var it=p.items.filter(function(x){return all||x.isNew;});if(!it.length)return;var s=p.src;
+    sets.push({kind:s.id[0],key:s.key,subj:s.subj,cls:s.cls,tab:s.tab,ci:s.ci,label:KIND_LABEL[s.id[0]]+" "+s.label,items:it.map(function(x){return {no:x.no,base:x.base,text:x.text};})});});
+  if(!sets.length){toast("보낼 학생이 없어요. 묶음을 체크하거나 '다시 보내기'를 켜 주세요");return;}
+  var j=JSON.stringify({app:"생기부점검기",v:2,at:Date.now(),sets:sets}),code="CHK2:"+btoa(unescape(encodeURIComponent(j)));
+  var a=document.createElement("a");a.href=SAENGIBU_URL+"#chk="+encodeURIComponent(code);a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove();
+  ps.forEach(function(p){var picked=sets.filter(function(s){return s.label===KIND_LABEL[p.src.id[0]]+" "+p.src.label;})[0];if(!picked)return;
+    W.sent[p.src.id]=W.sent[p.src.id]||{};picked.items.forEach(function(x){W.sent[p.src.id][x.no]=x.text;});CLOUD.dirty[p.src.id]=1;});
+  saveW();closeModal();
+  sendWatch();
+  openModal("🔗 생기부어플을 열었어요",'<div class="okbox">새 탭의 생기부어플에서 <b>받기</b>를 눌러 주세요. 받은 뒤 생기부어플이 ☁️ 시트에 올리면, 여기서 <b>알아서 다시 불러와요</b> (15분 동안 확인).</div><div style="font-size:12px;color:#6b7280;margin-top:6px">새 탭이 안 열렸으면 팝업 차단을 확인하거나 📋 코드로 보내기를 써 주세요.</div>','<button class="btn main" onclick="closeModal()">확인</button>');
+}
 /* ↩️ 생기부어플로 보내기: 고친 글을 코드로 복사 → 깃허브판 점검기에서 받기 → 넘기기 */
 var GH_CHECKER="https://fond0316.github.io/adeum-survey/Cheon-R-saengibu-checker.html";
 function openHand(){
@@ -130,6 +170,23 @@ async function copyHand(){
   try{await navigator.clipboard.writeText(t.value);toast("📋 복사했어요. 깃허브판에서 붙여넣어 주세요");}
   catch(e){t.focus();t.select();try{if(document.execCommand("copy")){toast("📋 복사했어요");return;}}catch(e2){}toast("복사가 막혀 있어요. 칸을 눌러 Ctrl+C로 복사해 주세요");}
 }
+/* 보낸 뒤 동기화 시트가 새로 올라오면 알아서 다시 불러오기 */
+var SW={until:0,timer:null,busy:false,base:""};
+function sendWatch(){SW.until=Date.now()+15*60000;SW.base=SYNC.modified||"";if(!SW.timer)SW.timer=setInterval(swTick,20000);}
+function swStop(){SW.until=0;if(SW.timer){clearInterval(SW.timer);SW.timer=null;}}
+async function swTick(){
+  if(!SW.until||SW.busy)return;if(Date.now()>SW.until){swStop();return;}
+  var mt=M.classList.contains("on")?document.getElementById("mTitle").textContent:"";
+  if(S.editing||running||(mt&&mt.indexOf("🔗")!==0))return; // 고치는 중·점검 중·다른 창이 열려 있으면 다음에
+  SW.busy=true;
+  try{var mcp=await window.claude.use("mcp");
+    var r=await mcp.callTool(DRIVE,"search_files",{query:"mimeType = 'application/vnd.google-apps.spreadsheet' and title contains 'saengibu-sync'",excludeContentSnippets:true,pageSize:5});
+    var f=((r&&r.payload&&r.payload.files)||[]).map(function(x){return String(x.modifiedTime||"");}).sort().reverse()[0]||"";
+    if(f&&(!SW.base||new Date(f)>new Date(SW.base))){swStop();if(mt)closeModal();await init(true);toast("✅ 생기부어플에 들어간 글로 다시 불러왔어요");}
+  }catch(e){}
+  SW.busy=false;
+}
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&SW.until)swTick();});
 window.addEventListener("pagehide",function(){if(Object.keys(CLOUD.dirty).length)cloudFlush();});
 async function init(isReload){
   status("불러오는 중…");
@@ -155,30 +212,68 @@ var BATCH=5,running=false;
 function runClaude(){
   if(running)return;
   if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
-  var bad=S.students.filter(function(s){return hasText(s.cur)&&s.iss.length;}).length,all=S.students.filter(function(s){return hasText(s.cur);}).length;
+  var bad=lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&s.iss.length;}).length,all=lockedSkip(S.students).filter(function(s){return hasText(s.cur);}).length;
   openModal("🤖 Claude 점검",
     '<div>Claude가 학생 글을 문장 단위로 보고 셀프·소감 과다·반복·어색한 문장의 수정안을 만들어요. <b>이름은 빼고 번호만</b> 보내요.</div>'
     +'<div class="okbox">걸린 학생 '+bad+'명만 하면 빨라요. 반 전체('+all+'명)를 하면 규칙이 못 잡는 어색한 문장까지 봐 줘요. '+BATCH+'명씩 나눠서 점검해요.</div>',
-    '<button class="btn" onclick="claudeGo(false)">반 전체 '+all+'명</button><button class="btn main" onclick="claudeGo(true)"'+(bad?"":" disabled")+'>걸린 학생 '+bad+'명</button>');
+    '<button class="btn gray" onclick="openMulti()" title="교과 1-1~1-4처럼 여러 반을 체크해서 한 번에 점검해요">📚 여러 반 한 번에</button><button class="btn" onclick="claudeGo(false)">반 전체 '+all+'명</button><button class="btn main" onclick="claudeGo(true)"'+(bad?"":" disabled")+'>걸린 학생 '+bad+'명</button>');
 }
-async function claudeGo(onlyBad){
+async function claudeGo(onlyBad,quiet){
   var sample=null;try{sample=await window.claude.use("sample");}catch(e){}
   if(!sample){openModal("Claude 점검을 쓸 수 없어요",'<div class="warnbox">이 화면에서는 Claude를 부를 수 없어요. claude.ai에서 열어 주세요.</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
-  var list=S.students.filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});
+  var list=lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});
   if(!list.length){closeModal();toast("점검할 학생이 없어요");return;}
-  running=true;var arr=[],snap={},fail=[],n=Math.ceil(list.length/BATCH);
+  running=true;var arr=[],snap={},fail=[],n=Math.ceil(list.length/BATCH);CLS_USED=[];
   for(var b=0;b<n;b++){
     var part=list.slice(b*BATCH,(b+1)*BATCH);
-    openModal("🤖 Claude 점검 중… ("+(b+1)+"/"+n+")",'<div>'+part.map(function(s){return s.no+"번";}).join(", ")+' 점검 중이에요. 창을 닫지 말아 주세요.</div><div style="margin-top:8px;height:8px;background:#efebf9;border-radius:9px"><div style="height:8px;width:'+Math.round(b/n*100)+'%;background:#9B8EC4;border-radius:9px"></div></div>',"");
+    openModal((quiet&&MULTI.tag?MULTI.tag+" · ":"")+"🤖 Claude 점검 중… ("+(b+1)+"/"+n+")",'<div>'+part.map(function(s){return s.no+"번";}).join(", ")+' 점검 중이에요. 창을 닫지 말아 주세요.</div><div style="margin-top:8px;height:8px;background:#efebf9;border-radius:9px"><div style="height:8px;width:'+Math.round(b/n*100)+'%;background:#9B8EC4;border-radius:9px"></div></div>',"");
     var r=buildPrompt(part);Object.assign(snap,r.snap);
-    try{var res=await sample(r.p,{modelTier:"default"});var got=parseAiJson(res&&res.text);if(!got.length&&!/"결과"\s*:\s*\[\s*\]/.test(res&&res.text||""))fail.push(part);arr=arr.concat(got);}
+    try{var res=await sample(r.p,{modelTier:"default"});var got=parseAiJson(res&&res.text);if(!got.length&&!/"결과"\s*:\s*\[\s*\]/.test(res&&res.text||""))fail.push(part);arr=arr.concat(got);
+      got.forEach(function(r){(r["고침"]||[]).forEach(function(f){if(/반\s?전체/.test(String(f["종류"]||"")))[f["수정"]].concat(Array.isArray(f["다른안"])?f["다른안"]:[]).forEach(function(t){t=String(t||"").replace(/\*\*/g,"").trim();if(t)CLS_USED.push(t);});});});}
     catch(e){
-      if(e&&(e.code==="not_granted"||e.code==="rate_limited")){running=false;openModal("Claude 점검을 멈췄어요",'<div class="warnbox">'+(e.code==="rate_limited"?"Claude 사용량 한도에 걸렸어요. 잠시 뒤 다시 해 주세요.":"Claude 사용을 허용하지 않았어요.")+'</div>'+(arr.length?'<div>여기까지 받은 수정안은 불러올게요.</div>':''),'<button class="btn" onclick="closeModal()">닫기</button>');if(arr.length){W.snap[S.srcId]=snap;ingest(arr,true);}return;}
+      if(e&&(e.code==="not_granted"||e.code==="rate_limited")){running=false;if(quiet)MULTI.stop=e.code;openModal("Claude 점검을 멈췄어요",'<div class="warnbox">'+(e.code==="rate_limited"?"Claude 사용량 한도에 걸렸어요. 잠시 뒤 다시 해 주세요.":"Claude 사용을 허용하지 않았어요.")+'</div>'+(arr.length?'<div>여기까지 받은 수정안은 불러올게요.</div>':''),'<button class="btn" onclick="closeModal()">닫기</button>');if(arr.length){W.snap[S.srcId]=snap;ingest(arr,true);}return;}
       fail.push(part);}
   }
   running=false;W.snap[S.srcId]=snap;saveW();
   var failNo=[].concat.apply([],fail).map(function(s){return s.no+"번";});
-  ingest(arr,false,failNo);
+  var prevAi=W.ai[S.srcId];
+  ingest(arr,!!quiet,failNo);
+  if(W.ai[S.srcId]===prevAi&&!fail.length){W.ai[S.srcId]={at:Date.now(),items:{}};saveW();renderAll();} // 고칠 문장 없음도 '점검함'으로 기억
+  var a=W.ai[S.srcId];return {cnt:a&&a.items?Object.keys(a.items).length:0,fail:failNo};
+}
+/* 📚 여러 반 한 번에 점검: 반마다 차례로 Claude 점검 → 반별 결과 표 */
+var MULTI={tag:"",stop:""};
+function openMulti(){
+  var list=S.sources[S.kind]||[],cur=srcById(S.srcId);
+  if(!list.length){toast("먼저 결과를 불러와 주세요");return;}
+  var b='<div style="margin-bottom:8px">점검할 반을 체크해 주세요. 반마다 차례로 점검하고, 끝나면 반별로 몇 명에게 수정안이 나왔는지 보여 줘요. 🔒 확정한 학생은 빠져요.</div>';
+  list.forEach(function(s){var on=s.id===S.srcId||(S.kind==="g"&&cur&&s.subj===cur.subj&&s.key===cur.key);
+    b+='<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #f3f4f6"><input type="checkbox" class="mc" value="'+esc(s.id)+'" '+(on?"checked":"")+'/><span style="flex:1"><b>'+esc(s.label)+'</b> · '+s.n+'명<span style="color:#6d28d9">'+esc(srcStat(s))+'</span></span></label>';});
+  b+='<div style="margin-top:10px;font-size:12.5px"><label><input type="radio" name="mWho" value="bad" checked/> 걸린 학생만 (빠름)</label> &nbsp; <label><input type="radio" name="mWho" value="all"/> 반 전체 (어색한 문장까지)</label></div>'
+    +'<div class="warnbox" style="margin-top:8px">반이 많으면 몇 분 걸려요. 점검하는 동안 창을 닫지 말아 주세요. 이미 점검한 반을 다시 하면 그 반 수정안은 새것으로 바뀌어요.</div>';
+  openModal("📚 여러 반 한 번에 점검",b,'<button class="btn gray" onclick="closeModal()">취소</button><button class="btn main" onclick="claudeMulti()">🤖 체크한 반 점검</button>');
+}
+async function claudeMulti(){
+  if(running)return;
+  var ids=[].map.call(document.querySelectorAll(".mc:checked"),function(c){return c.value;}),r=document.querySelector('input[name="mWho"]:checked'),onlyBad=!r||r.value==="bad";
+  if(!ids.length){toast("반을 하나 이상 체크해 주세요");return;}
+  var res=[];MULTI.stop="";
+  for(var i=0;i<ids.length;i++){var src=srcById(ids[i]);if(!src)continue;
+    loadSource(ids[i]);MULTI.tag="["+(i+1)+"/"+ids.length+"] "+src.label;
+    var todo=lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);}).length;
+    if(!todo){res.push({src:src,skip:true});continue;}
+    var o=await claudeGo(onlyBad,true);
+    if(MULTI.stop){res.push({src:src,stop:true});break;}
+    res.push({src:src,cnt:o?o.cnt:0,fail:o?o.fail:[],todo:todo});}
+  MULTI.tag="";
+  var first=res.filter(function(x){return x.cnt;})[0];
+  if(first)loadSource(first.src.id);else if(ids[0])loadSource(ids[0]);
+  if(first){S.filter="ai";var k=S.students.findIndex(function(s){return stuAi(s).length;});if(k>=0)S.sel=k;renderAll();}
+  var t='<table class="t"><tr><th>반</th><th>점검</th><th>💡 수정안</th></tr>'+res.map(function(x){
+    return '<tr><td>'+esc(x.src.label)+'</td><td>'+(x.skip?'<span style="color:#9ca3af">걸린 학생 없음</span>':x.stop?'<span style="color:#b91c1c">멈춤</span>':x.todo+'명')+'</td><td>'+(x.skip||x.stop?'-':'<b>'+x.cnt+'</b>명'+(x.fail&&x.fail.length?' <span style="color:#b91c1c">(못 읽음: '+esc(x.fail.join(", "))+')</span>':''))+'</td></tr>';}).join("")+'</table>';
+  openModal("📚 여러 반 점검 끝",(MULTI.stop?'<div class="warnbox">'+(MULTI.stop==="rate_limited"?"Claude 사용량 한도에 걸려서 멈췄어요. 잠시 뒤 남은 반만 다시 해 주세요.":"Claude 사용을 허용하지 않아서 멈췄어요.")+'</div>':'')+t
+    +'<div style="font-size:12px;color:#6b7280;margin-top:8px">위쪽 반 선택 목록에서 반을 바꾸면 그 반 수정안이 💡로 보여요. 목록에도 💡점검함 · 🔒확정 수가 표시돼요.</div>',
+    '<button class="btn main" onclick="closeModal()">확인</button>');
 }
 function ingest(arr,silent,failNo){
   var snap=W.snap[S.srcId]||{},items={},cnt=0,miss=0,seq=0;

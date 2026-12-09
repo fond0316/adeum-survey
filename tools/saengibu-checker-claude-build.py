@@ -16,7 +16,7 @@ rep('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/p
 rep('<span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>','<span class="sub">claude.ai판 · 구글 드라이브 동기화 시트에서 불러와요 · Claude 구독으로 점검</span>')
 rep('''    <button class="btn main" onclick="openCopy()">🤖 AI 점검 문구 복사</button>
     <button class="btn" onclick="openPaste()">📋 AI 답 붙여넣기</button>''','''    <button class="btn main" onclick="runClaude()">🤖 Claude 점검</button>''')
-rep('''    <button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>\n    <button class="btn" onclick="openRecv()" title="claude.ai판 점검기에서 ↩️ 보내기로 복사한 글을 붙여넣어요">📋 클로드판에서 받기</button>\n''','''    <button class="btn red" onclick="openHand()" title="고친 글을 코드로 복사해서 깃허브판 점검기로 생기부어플에 넣어요">↩️ 생기부어플로 보내기</button>\n''')
+rep('''    <button class="btn red" onclick="openSend()">↩️ 생기부어플로 넘기기</button>\n    <button class="btn" onclick="openRecv()" title="claude.ai판 점검기에서 ↩️ 보내기로 복사한 글을 붙여넣어요">📋 클로드판에서 받기</button>\n''','''    <button class="btn red" onclick="openSend2()" title="고친 글을 생기부어플로 바로 보내요 (생기부어플에서 확인 후 받기)">↩️ 생기부어플로 보내기</button>\n''')
 # data layer
 rep('function lsGet(k){try{return JSON.parse(localStorage.getItem(k)||"null");}catch(e){return null;}}',
 '''var APP={},SYNC={};
@@ -33,8 +33,8 @@ rep('function reload(){var id=S.srcId;scanSources();if(id&&srcById(id))loadSourc
     'function reload(){init(true);}')
 rep('title="생기부어플에서 새로 만든 결과를 다시 불러와요">🔄 다시 불러오기','title="생기부어플에서 ☁️ 동기화로 올린 최신 결과를 다시 불러와요">🔄 시트에서 다시 불러오기')
 # prompt builder accepts a list
-rep('var pick=S.students.filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});',
-    'var pick=Array.isArray(onlyBad)?onlyBad:S.students.filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});')
+rep('var pick=lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});',
+    'var pick=Array.isArray(onlyBad)?onlyBad:lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});')
 # saveBlob via downloads capability
 rep('function saveBlob(blob,name){var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);}',
 '''async function saveBlob(blob,name){

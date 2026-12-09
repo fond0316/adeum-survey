@@ -107,6 +107,12 @@ textarea.ed{width:100%;min-height:220px;border:1px solid #d6d0ea;border-radius:8
 .sug h3{font-size:13.5px;margin-bottom:6px;color:#5b4b99}
 .sg .alt{display:flex;gap:6px;align-items:flex-start;padding:3px 0;cursor:pointer;color:#374151}
 .sg .alt input{margin-top:3px}
+.alt ins{text-decoration:none;font-weight:800;color:#5b21b6;background:#ede9fe;border-radius:3px;padding:0 2px}
+.sg .o.dv{text-decoration:none;color:#9ca3af}
+.sg .o.dv del{color:#b91c1c;font-weight:700;text-decoration:line-through;background:#fee2e2;border-radius:3px;padding:0 2px}
+div.fin{white-space:pre-wrap;min-height:44px;cursor:text}
+div.fin:empty:before{content:attr(data-ph);color:#c4b5fd}
+.fin ins{text-decoration:none;font-weight:800;color:#5b21b6;background:#ede9fe;border-radius:3px;padding:0 1px}
 .sg>.sgc{align-self:flex-start;margin-top:3px}
 .sg .fin:focus{outline:none;border-color:#7c6fb0}
 .sg .alt b{font-size:11px;color:#7c6fb0;white-space:nowrap;margin-top:1px}
@@ -145,7 +151,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.09 08:05</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.09 10:30</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -202,6 +208,9 @@ var LIMIT={교과:1500,자율:1500,진로:1500,행발:900,동아리:1500};
 var S={kind:"",srcId:"",students:[],sel:0,filter:"",editing:false,showOrig:false,sources:{g:[],d:[],c:[],f:[]}};
 var FILE_SRC=[],FILE_DATA={};
 var W=lsGet("adum_checker_v1")||{};W.work=W.work||{};W.snap=W.snap||{};W.ai=W.ai||{};
+W.lock=W.lock||{}; // 점검기 확정: {srcId:{번호:{at, text}}} — 확정한 글은 Claude 점검·수정안·원문 변경으로 안 바뀜
+function isLocked(st){return !!(W.lock[S.srcId]&&W.lock[S.srcId][st.no]);}
+function lockedSkip(list){return list.filter(function(s){return !isLocked(s);});}
 function saveW(){try{localStorage.setItem("adum_checker_v1",JSON.stringify(W));}catch(e){toast("⚠️ 저장 공간이 부족해요");}}
 
 function settings(){return lsGet("adum_basic_settings")||{};}
@@ -256,6 +265,7 @@ function loadSource(id){
     var w=work[s.no];
     // 작업본은 원본이 그대로일 때만 이어서 씀 (생기부어플에서 다시 만들었으면 새 원본 기준)
     var cur=(w&&w.base===s.orig)?w.text:s.orig;
+    var lk=W.lock[id]&&W.lock[id][s.no];if(lk&&typeof lk.text==="string"&&lk.text!==cur)cur=lk.text; // 🔒 확정한 글은 그대로
     return {no:s.no,name:s.name,orig:s.orig,cur:cur};
   });
   W.last=id;saveW();
@@ -364,7 +374,7 @@ function runChecks(){
 function renderSrc(){
   var h="";["g","d","c","f"].forEach(function(k){var n=S.sources[k].length;if(k==="f"&&!n)return;h+='<button class="chip'+(S.kind===k?" on":"")+'" '+(n?"":"disabled")+' onclick="pickKind(\''+k+'\')">'+KIND_LABEL[k]+(n?"":" 없음")+'</button>';});
   var list=S.sources[S.kind]||[];
-  if(list.length)h+='<select class="sel" onchange="loadSource(this.value)">'+list.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===S.srcId?" selected":"")+'>'+esc(s.label)+' · '+s.n+'명</option>';}).join("")+'</select>';
+  if(list.length)h+='<select class="sel" onchange="loadSource(this.value)">'+list.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===S.srcId?" selected":"")+'>'+esc(s.label)+' · '+s.n+'명'+srcStat(s)+'</option>';}).join("")+'</select>';
   h+='<button class="btn gray sm" onclick="document.getElementById(\'xlsFile\').click()" title="생기부어플에서 내려받은 엑셀이나 직접 만든 엑셀(번호·이름·세특 열)을 올려요">📂 엑셀 올리기</button>';
   h+='<button class="btn gray sm" onclick="reload()" title="생기부어플에서 새로 만든 결과를 다시 불러와요">🔄 다시 불러오기</button>';
   document.getElementById("src").innerHTML=h;
@@ -373,6 +383,8 @@ function renderSrc(){
   else{var src=srcById(S.srcId);var edited=Object.keys(W.work[S.srcId]||{}).length;
     L.innerHTML='<div class="linked ok">✅ 생기부어플에서 불러왔어요 · '+esc(KIND_LABEL[S.kind]+" "+(src?src.label:""))+' · 결과 '+S.students.filter(function(s){return hasText(s.cur);}).length+'명'+(edited?' · <b>점검기에서 고친 글 '+edited+'명</b> (생기부어플에는 아직 안 넘어감)':'')+'</div>';}
 }
+function srcStat(src){var lk=Object.keys(W.lock[src.id]||{}).length,a=W.ai[src.id];
+  return (a&&a.at?" · 💡점검함":"")+(lk?" · 🔒"+lk+"/"+src.n:"");}
 function pickKind(k){var l=S.sources[k];if(l&&l.length)loadSource(l[0].id);}
 function reload(){var id=S.srcId;scanSources();if(id&&srcById(id))loadSource(id);else init();toast("🔄 다시 불러왔어요");}
 function renderSummary(){
@@ -390,10 +402,39 @@ function renderList(){
   var h="";S.students.forEach(function(st,i){
     var has=hasText(st.cur),ai=stuAi(st).length,ed=st.cur!==st.orig;
     if(S.filter==="ai"&&!ai)return;if(S.filter&&S.filter!=="ai"&&!(st.iss||[]).some(function(x){return x.t===S.filter;}))return;
-    var badge=!has?'<span class="cnt" style="color:#9ca3af">-</span>':(ai?'<span class="cnt ai">💡'+ai+'</span>':'')+(ed?'<span class="cnt ed">고침</span>':'')+(st.iss.length?'<span class="cnt bad">'+st.iss.length+'</span>':'<span class="cnt ok">✓</span>');
+    var badge=(isLocked(st)?'<span class="cnt" style="background:#ede9fe;color:#6d28d9">🔒</span>':'')+(!has?'<span class="cnt" style="color:#9ca3af">-</span>':(ai&&!isLocked(st)?'<span class="cnt ai">💡'+ai+'</span>':'')+(ed?'<span class="cnt ed">고침</span>':'')+(st.iss.length?'<span class="cnt bad">'+st.iss.length+'</span>':'<span class="cnt ok">✓</span>'));
     h+='<div class="it'+(i===S.sel?" sel":"")+(has?"":" empty")+'" onclick="pick('+i+')"><span class="nm"><b>'+st.no+'번</b> '+esc(st.name)+'</span><span>'+badge+'</span></div>';});
-  document.getElementById("list").innerHTML=h||'<div style="padding:16px;color:#9ca3af;font-size:12.5px;text-align:center">해당 학생이 없어요</div>';
+  document.getElementById("list").innerHTML=lockBar()+(h||'<div style="padding:16px;color:#9ca3af;font-size:12.5px;text-align:center">해당 학생이 없어요</div>');
 }
+/* 🔒 일괄 확정: 고친 학생 모두 / 문제 없는 학생 모두 */
+function lockCand(t){return S.students.filter(function(st){if(!hasText(st.cur)||isLocked(st))return false;
+  return t==="ed"?st.cur!==st.orig:(!(st.iss||[]).length&&!stuAi(st).length);});}
+function lockBar(){
+  var n=S.students.filter(function(s){return hasText(s.cur);}).length;if(!n)return "";
+  var lk=S.students.filter(isLocked).length,ed=lockCand("ed").length,ok=lockCand("ok").length;
+  return '<div style="padding:4px 4px 8px;margin-bottom:6px;border-bottom:1px solid #f3f4f6;font-size:12px;color:#6b7280">🔒 확정 <b style="color:#6d28d9">'+lk+'</b>/'+n+'명'
+    +'<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px">'
+    +'<button class="btn sm" '+(ed?"":"disabled")+' onclick="lockMany(\'ed\')" title="점검기에서 고친 학생을 한 번에 확정해요">고친 '+ed+'명 확정</button>'
+    +'<button class="btn sm" '+(ok?"":"disabled")+' onclick="lockMany(\'ok\')" title="걸린 것도 수정안도 없는 학생을 한 번에 확정해요">문제 없는 '+ok+'명 확정</button></div>'
+    +'<div style="font-size:10.5px;color:#9ca3af;margin-top:4px">↑↓ 키로 학생 이동</div></div>';
+}
+function lockMany(t){var l=lockCand(t);if(!l.length)return;W.lock[S.srcId]=W.lock[S.srcId]||{};
+  l.forEach(function(st){W.lock[S.srcId][st.no]={at:Date.now(),text:st.cur,base:st.orig};});
+  S.editing=false;saveW();renderAll();toast("🔒 "+l.length+"명 확정했어요 ("+l.map(function(s){return s.no;}).join("·")+"번)");}
+/* 다음 확인 필요 학생으로 · ↑↓ 키 이동 */
+function visibleSt(st){if(S.filter==="ai")return !!stuAi(st).length;if(S.filter)return (st.iss||[]).some(function(x){return x.t===S.filter;});return true;}
+function goNext(){var n=S.students.length;
+  for(var d=1;d<n;d++){var i=(S.sel+d)%n,st=S.students[i];
+    if(visibleSt(st)&&hasText(st.cur)&&!isLocked(st)&&((st.iss||[]).length||stuAi(st).length)){pick(i);scrollSel();toast("➡️ 다음 확인할 학생: "+st.no+"번");return;}}
+  toast("🎉 확인할 학생을 다 봤어요");}
+function scrollSel(){var el=document.querySelector("#list .it.sel");if(el&&el.scrollIntoView)el.scrollIntoView({block:"nearest"});}
+document.addEventListener("keydown",function(e){
+  if(e.key!=="ArrowDown"&&e.key!=="ArrowUp")return;if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  var t=e.target;if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
+  if(M.classList.contains("on")||S.editing||!S.students.length)return;
+  var dir=e.key==="ArrowDown"?1:-1,i=S.sel;
+  for(;;){i+=dir;if(i<0||i>=S.students.length)return;if(visibleSt(S.students[i]))break;}
+  e.preventDefault();pick(i);scrollSel();});
 function pick(i){S.sel=i;S.editing=false;S.showOrig=false;renderList();renderDetail();}
 /* 한 문장 안에 표시(겹치면 긴 것 우선) */
 function hlSent(x){
@@ -415,23 +456,25 @@ function renderDetail(){
   }else{
     var aiAt={};stuAi(st).forEach(function(a){var j=st.sents.findIndex(function(y){return norm(y.s)===norm(a.from||"");});if(j>=0)aiAt[j]=1;});
     h+='<div class="txt hl-'+HL+'">'+st.sents.map(function(x,i){return aiAt[i]?'<span class="ai-no" title="AI 수정안이 있는 문장">💡'+(i+1)+'</span><span class="ai-hl">'+hlSent(x)+'</span>':'<span class="sn">'+(i+1)+'</span>'+hlSent(x);}).join(" ")+'</div>';
-    h+='<div class="bar" style="margin:8px 0 0"><button class="btn sm" onclick="S.editing=true;renderDetail()">✏️ 직접 고치기</button>'
+    h+='<div class="bar" style="margin:8px 0 0"><button class="btn sm" onclick="if(isLocked(S.students[S.sel])){toast(\'🔒 확정한 글이에요. 먼저 확정을 풀어 주세요\');return;}S.editing=true;renderDetail()">✏️ 직접 고치기</button>'
+      +(isLocked(st)?'<button class="btn sm" style="background:#ede9fe;border-color:#c4b5fd;color:#6d28d9" onclick="toggleLock()">🔒 점검기 확정됨 · 풀기</button>':'<button class="btn sm" onclick="toggleLock()" title="이 글을 확정해요. 확정하면 Claude 점검·수정안·생기부어플 원문 변경으로 바뀌지 않아요">🔒 점검기 확정</button>')
       +'<button class="btn gray sm" onclick="copyOne()">📋 이 글 복사</button>'
       +(st.cur!==st.orig?'<button class="btn gray sm" onclick="S.showOrig=!S.showOrig;renderDetail()">'+(S.showOrig?"원문 숨기기":"🕘 원문 보기")+'</button><button class="btn red sm" onclick="resetOne()">원래대로</button>':'')+'</div>';
     if(S.showOrig&&st.cur!==st.orig)h+='<div class="txt" style="margin-top:8px;background:#f9fafb;color:#6b7280;border-style:solid">'+esc(strip(st.orig))+'</div>';
   }
   if(st.iss.length)h+='<ul class="issues">'+st.iss.map(function(i){return '<li><span class="tag t-'+i.t+'">'+TYPE_LABEL[i.t]+'</span>'+esc(i.m)+'</li>';}).join("")+'</ul>';
-  var sg=stuAi(st);
+  var sg=isLocked(st)?[]:stuAi(st);
+  if(isLocked(st)){var lk=W.lock[S.srcId][st.no];h+='<div class="okbox" style="margin-top:10px">🔒 점검기에서 확정한 글이에요 ('+esc(new Date(lk.at).toLocaleString())+'). Claude 점검과 수정안 반영에서 빠지고, 생기부어플 원문이 바뀌어도 이 글이 유지돼요. 고치려면 확정을 먼저 풀어 주세요.'+(st.orig!==lk.base?'<br>⚠️ 확정한 뒤 생기부어플 원문이 바뀌었어요 (🕘 원문 보기로 비교).':'')+'</div>';}
   if(sg.length){
     h+='<div class="sug"><h3>💡 AI 수정안 '+sg.length+'개 — 체크한 것만 반영돼요</h3>';
     h+='<div class="hlpick">AI 문장 표시: '+[["B","굵게+밑줄"],["C","연두 형광펜"]].map(function(o){return '<button data-v="'+o[0]+'" class="'+(HL===o[0]?"on":"")+'" onclick="setHL(\''+o[0]+'\')">'+o[1]+'</button>';}).join("")
       +'</div>';
     sg.forEach(function(x){var k=x.k;
       var op=[x.to].concat(x.alts||[]),pk=x.pick||0,fv=aiFinal(x);
-      h+='<div class="sg"><input type="checkbox" class="sgc" data-k="'+k+'" checked/><div style="flex:1"><div class="why">'+esc(x.n)+'번째 문장 · '+esc(x.type||"수정")+(x.missing?' · ⚠️ 원래 문장을 못 찾음(이미 바뀐 듯)':'')+'</div><div class="o">'+esc(x.from)+'</div>'
-        +(op.length>1?op.map(function(t,i){return '<label class="alt"><input type="radio" name="alt_'+k+'" '+(i===pk?"checked":"")+' onchange="aiPick(\''+k+'\','+i+')"/><b>안 '+(i+1)+'</b><span'+(t?'':' style="color:#b91c1c;font-style:italic"')+'>'+(t?esc(t):"(이 문장 빼기)")+'</span></label>';}).join(""):'')
-        +'<textarea class="fin" rows="2" id="fin_'+k+'" placeholder="비워 두면 이 문장을 빼요" oninput="aiEdit(\''+k+'\',this.value)">'+esc(fv)+'</textarea>'
-        +'<div style="font-size:11px;color:#9ca3af">✏️ 위 칸이 반영될 문장이에요. 고른 안을 여기서 더 고쳐도 돼요.</div></div></div>';});
+      h+='<div class="sg"><input type="checkbox" class="sgc" data-k="'+k+'" checked/><div style="flex:1"><div class="why">'+esc(x.n)+'번째 문장 · '+esc(x.type||"수정")+(!st.sents.some(function(y){return norm(y.s)===x.from;})?' · ⚠️ 원래 문장을 못 찾음(이미 바뀐 듯)':'')+'</div><div class="o dv" id="o_'+k+'">'+oldHtml(x.from,fv)+'</div>'
+        +(op.length>1?op.map(function(t,i){return '<label class="alt"><input type="radio" name="alt_'+k+'" '+(i===pk?"checked":"")+' onchange="aiPick(\''+k+'\','+i+')"/><b>안 '+(i+1)+'</b><span'+(t?'':' style="color:#b91c1c;font-style:italic"')+'>'+(t?diffHtml(x.from,t,true):"(이 문장 빼기)")+'</span></label>';}).join(""):'')
+        +'<div class="fin" contenteditable="plaintext-only" spellcheck="false" id="fin_'+k+'" data-ph="비워 두면 이 문장을 빼요" oninput="aiEdit(\''+k+'\',this.innerText)" onblur="finPaint(\''+k+'\')">'+diffHtml(x.from,fv,true)+'</div>'
+        +'<div style="font-size:11px;color:#9ca3af">✏️ 위 칸이 반영될 문장이에요. 고른 안을 여기서 더 고쳐도 돼요. <span style="color:#b91c1c">빨간 글자</span>는 빠지는 말, <b style="color:#5b21b6">굵은 보라</b>는 새로 들어간 말이에요.</div></div></div>';});
     h+='<div class="bar" style="margin:8px 0 0"><button class="btn main sm" onclick="applyAi(false)">✓ 체크한 것 반영</button><button class="btn gray sm" onclick="dropAi()">수정안 버리기</button></div></div>';
   }
   D.innerHTML=h;
@@ -455,7 +498,11 @@ function uniq(a){return a.filter(function(x,i){return a.indexOf(x)===i;});}
 function renderAll(){renderSrc();renderSummary();renderList();renderDetail();
   document.getElementById("barHint").textContent=S.srcId?"이름은 빼고 번호만 복사돼요":"";}
 function saveEdit(){var st=S.students[S.sel],eb=document.getElementById("edBox");setCur(st,(eb.value!=null?eb.value:eb.innerText).trim());S.editing=false;runChecks();renderAll();toast("저장했어요 (점검기 안에서만)");}
-function resetOne(){var st=S.students[S.sel];if(!confirm(st.no+"번 글을 생기부어플 원문으로 되돌릴까요?"))return;setCur(st,st.orig);runChecks();renderAll();}
+function toggleLock(){var st=S.students[S.sel];if(!st||!hasText(st.cur))return;W.lock[S.srcId]=W.lock[S.srcId]||{};
+  if(isLocked(st)){if(!confirm(st.no+"번 확정을 풀까요? 풀면 다시 고칠 수 있어요."))return;delete W.lock[S.srcId][st.no];toast("🔓 확정을 풀었어요");}
+  else{W.lock[S.srcId][st.no]={at:Date.now(),text:st.cur,base:st.orig};S.editing=false;toast("🔒 확정했어요. 이 글은 이제 안 바뀌어요");setTimeout(goNext,700);}
+  saveW();renderAll();}
+function resetOne(){var st=S.students[S.sel];if(isLocked(st)){toast("🔒 확정한 글이에요. 먼저 확정을 풀어 주세요");return;}if(!confirm(st.no+"번 글을 생기부어플 원문으로 되돌릴까요?"))return;setCur(st,st.orig);runChecks();renderAll();}
 function copyOne(){var st=S.students[S.sel];navigator.clipboard.writeText(strip(st.cur)).then(function(){toast("복사했어요");});}
 
 /* ══════════════════════════════════════════════
@@ -465,19 +512,28 @@ var M=document.getElementById("modal");
 function openModal(t,b,f){document.getElementById("mTitle").textContent=t;document.getElementById("mBody").innerHTML=b;document.getElementById("mFoot").innerHTML=f;M.classList.add("on");}
 function closeModal(){M.classList.remove("on");}
 M.addEventListener("click",function(e){if(e.target===M)closeModal();});
+/* 나이스 양식 창: 파일 끌어다 놓기 */
+function neisOpen(){return M.classList.contains("on")&&/나이스/.test(document.getElementById("mTitle").textContent);}
+M.addEventListener("dragover",function(e){if(!neisOpen())return;e.preventDefault();var d=document.getElementById("neisDrop");if(d)d.style.background="#dcfce7";});
+M.addEventListener("dragleave",function(){var d=document.getElementById("neisDrop");if(d)d.style.background="#f0fdf4";});
+M.addEventListener("drop",function(e){if(!neisOpen())return;e.preventDefault();var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(!f)return;if(!/\.xlsx$/i.test(f.name)){toast("나이스 양식(.xlsx) 파일을 넣어 주세요");return;}neisPick({files:[f],value:""});});
+var CLS_USED=[]; // 반 전체 문장을 고친 표현 (여러 번에 나눠 점검할 때 학생끼리 안 겹치게)
 function buildPrompt(onlyBad){
   var area=S.area==="교과"?"교과 세부능력 및 특기사항":S.area==="동아리"?"동아리활동 특기사항":S.area==="행발"?"행동특성 및 종합의견":S.area+"활동 특기사항";
-  var pick=S.students.filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});
+  var pick=lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&(!onlyBad||s.iss.length);});
   var p="당신은 한국 고등학교 학교생활기록부 '"+area+"'을 검토하는 교사입니다.\n"
    +"아래 학생 글을 문장 번호 단위로 점검하고, 고쳐야 할 문장만 고쳐 쓰세요.\n\n"
    +"## 점검 기준\n"
    +"1. 셀프 생기부: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: 뿌듯함을 느낌, 아쉬움이 남음, ~하고 싶다는 생각을 하게 됨, 자신감을 얻음, 기억에 남음, 사고의 폭을 넓히게 됨), 1인칭(나는·내가·저는)이 든 문장\n"
+   +"   단, '~을 느꼈음을 밝힘', '~을 깨달았다고 이야기함'처럼 학생이 스스로 말한 소감을 교사가 전하는 문장은 관찰한 발언이므로 셀프가 아님. 셀프로 고치지 말 것 (3개 이상일 때만 아래 2번 소감 과다로 다룸)\n"
    +"   단, 글 마지막의 '~할 것으로 기대됨', '~하는 모습이 기대됨'처럼 교사의 기대를 밝히는 마무리 문장은 셀프가 아니니 고치지 말 것\n"
    +"2. 소감 과다: '~을 밝힘', '~을 이야기함'처럼 학생이 말한 것으로 전하는 소감 문장은 글 전체에서 2개까지만 허용. 세 번째부터 고침. 2개 이하면 소감 문장은 고치지 말 것\n"
    +"3. 반복: 한 글 안에서 앞 문장과 같은 내용·같은 어구가 다시 나오는 문장 (예: '필요한 물품을 준비하고'가 두 번). 뒤 문장을 다른 관찰 내용으로 바꾸거나, 겹치는 부분을 빼고 다듬음\n"
    +"4. 어색함: '~이 드러남', '~이 돋보임', '~이 뛰어남' 같은 끝말이 반복되거나 뜻이 어색한 문장, 주어 노출(학생은·자신의), 마침표 겹침\n"
    +"5. 독서 표기: 책을 언급하면 반드시 '도서명(저자)' 순서로 씀 (예: 풍산자가 들려주는 고등학교 1학년 수학(임해호)을 읽고). 저자를 앞에 쓰거나(임해호의 ~, (임해호) ~), 제목을 따옴표·『』·「」로 묶었으면 고침. 저자가 글에 없으면 지어내지 말고 그 문장은 그대로 둠\n"
-   +"6. 각 학생 아래 [프로그램 점검]은 프로그램이 미리 찾은 문제예요. 꼭 확인하세요.\n\n"
+   +"6. 각 학생 아래 [프로그램 점검]은 프로그램이 미리 찾은 문제예요. 꼭 확인하세요.\n"
+   +"7. 반 전체 같은 문장: [프로그램 점검]에 '반 전체'가 있으면 그 어구가 여러 학생 글에 똑같이 들어간 것. 그 문장(특히 글 첫 문장)을 이 학생 글의 다른 문장에 나온 활동·역할을 살려 학생마다 다른 표현으로 고쳐 씀. 함께 보내는 학생끼리도, 아래 '이미 쓴 표현'과도 겹치지 않게. 활동 이름·내용 같은 사실은 그대로 두고 지어내지 말 것\n\n"
    +"## 고쳐 쓰기 규칙\n"
    +"- 교사가 관찰한 행동·역할·태도로 씀\n- 글에 없는 새 사실·활동·숫자를 지어내지 말 것\n- 문장 끝은 ~함·~임·~음 형태, 과거형(~했음, ~였음) 금지. 단, '~밝힘·~이야기함'으로 전하는 학생 소감 문장 안의 과거형(예: 당황했지만, 뿌듯했음을 이야기함)은 학생이 한 말이라 그대로 둠\n"
    +"- [프로그램 점검]에 '분량 부족'이 있는 학생은 문장을 빼지(\"\") 말고 고쳐 쓰기만 할 것\n"
@@ -485,17 +541,18 @@ function buildPrompt(onlyBad){
    +"## 출력 형식 — 아래 JSON 하나만, 다른 설명 없이\n"
    +'{"결과":[{"번호":2,"고침":[{"문장":4,"종류":"반복","수정":"고친 문장","다른안":["다르게 고친 문장 1","다르게 고친 문장 2"]}]}]}\n'
    +"(다른안: 같은 문제를 다른 표현으로 고친 안 2개. 수정·다른안 세 개가 서로 표현과 끝말이 겹치지 않게. 수정이 \"\"(빼기)여도 다른안에는 고쳐 쓴 문장을 넣기)\n"
-   +"(종류: 셀프 / 소감과다 / 반복 / 어색함 / 독서표기 중 하나. 고칠 문장이 없는 학생은 빼기)\n\n## 점검할 글\n";
+   +"(종류: 셀프 / 소감과다 / 반복 / 반전체 / 어색함 / 독서표기 중 하나. 고칠 문장이 없는 학생은 빼기)\n\n## 점검할 글\n";
   var snap={};
   pick.forEach(function(st){var ss=splitSents(norm(st.cur));snap[st.no]=ss;
     p+="\n[번호 "+st.no+"]\n"+ss.map(function(s,i){return "("+(i+1)+") "+s;}).join("\n")+"\n";
     var iss=st.iss.filter(function(i){return i.t!=="byte";});
     if(iss.length)p+="[프로그램 점검] "+iss.map(function(i){return TYPE_LABEL[i.t]+": "+i.m;}).join(" / ")+"\n";});
+  if(CLS_USED.length)p+="\n## 이미 쓴 표현 (앞서 다른 학생의 반 전체 문장을 이렇게 고쳤어요. 이것과 겹치지 않게)\n"+CLS_USED.slice(-30).map(function(t){return "- "+t;}).join("\n")+"\n";
   return {p:p,snap:snap,n:pick.length};
 }
 function openCopy(){
   if(!S.srcId){toast("먼저 결과를 불러와 주세요");return;}
-  var bad=S.students.filter(function(s){return hasText(s.cur)&&s.iss.length;}).length,all=S.students.filter(function(s){return hasText(s.cur);}).length;
+  var bad=lockedSkip(S.students).filter(function(s){return hasText(s.cur)&&s.iss.length;}).length,all=lockedSkip(S.students).filter(function(s){return hasText(s.cur);}).length;
   openModal("🤖 AI 점검 문구 복사",
     '<ol class="steps"><li>아래 버튼으로 점검 문구를 복사해요 (<b>이름은 빠지고 번호만</b> 들어가요)</li><li>Claude · ChatGPT · Gemini 중 쓰시는 채팅창에 붙여넣어요</li><li>AI가 준 답(JSON)을 통째로 복사해서 <b>📋 AI 답 붙여넣기</b>에 넣어요</li></ol>'
     +'<div class="okbox">걸린 학생 '+bad+'명만 보내면 답이 짧고 빨라요. 반 전체('+all+'명)를 보내면 규칙이 못 잡는 어색한 문장까지 봐 줘요.</div>'
@@ -545,19 +602,39 @@ function doPaste(){
 /* 수정안 고르기·고쳐 쓰기: 반영할 문장 = 직접 고친 글 > 고른 안 */
 function aiItem(k){var a=W.ai[S.srcId],st=S.students[S.sel];return ((a&&a.items[st.no])||[]).filter(function(x){return x.k===k;})[0];}
 function aiFinal(x){if(x.edit!=null)return x.edit;var op=[x.to].concat(x.alts||[]);return op[x.pick||0]||"";}
-function aiPick(k,i){var x=aiItem(k);if(!x)return;x.pick=i;delete x.edit;var t=document.getElementById("fin_"+k);if(t)t.value=aiFinal(x);saveW();}
-var aiEditT=null;function aiEdit(k,v){var x=aiItem(k);if(!x)return;x.edit=v;clearTimeout(aiEditT);aiEditT=setTimeout(saveW,600);}
+function aiPick(k,i){var x=aiItem(k);if(!x)return;x.pick=i;delete x.edit;finPaint(k);difUpd(x);saveW();}
+function oldHtml(a,b){if(!String(b||"").trim())return '<del>'+esc(a)+'</del> <span style="color:#b91c1c">(이 문장을 빼요)</span>';return diffOps(a,b).filter(function(o){return o[0]!=="+";}).map(function(o){return o[0]==="-"?"<del>"+esc(o[1])+"</del>":esc(o[1]);}).join(" ");}
+function finPaint(k){var x=aiItem(k),t=document.getElementById("fin_"+k);if(x&&t)t.innerHTML=diffHtml(x.from,aiFinal(x),true);}
+/* 원래 문장 ↔ 고친 문장 어절 단위 비교 (LCS) */
+function diffOps(a,b){var A=String(a||"").split(/\s+/).filter(Boolean),B=String(b||"").split(/\s+/).filter(Boolean),n=A.length,m=B.length,L=[];
+  for(var i=0;i<=n;i++){L.push(new Array(m+1).fill(0));}
+  for(i=n-1;i>=0;i--)for(var j=m-1;j>=0;j--)L[i][j]=A[i]===B[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1]);
+  var ops=[];i=0;j=0;while(i<n&&j<m){if(A[i]===B[j]){ops.push(["=",A[i]]);i++;j++;}else if(L[i+1][j]>=L[i][j+1]){ops.push(["-",A[i]]);i++;}else{ops.push(["+",B[j]]);j++;}}
+  while(i<n)ops.push(["-",A[i++]]);while(j<m)ops.push(["+",B[j++]]);return ops;}
+function diffHtml(a,b,onlyIns){return diffOps(a,b).filter(function(o){return !(onlyIns&&o[0]==="-");}).map(function(o){return o[0]==="="?esc(o[1]):o[0]==="+"?"<ins>"+esc(o[1])+"</ins>":"<del>"+esc(o[1])+"</del>";}).join(" ");}
+function difUpd(x){var d=document.getElementById("o_"+x.k);if(d)d.innerHTML=oldHtml(x.from,aiFinal(x));}
+var aiEditT=null;function aiEdit(k,v){var x=aiItem(k);if(!x)return;x.edit=v;difUpd(x);clearTimeout(aiEditT);aiEditT=setTimeout(saveW,600);}
 function applyOne(st,list){
-  var raw=splitSents(st.cur),done=0;
-  list.forEach(function(x){if(x.missing)return;
-    for(var i=0;i<raw.length;i++){if(norm(raw[i])===x.from){raw[i]=aiFinal(x).trim();done++;x.done=true;return;}}
-    x.missing=true;});
-  if(done)setCur(st,raw.filter(function(s){return s&&s.trim();}).join(" "));
+  if(isLocked(st))return 0;
+  // 굵게(**)·줄바꿈이 섞여 있어도 화면에 보이는 문장 그대로 찾아서 그 자리만 바꿈
+  var cur=String(st.cur||""),done=0;
+  list.forEach(function(x){var r=replaceInRaw(cur,x.from,aiFinal(x).trim());
+    if(r==null){x.missing=true;return;}cur=r;done++;x.done=true;x.missing=false;});
+  if(done)setCur(st,cur.trim());
   return done;
+}
+function replaceInRaw(raw,from,to){
+  var f=norm(from||"");if(!f)return null;var nm="",map=[],sp=false;
+  for(var i=0;i<raw.length;i++){if(raw[i]==="*"&&raw[i+1]==="*"){i++;continue;}
+    if(/\s/.test(raw[i])){if(!sp&&nm.length){nm+=" ";map.push(i);}sp=true;continue;}sp=false;nm+=raw[i];map.push(i);}
+  var j=nm.indexOf(f);if(j<0)return null;var a=map[j],b=map[j+f.length-1]+1;
+  if(raw.slice(b,b+2)==="**"&&raw.slice(Math.max(0,a-2),a)!=="**")b+=2; // 문장 뒤에 붙은 굵게 닫기 기호도 같이
+  if(!to){if(raw.slice(Math.max(0,a-2),a)==="**"&&raw.slice(b,b+2)==="**"){a-=2;b+=2;}while(b<raw.length&&raw[b]===" ")b++;} // 문장 빼기면 감싼 굵게 기호·뒤 공백도 정리
+  return raw.slice(0,a)+to+raw.slice(b);
 }
 function applyAi(all){
   var a=W.ai[S.srcId];if(!a)return;var total=0;
-  if(all){S.students.forEach(function(st){var l=(a.items[st.no]||[]).filter(function(x){return !x.done;});if(l.length)total+=applyOne(st,l);});}
+  if(all){lockedSkip(S.students).forEach(function(st){var l=(a.items[st.no]||[]).filter(function(x){return !x.done;});if(l.length)total+=applyOne(st,l);});}
   else{var st=S.students[S.sel],keep={};document.querySelectorAll(".sgc").forEach(function(c){if(c.checked)keep[c.getAttribute("data-k")]=1;});
     var l=(a.items[st.no]||[]).filter(function(x){return !x.done&&keep[x.k];});total=applyOne(st,l);
     (a.items[st.no]||[]).forEach(function(x){if(!keep[x.k])x.done=true;});}
@@ -629,7 +706,7 @@ function openNeis(){
 }
 function renderNeis(){
   var b='<div style="color:#6b7280;margin-bottom:8px">나이스에서 내려받은 빈 업로드 양식(.xlsx)을 올리면, 원본 서식 그대로 <b>점검기에서 고친 글</b>을 채워 드려요. 번호와 이름이 모두 맞는 학생만 들어가요. 올린 양식은 아듬샘만 볼 수 있는 곳에 기억해 둬요 (🗑로 지우기).</div>'
-    +'<button class="btn green" onclick="document.getElementById(\'neisFile\').click()">📂 나이스 양식 선택</button>';
+    +'<div id="neisDrop" style="border:2px dashed #86efac;border-radius:10px;padding:12px;text-align:center;background:#f0fdf4"><button class="btn green" onclick="document.getElementById(\'neisFile\').click()">📂 나이스 양식 선택</button><div style="font-size:12px;color:#15803d;margin-top:6px">또는 양식 파일(.xlsx)을 이 창에 끌어다 놓아도 돼요</div></div>';
   var nl=neisList();
   if(!NX&&nl.length){
     b+='<div style="margin-top:12px;font-weight:700">📌 기억해 둔 양식 (올리지 않고 바로 쓰기)</div>';
@@ -665,8 +742,15 @@ function myTplDel(key){delete MYTPL[key];myTplSave(key);renderNeis();toast("🗑
 function neisList(){ // 이 결과에 맞는 점검기 양식 → 다른 점검기 양식 → 생기부어플 양식
   var out=[],mk=myTplKey(),tp=lsGet("neis_ext_tpl_v1")||{};
   Object.keys(MYTPL).sort(function(a,b){return (b===mk)-(a===mk);}).forEach(function(k){var t=MYTPL[k];out.push({mine:1,match:k===mk,key:k,name:t.name,info:k.replace("|"," · "),savedAt:t.savedAt,b64:t.b64});});
-  Object.keys(tp).forEach(function(k){var t=tp[k];out.push({key:k,name:t.name,info:[t.type,t.label,t.subj].filter(Boolean).join(" · "),savedAt:t.savedAt,b64:t.b64});});
-  return out;
+  var src=srcById(S.srcId)||{},app=[];
+  Object.keys(tp).forEach(function(k){var t=tp[k],ty=String(t.type||""),lb=String(t.label||""),sj=String(t.subj||"");
+    // 생기부어플 양식이 지금 결과와 맞는지 (동아리: 이름 / 담임: 영역 / 교과: 반·과목)
+    var m=S.area==="동아리"?(ty==="동아리"&&lb===String(src.label||"").replace(/ \(.*\)$/,"")):
+      (S.area==="교과")?(!!lb&&(lb===src.cls||String(src.cls||"").indexOf(lb)>=0)&&(!sj||sj===src.subj)&&ty!=="동아리"):
+      (ty===S.area||(!!lb&&lb.indexOf(S.area)>=0));
+    app.push({key:k,match:m,name:t.name,info:[ty,lb,sj].filter(Boolean).join(" · "),savedAt:t.savedAt,b64:t.b64});});
+  app.sort(function(a,b){return (b.match-a.match)||((b.savedAt||0)-(a.savedAt||0));});
+  return app.filter(function(x){return x.match;}).concat(out,app.filter(function(x){return !x.match;}));
 }
 function neisStored(i){
   var t=neisList()[i];if(t&&t.b64){var bin0=atob(t.b64),u0=new Uint8Array(bin0.length);for(var q0=0;q0<bin0.length;q0++)u0[q0]=bin0.charCodeAt(q0);
