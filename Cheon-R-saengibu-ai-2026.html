@@ -20843,6 +20843,65 @@ button[onclick="document.getElementById('d-neis-fill-in').click()"],
 #c-neis-guide-btn,
 button[onclick^="adumNeisGuide("]{display:none!important;}
 </style>
+<script>
+/* ══ [양식 저장 안내] 🏫 나이스 양식 창(교과·담임 / 동아리)의 '양식 저장' 줄 아래에 해마다 볼 안내 + 저장된 양식 수·마지막 저장 날짜 (추가만) ══ */
+(function(){
+  function info(type){
+    var tp={};try{tp=JSON.parse(localStorage.getItem("neis_ext_tpl_v1")||"{}")||{};}catch(e){}
+    var ks=Object.keys(tp).filter(function(k){var t=tp[k];return t&&(type==="동아리"?t.type==="동아리":t.type!=="동아리");});
+    var last=0;ks.forEach(function(k){last=Math.max(last,Number(tp[k].savedAt)||0);});
+    var d=new Date(last),p=function(x){return String(x).padStart(2,"0");};
+    return ks.length?("저장된 양식 "+ks.length+"개 · 마지막 저장 "+d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())):"저장된 양식 없음";
+  }
+  function note(type){
+    var same=type==="동아리"?"같은 이름의 동아리":"같은 반·과목";
+    var el=document.createElement("details");el.className="tpl-note";
+    el.style.cssText="margin:6px 0 0;font-size:12px;color:#374151;line-height:1.7;";
+    el.innerHTML='<summary style="cursor:pointer;color:#6b5fa0;font-weight:700;min-height:28px;">📌 양식 저장 안내 (해마다 확인) · <span class="tpl-note-info" style="font-weight:400;color:#6b7280;">'+info(type)+'</span></summary>'
+      +'<div style="margin-top:4px;padding:8px 10px;background:#F4F2FA;border-radius:8px;">'
+      +'① 저장한 양식에는 학생 이름과 학생개인번호가 들어 있어요. 채울 때는 <b>번호와 이름이 둘 다 맞는 학생만</b> 넣어요.<br>'
+      +'② 해가 바뀌거나 전출·전입으로 명단이 바뀌면 <b>새 양식을 한 번 다시 넣어 주세요.</b> '+same+' 양식은 새 것으로 덮어써져요.<br>'
+      +'③ 명단이 안 맞는 학생은 <b>이름 불일치로 건너뛰어서</b> 엉뚱한 칸에 들어가지 않아요.<br>'
+      +'④ 학년이 끝나면 <b>\'저장 안 함\'</b>을 골라 저장된 양식을 비워 주세요 (개인번호 보호).<br>'
+      +'<span style="color:#6b7280;">저장한 양식은 기기 동기화로 시트에도 올라가고, 생기부 점검기도 이 양식을 받아 써요.</span></div>';
+    return el;
+  }
+  function put(host,type,after){
+    if(!host)return;
+    var nx=after?host.nextElementSibling:host.lastElementChild;
+    if(nx&&nx.classList&&nx.classList.contains("tpl-note")){var i=nx.querySelector(".tpl-note-info");if(i)i.textContent=info(type);return;}
+    var el=note(type);
+    if(after){el.style.cssText+="padding:0 20px 8px;background:#fafafa;border-bottom:1px solid #f3f4f6;margin:0;";host.parentNode.insertBefore(el,host.nextSibling);}
+    else host.appendChild(el);
+  }
+  /* 교과·담임 창의 저장 목록에서는 동아리 양식을 빼고 보여 줌 (동아리 양식은 동아리 창에서만 씀) */
+  function tpKeys(){var tp={};try{tp=JSON.parse(localStorage.getItem("neis_ext_tpl_v1")||"{}")||{};}catch(e){}return {tp:tp,ks:Object.keys(tp)};}
+  function hideClubRows(a){
+    var o=tpKeys();
+    Array.prototype.forEach.call(a.querySelectorAll('button[onclick^="neisExtLoad("]'),function(bt){
+      var m=/neisExtLoad\((\d+)\)/.exec(bt.getAttribute("onclick")||"");if(!m)return;
+      var t=o.tp[o.ks[+m[1]]];if(t&&t.type==="동아리"&&bt.parentNode)bt.parentNode.style.display="none";
+    });
+  }
+  function wrapLoad(){
+    var ol=window.neisExtLoad;if(typeof ol!=="function"||ol._nc)return;
+    window.neisExtLoad=async function(i){
+      var o=tpKeys();
+      if(i>=0){var t=o.tp[o.ks[i]];if(t&&t.type==="동아리"){alert("동아리 양식은 동아리 나이스 창에서 써요.");return;}return ol.apply(this,arguments);}
+      var files=[];o.ks.forEach(function(k){var t=o.tp[k];if(!t||t.type==="동아리"||!t.b64)return;var bin=atob(t.b64),u8=new Uint8Array(bin.length);for(var q=0;q<bin.length;q++)u8[q]=bin.charCodeAt(q);files.push(new File([u8],t.name||"나이스양식.xlsx",{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));});
+      if(!files.length)return;
+      if(!o.ks.some(function(k){return o.tp[k]&&o.tp[k].type==="동아리";}))return ol.apply(this,arguments); // 동아리 양식이 없으면 원래 그대로
+      window.neisOpen();await window.neisPick({files:files,value:""});
+    };window.neisExtLoad._nc=1;
+  }
+  function tick(){
+    wrapLoad();
+    var a=document.getElementById("neis-ext-panel");if(a&&a.offsetParent!==null){hideClubRows(a);put(a,"교과",false);}
+    var b=document.querySelector("#c-neis-modal .ctpl-bar");if(b&&b.offsetParent!==null)put(b,"동아리",true);
+  }
+  setInterval(tick,600);
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
