@@ -13815,12 +13815,13 @@ body, body *:not(svg):not(svg *) { font-family: Pretendard, 'Noto Sans KR', sans
         <textarea class="text-input" rows="4" oninput="nugaEdit('${e(x.id)}', this.value)" style="font-size:12.5px;line-height:1.6;">${e(x.text)}</textarea>
         <div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end;">
           ${x.prev ? `<button type="button" onclick="nugaUndo('${e(x.id)}')" style="${btn}margin-right:auto;border:1.5px solid #ddd;background:#fff;color:var(--text3);">↩️ 되돌리기</button>` : ''}
+          ${x.parts ? `<button type="button" onclick="nugaShuffle('${e(x.id)}')" style="${btn}border:1.5px solid #ddd;background:#fff;color:var(--text2);">🔄 다른 문장</button>` : ''}
           <button type="button" class="nuga-rs" onclick="nugaResize('${e(x.id)}', -1)" ${x.text ? '' : 'disabled'} style="${btn}border:1.5px solid #ddd;background:#fff;color:var(--text2);">✂️ 줄이기</button>
           <button type="button" class="nuga-rs" onclick="nugaResize('${e(x.id)}', 1)" ${x.text ? '' : 'disabled'} style="${btn}border:1.5px solid #ddd;background:#fff;color:var(--text2);">➕ 늘리기</button>
           <button type="button" onclick="nugaCopy('${e(x.id)}')" style="${btn}border:1.5px solid #c9bde8;background:#f4f0ff;color:#5e40a6;">📋 복사</button>
           <button type="button" onclick="nugaDel('${e(x.id)}')" style="${btn}border:1.5px solid #f0c4c4;background:#fff;color:#c0392b;">🗑️</button></div></div>`).join('');
     const memoOpts = ms.map(({ m, i }) => `<option value="${i}">${e(neisDate(m.d))} · ${e(String(m.note || (m.promises || []).map(p => p.t).join(', ')).replace(/\s+/g, ' ').slice(0, 28))}</option>`).join('');
-    return `<div style="font-size:11.5px;color:var(--text3);margin-bottom:8px;">상담 이력 하나를 고르면 AI가 나이스 <b>행동특성 누가기록</b> 문장 초안을 써 줘요. 고친 뒤 📋 복사해서 나이스에 붙여넣으세요.</div>
+    return `<div style="font-size:11.5px;color:var(--text3);margin-bottom:8px;">상담 이력 하나를 고르고 칩을 누르면 나이스 <b>행동특성 누가기록</b> 문장을 조합해 줘요(키 필요 없음). 고친 뒤 📋 복사해서 나이스에 붙여넣으세요.</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;">
         <select id="nugaSem" onchange="nugaSetSem(this.value)" class="text-input" style="width:auto;min-height:44px;">${sems.map(s => `<option value="${s}" ${s === nugaSem ? 'selected' : ''}>${semLabel(s)}</option>`).join('')}</select>
         <b style="font-size:13px;color:${done ? '#048a6c' : '#b45309'};">${done ? '✅' : '⏳'} ${mine.length}/${NUGA_GOAL}건</b>
@@ -13834,8 +13835,14 @@ body, body *:not(svg):not(svg *) { font-family: Pretendard, 'Noto Sans KR', sans
           <input id="nugaTime" class="text-input" list="nugaTimes" placeholder="시간대 (예: 종례 후)" style="width:150px;min-height:44px;"><datalist id="nugaTimes">${TIMES.map(t => `<option value="${t}">`).join('')}</datalist>
           <input id="nugaTopic" class="text-input" placeholder="화제 (선택 · 예: 가치관 릴레이)" style="flex:1;min-width:150px;min-height:44px;">
           <select id="nugaLen" class="text-input" onchange="try{localStorage.setItem('admAI_nugaLen_v1', this.value)}catch(e){}" style="width:auto;min-height:44px;" title="글자수">${Object.keys(LENS).map(k => `<option value="${k}" ${k === lenKey() ? 'selected' : ''}>${LENS[k].t}</option>`).join('')}</select></div>
+        <div style="font-size:11.5px;font-weight:700;color:var(--text2);margin:8px 0 4px;">💬 상담 내용 <span style="font-weight:400;color:var(--text3);">(여러 개 골라도 돼요)</span></div>
+        <div id="nugaCpTalk" style="display:flex;flex-wrap:wrap;gap:4px;">${CP_TALK.map((c, i) => `<button type="button" data-i="${i}" onclick="nugaCpToggle(this)" style="${'min-height:36px;padding:0 10px;border-radius:18px;border:1.5px solid #ddd;background:#fff;color:var(--text2);font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;'}">${c[0]}</button>`).join('')}</div>
+        <div style="font-size:11.5px;font-weight:700;color:var(--text2);margin:8px 0 4px;">🙂 학생 모습</div>
+        <div id="nugaCpReact" style="display:flex;flex-wrap:wrap;gap:4px;">${CP_REACT.map((c, i) => `<button type="button" data-i="${i}" onclick="nugaCpToggle(this)" style="${'min-height:36px;padding:0 10px;border-radius:18px;border:1.5px solid #ddd;background:#fff;color:var(--text2);font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;'}">${c[0]}</button>`).join('')}</div>
+        <div style="font-size:10.5px;color:var(--text3);margin-top:6px;">상담 메모에 "큰따옴표"로 적은 학생 말과 🤝 약속은 자동으로 들어가요.</div>
+        <button type="button" onclick="nugaMakeCompose()" style="${btn}width:100%;margin-top:8px;border:none;background:linear-gradient(135deg,#7c5cbf,#9b7dd4);color:#fff;">🧩 누가기록 만들기 (키 없이)</button>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
-          <button type="button" id="nugaAIBtn" onclick="nugaMakeAI()" ${ms.length ? '' : 'disabled'} style="${btn}flex:1;border:none;background:linear-gradient(135deg,#7c5cbf,#9b7dd4);color:#fff;${ms.length ? '' : 'opacity:.5;'}">✨ AI로 초안 쓰기</button>
+          <button type="button" id="nugaAIBtn" onclick="nugaMakeAI()" ${ms.length ? '' : 'disabled'} style="${btn}flex:1;border:1.5px solid #c9bde8;background:#fff;color:#5e40a6;${ms.length && apiKey ? '' : 'opacity:.5;'}">✨ AI로 쓰기 (API 키 있을 때)</button>
           <button type="button" onclick="nugaMakeManual()" style="${btn}border:1.5px solid #c9bde8;background:#fff;color:#5e40a6;">✏️ 직접 쓰기</button></div>
         <div style="font-size:10.5px;color:#9e8fb8;margin-top:6px;line-height:1.6;">AI는 상담 메모에 있는 내용만 써요(학생 말 지어내지 않기). 학생 이름은 AI에 보내지 않아요. 가정사·건강 같은 민감한 내용은 일반적인 표현으로 바꿔 써요.</div>
       </div>`;
@@ -13959,8 +13966,113 @@ JSON으로만 답하세요: {"text": "누가기록 문장"}`;
     }
   };
 
+  // ── 🧩 키 없이 만들기 (문장 조합) ──
+  // 칸: 화제(첫 문장) → 가운데 문장들(메모 인용 · 상담 내용 칩 · 학생 반응 칩 · 약속) → 마무리
+  const CP_OPEN = {
+    '기초상담': ['상담을 통해 학교생활 적응과 교우 관계 전반을 점검함.', '개별 상담을 통해 최근 학교생활과 고민에 대해 이야기를 나눔.', '상담 시간을 활용해 최근 학습 태도와 생활 전반에 대한 이야기를 나눔.'],
+    '성적 연계': ['상담 시간에 {T|최근 시험} 성적표를 함께 살펴봄.', '{T|최근 시험} 결과를 바탕으로 과목별 학습 상황을 함께 점검함.', '상담 시간에 {T|최근 시험} 결과를 함께 확인하며 학습 상황을 돌아봄.'],
+    '활동 연계': ['상담 시간에 최근 진행한 {T|학급 활동}{을} 화제로 이야기를 나눔.', '{T|학급 활동}에 참여한 소감을 중심으로 이야기를 나눔.', '최근 참여한 {T|학급 활동}{을} 돌아보며 느낀 점을 함께 나눔.'],
+    '진로 상담': ['상담에서 진로 희망 분야와 이를 위한 준비 과정을 함께 점검함.', '희망 진로와 관련된 학과 및 준비 과정에 대해 이야기를 나눔.', '진로 고민을 중심으로 관심 분야와 앞으로의 준비 방향을 함께 살펴봄.'],
+    '생활 상담': ['상담을 통해 최근 생활 습관과 교우 관계에 대해 이야기를 나눔.', '상담 시간에 학급 생활과 생활 습관 전반을 함께 점검함.', '최근 학교생활에서 느끼는 어려움과 생활 모습에 대해 이야기를 나눔.'],
+    '학부모 상담': ['학부모 상담을 통해 가정과 학교에서의 생활 모습을 함께 공유함.', '학부모와 상담하며 학생의 학교생활과 학업 상황을 함께 살펴봄.', '학부모 상담을 통해 학생의 최근 생활과 고민을 함께 나눔.']
+  };
+  const CP_TALK = [
+    ['교우 관계', '교우 관계 및 학급 생활 만족도를 함께 점검함.'],
+    ['학업 고민', '학업 고민과 과목별 학습 방법에 대해 구체적으로 이야기함.'],
+    ['진로 궁금증', '희망 진로와 관련된 궁금증을 질문하며 정보를 얻어감.'],
+    ['개인 고민', '개인적인 고민에 대해서도 편안하게 이야기를 나눔.'],
+    ['시험 준비', '다가오는 시험을 대비한 학습 계획을 함께 점검함.'],
+    ['생활 습관', '생활 습관과 시간 관리 방법에 대해 이야기함.'],
+    ['목표 설정', '앞으로의 학업 목표와 이를 위한 다짐에 대해 이야기함.']
+  ];
+  const CP_REACT = [
+    ['밝은 표정', '밝은 표정으로 근황을 전하며 안정적으로 학교생활을 하고 있음을 확인함.'],
+    ['진솔한 표현', '자신의 생각을 진솔하게 표현하며 적극적으로 상담에 임함.'],
+    ['조언 경청', '차분한 태도로 자신의 상황을 설명하고 조언을 경청함.'],
+    ['실천 의지', '스스로 목표를 점검하며 실천 의지를 다지는 모습을 보임.'],
+    ['아쉬움·개선 의지', '결과에 대한 아쉬움을 솔직하게 드러내며 개선하려는 의지를 보임.'],
+    ['성실·책임감', '평소 맡은 역할에 책임감 있게 임하며 성실한 생활 태도를 유지하고 있음을 확인함.'],
+    ['자기주도', '자기주도적으로 학습 계획을 세우고 실천하려는 태도가 돋보임.'],
+    ['배려·원만', '또래 관계에서 배려심을 발휘하며 원만하게 어울리고 있음을 확인함.']
+  ];
+  const CP_CLOSE = ['이후 실천 계획을 함께 세우고 다음 상담을 기약함.', '상담 내용을 바탕으로 이후 생활 지도에 참고하기로 함.', '필요한 경우 추가 상담을 이어가기로 함.', '지속적인 관찰과 격려가 필요함을 확인함.', '담임과 지속적으로 소통하며 학교생활을 이어가기로 함.'];
+  const hasBatchim = w => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? (c - 0xAC00) % 28 !== 0 : false; };
+  const josa = (w, a, b) => w + (hasBatchim(w) ? a : b);
+  function cpOpen(cat, topic, seed) {
+    const pool = CP_OPEN[cat] || CP_OPEN['기초상담'];
+    let w = '';
+    return pool[seed % pool.length]
+      .replace(/\{T\|([^}]*)\}/g, (m0, def) => { w = topic ? topic : def; return topic ? `'${topic}'` : def; })
+      .replace(/\{을\}/g, () => (hasBatchim(w) ? '을' : '를'));
+  }
+  function cpQuotes(note, who) {
+    const out = []; const re = /["“]([^"”]{2,60})["”]/g; let m;
+    while ((m = re.exec(String(note || ''))) && out.length < 2) out.push(`${who === 'par' ? '학부모는' : '학생은'} "${m[1].trim()}"라고 말함.`);
+    return out;
+  }
+  const cpList = ts => { const q = ts.map(t => `'${String(t).replace(/[.。]$/, '')}'`); const last = ts[ts.length - 1].replace(/[.。]$/, ''); return { q: q.join(', '), jo: hasBatchim(last) ? '을' : '를' }; };
+  function cpPromises(prs) {
+    const out = [];
+    const todo = prs.filter(x => !x.done).map(x => x.t), done = prs.filter(x => x.done).map(x => x.t);
+    if (done.length) { const l = cpList(done); out.push(`지난 상담에서 정한 ${l.q}${l.jo} 실천했음을 함께 확인함.`); }
+    if (todo.length) { const l = cpList(todo); out.push(`${l.q}${l.jo} 실천하기로 함께 약속함.`); }
+    return out;
+  }
+  // mids: [{s, k}] — 앞에서부터 우선순위(길이가 짧으면 앞쪽만 씀), 화면에 놓일 때는 k 순서(상담 내용 → 학생 말 → 모습 → 약속)
+  function cpBuild(p) {
+    const mids = p.mids.slice(0, p.used).map(x => (typeof x === 'string' ? { s: x, k: 2 } : x)).sort((a, b) => a.k - b.k).map(x => x.s);
+    return [p.open, ...mids, p.close].join(' ');
+  }
+  function cpFit(p, lenKey) {
+    const L = LENS[lenKey] || LENS.m;
+    let used = 1;
+    while (used < p.mids.length && cpBuild(Object.assign({}, p, { used: used + 1 })).length <= L.max) used++;
+    p.used = Math.min(used, p.mids.length);
+    return p;
+  }
+  function cpParts(f, seed) {
+    const m = f.m || {};
+    const talk = [...document.querySelectorAll('#nugaCpTalk .cp-on')].map(b => CP_TALK[+b.dataset.i][1]);
+    const react = [...document.querySelectorAll('#nugaCpReact .cp-on')].map(b => CP_REACT[+b.dataset.i][1]);
+    const q = cpQuotes(m.note, m.who).map(s => ({ s, k: 1 })), pr = cpPromises(m.promises || []).map(s => ({ s, k: 3 }));
+    const tk = talk.map(s => ({ s, k: 0 })), rc = react.map(s => ({ s, k: 2 }));
+    // 우선순위: 학생 말 1개 → 고른 상담 내용 1개 → 약속 → 고른 모습 1개 → 나머지
+    const pri = [q[0], tk[0], pr[pr.length - 1], rc[0], pr.length > 1 ? pr[0] : null, ...tk.slice(1), ...rc.slice(1), ...q.slice(1)].filter(Boolean);
+    const mids = pri;
+    // 고른 게 모자라면 모습 문장을 학생마다 다르게 채워 둠 (늘리기용)
+    for (let k = 0; mids.length < 6 && k < CP_REACT.length; k++) { const s = CP_REACT[(seed + k * 3) % CP_REACT.length][1]; if (!mids.some(x => x.s === s)) mids.push({ s, k: 2 }); }
+    return { open: cpOpen(f.cat, f.topic, seed), mids, used: 1, close: CP_CLOSE[(seed * 7 + 3) % CP_CLOSE.length], seed, cat: f.cat, topic: f.topic };
+  }
+  const cpSeed = () => { const n = parseInt(selectedStudent && selectedStudent.num) || 0; return n + semList(nList()).length * 7; };
+  window.nugaCpToggle = function (el) { el.classList.toggle('cp-on'); const on = el.classList.contains('cp-on'); el.style.borderColor = on ? '#7c5cbf' : '#ddd'; el.style.background = on ? '#f4f0ff' : '#fff'; el.style.color = on ? '#5e40a6' : 'var(--text2)'; };
+  window.nugaMakeCompose = function () {
+    if (!selectedStudent) return;
+    const f = formVals();
+    const parts = cpFit(cpParts(f, cpSeed()), f.len);
+    const text = cpBuild(parts);
+    addEntry({ cat: f.cat + (f.topic ? '-' + f.topic : ''), date: (f.m && f.m.d) || isoOf(new Date()), time: f.time, text, src: f.m ? f.m.ts || '' : '', parts });
+    showToast(`누가기록을 만들었어요 (${text.length}자). 읽어 보고 고쳐 주세요 🧩`, 'success');
+  };
+  // 키 없이 길이 조절 · 다른 문장: parts가 있는 기록만
+  function cpAdjust(id, fn) {
+    const arr = nList(), y = arr.find(z => z.id === id); if (!y || !y.parts) return false;
+    if (y.text !== cpBuild(y.parts) && !confirm('직접 고친 내용이 있어요. 문장을 다시 조합하면 고친 내용이 사라져요. 계속할까요?')) return true;
+    y.prev = y.text; fn(y.parts); y.text = cpBuild(y.parts); nSetList(arr); nugaRender();
+    const b = document.getElementById('nugaBox'); if (b) b.open = true;
+    showToast(`${String(y.prev).length}자 → ${y.text.length}자`, 'success');
+    return true;
+  }
+  window.nugaShuffle = function (id) {
+    cpAdjust(id, p => {
+      p.seed = (p.seed || 0) + 1;
+      p.open = cpOpen(p.cat, p.topic, p.seed);
+      p.close = CP_CLOSE[(p.seed * 7 + 3) % CP_CLOSE.length];
+    });
+  };
+
   // ── ✂️ 줄이기 · ➕ 늘리기 (같은 내용 유지, 길이만 조절) ──
   window.nugaResize = async function (id, dir) {
+    if (cpAdjust(id, p => { p.used = dir < 0 ? Math.max(1, p.used - 1) : Math.min(p.mids.length, p.used + 1); })) return;   // 🧩 조합 기록은 키 없이
     if (!apiKey) { showToast('API 키를 먼저 설정해주세요 🔑', 'error'); document.getElementById('apiPanel')?.classList.add('open'); return; }
     const x = nList().find(y => y.id === id); if (!x || !x.text) return;
     const cur = x.text.length;
