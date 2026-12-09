@@ -19724,6 +19724,23 @@ function poolPick(g){
   return "\n  ▶ 이 학생 글에서는 아래 말 중에서 골라 씀 (같은 반 다른 학생이 덜 쓴 말을 골라 둠. 같은 뜻이 필요하면 이 말들처럼 비슷한 다른 말로 바꿔 씀)\n"+lines.join("\n")
     +(avoid.length?"\n  ▶ 같은 반에서 이미 많이 쓴 말이라 피함: "+avoid.slice(0,8).join(", "):"");
 }
+/* 반에서 3번 넘게 쓴 말 찾기 (코드 확인용, 아래 '상·중 반복 말 고치기'가 씀): 글 t에 들어 있는 많이 쓴 말과, 같은 칸의 덜 쓴 대신할 말 */
+window._gPoolOverused=function(g,t){
+  var P=POOL[g];if(!P)return [];
+  var txt="";try{var cd=getClsData(activeClass);(cd.list||[]).slice(0,cd.count||40).forEach(function(s,i){if(i!==selStu&&s&&s.result)txt+=" "+String(s.result).replace(/\*\*/g,"");});}catch(e){}
+  function cnt(src,k){var n=0,at=0;if(!k)return 0;while((at=src.indexOf(k,at))>=0){n++;at+=k.length;}return n;}
+  var me=String(t||"").replace(/\*\*/g,""),out=[];
+  P.forEach(function(slot){
+    var arr=slot[1].map(function(p){var k=poolKey(p);return {p:p,k:k,n:cnt(txt,k)};});
+    arr.forEach(function(x){
+      if(x.k&&x.n>=3&&cnt(me,x.k)>0){
+        var alt=arr.filter(function(y){return y.k&&y.k!==x.k&&y.n<3&&cnt(me,y.k)===0;}).sort(function(a,b){return a.n-b.n||Math.random()-0.5;}).slice(0,3).map(function(y){return y.p;});
+        if(alt.length)out.push({word:x.k,slot:slot[0],alts:alt});
+      }
+    });
+  });
+  return out;
+};
 var _poolMemo={}; /* 한 학생을 만드는 동안(작성·검토·마무리)은 같은 고른 말을 씀 */
 ["상","중"].forEach(function(g){var base=GRADE[g];Object.defineProperty(GRADE,g,{configurable:true,enumerable:true,get:function(){var a="",k="";try{k=g+"|"+activeClass+"|"+selStu;var m=_poolMemo[k];if(m&&Date.now()-m.t<120000)a=m.a;else{a=poolPick(g);_poolMemo={};_poolMemo[k]={a:a,t:Date.now()};}}catch(e){}return base+a;},set:function(v){base=v;}});});
 BAN.상=new RegExp("탁월|비약적|확신|"+NEG_WORDS);
@@ -21138,6 +21155,44 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var b=closer(ov);if(!b)return;
     try{b.click();}catch(x){}
   },true);
+})();
+</script>
+<!-- ══ [상·중 반복 말 고치기] (추가만, 2026-12-09) 교과 상·중: 같은 반에서 이미 3번 넘게 쓴 말이 새 글에 또 들어가면 코드가 찾아서, 그 문장만 같은 칸의 덜 쓴 비슷한 말로 mini가 바꿈 (못 바꾸면 원래 글 그대로) ══ -->
+<script>
+(function(){
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  var TOKEN="[[독서탐구고정문장]]";
+  async function fixRepeat(ask,text,info,g){
+    var ov=typeof window._gPoolOverused==="function"?window._gPoolOverused(g,text):[];if(!ov.length)return text;
+    var ss=split(text),idx=[];
+    ss.forEach(function(x,i){var y=x.replace(/\*\*/g,"");if(x.indexOf(TOKEN)<0&&ov.some(function(o){return y.indexOf(o.word)>=0;}))idx.push(i);});
+    if(!idx.length)return text;
+    var sys="당신은 고등학교 수학 교사입니다. 생활기록부 수학 세특의 몇 문장에서, 같은 반 다른 학생 글에 이미 여러 번 쓰인 말만 비슷한 다른 말로 바꿉니다.\n"
+      +"- 바꿀 말과 대신 쓸 말:\n"+ov.map(function(o){return "  · '"+o.word+"' → "+o.alts.map(function(a){return "'"+a+"'";}).join(" 또는 ")+" (뜻이 맞는 것 하나, 문장에 맞게 어미만 다듬어도 됨)";}).join("\n")+"\n"
+      +"- 그 말 말고는 사실·내용·**굵게**·문장 길이를 그대로 둠. 새 사실 금지, 종결은 ~함·~임·~음\n"+(info.extra?info.extra+"\n":"")
+      +"\n## 출력 (JSON 하나만)\n{\"문장\": [\"바꾼 문장1\", \"바꾼 문장2\"]} — 받은 문장 순서·개수 그대로";
+    try{
+      var d=await ask([{role:"system",content:sys},{role:"user",content:idx.map(function(i,k){return (k+1)+". "+ss[i];}).join("\n")}],{temperature:0.3,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+      var arr=J["문장"];if(!Array.isArray(arr)||arr.length!==idx.length)return text;
+      var nss=ss.slice();
+      for(var k=0;k<idx.length;k++){
+        var nv=String(arr[k]||"").trim().replace(/^\d+\.\s*/,"");if(nv&&!/[.]$/.test(nv))nv+=".";
+        var old=ss[idx[k]];
+        if(!nv||split(nv).length!==1||nv.length<old.length*0.7||nv.length>old.length*1.3)continue;
+        if(typeof info.ok==="function"&&!info.ok(nv))continue;
+        var before=ov.filter(function(o){return old.replace(/\*\*/g,"").indexOf(o.word)>=0;}).length,after=ov.filter(function(o){return nv.replace(/\*\*/g,"").indexOf(o.word)>=0;}).length;
+        if(after<before)nss[idx[k]]=nv;
+      }
+      return nss.join(" ");
+    }catch(e){return text;}
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var i=info||{},m=/등급 \[(상|중)\]/.exec(String(i.extra||""));
+    if(m&&String(i.what||"").indexOf("과목세부능력")>=0){try{text=await fixRepeat(ask,text,i,m[1]);}catch(e){}}
+    return typeof _lf==="function"?_lf.call(this,ask,text,info):text;
+  };
 })();
 </script>
 <!-- ══ [⭐ 최최상 표시] (추가만, 2026-12-09) 등급 보드 최상 칸 학생 옆 ☆ → ⭐ (학생.topStar 저장, 동기화됨)
