@@ -116,6 +116,8 @@ function doPost(e) {
     } else if (data.type === 'updateKing') {
       updateKingRecord(ss, data);
     } else if (data.type === 'setClosed') {
+      const ga = adminGuard(data);   // [추가] 마감 ON/OFF는 관리자 암호가 맞을 때만
+      if (ga) return ContentService.createTextOutput(JSON.stringify(ga)).setMimeType(ContentService.MimeType.JSON);
       setSetting(ss, 'isClosed', data.isClosed ? 'true' : 'false');
       setSetting(ss, 'closedAt', data.isClosed ? new Date().toISOString() : '');
     } else if (data.type === 'plan') {
@@ -140,6 +142,8 @@ function doPost(e) {
     } else if (data.type === 'adminResetPin') {
       return ContentService.createTextOutput(JSON.stringify(adminResetPin(ss, data))).setMimeType(ContentService.MimeType.JSON);
     } else if (data.type === 'clearAllData') {
+      const gc = adminGuard(data);   // [추가] 전체 초기화는 관리자 암호가 맞을 때만
+      if (gc) return ContentService.createTextOutput(JSON.stringify(gc)).setMimeType(ContentService.MimeType.JSON);
       clearAllData(ss);
     } else {
       writeMemberRecord(ss, data);
@@ -988,6 +992,12 @@ function adminFail() {
   const c = CacheService.getScriptCache();
   c.put('adm_fail', String(Number(c.get('adm_fail') || 0) + 1), 600);
   Utilities.sleep(1500);
+}
+/* [추가] 관리자 전용 요청 확인: 통과하면 null, 막히면 { status:'auth', message } */
+function adminGuard(d) {
+  if (!ADMIN_PW) return { status: 'auth', message: '관리자 암호가 아직 없어요. GAS 프로젝트 설정(⚙️) > 스크립트 속성에 ADMIN_PW를 넣어 주세요.' };
+  if (String(d.pw || '') !== ADMIN_PW) { adminFail(); return { status: 'auth', message: '관리자 암호가 달라요.' }; }
+  return null;
 }
 function adminLockedOut() {
   return Number(CacheService.getScriptCache().get('adm_fail') || 0) >= ADMIN_MAX_FAIL;

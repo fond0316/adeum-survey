@@ -1524,21 +1524,19 @@ async function setClosedState(isClosed) {
   const msg = isClosed
     ? '정말 마감할까요? 학생들이 제출할 수 없게 돼요.'
     : '마감을 해제할까요? 학생들이 다시 제출할 수 있어요.';
+  const apw = adminPwNow();   // [추가] 관리자 암호를 같이 보내요
+  if (!apw) { showToast('🔑 관리자 암호가 필요해요. 연결 설정의 "관리자 암호"를 입력해 주세요'); hubPwNeed(); return; }
   if (!confirm(msg)) return;
   document.getElementById('loadingOverlay').classList.add('show');
   try {
-    await fetch(GAS_URL, {
-      method: 'POST',
-      headers: {'Content-Type':'text/plain'},
-      body: JSON.stringify({ type: 'setClosed', isClosed }),
-      mode: 'no-cors'
-    });
-    // UI 즉시 업데이트 (no-cors라 응답 못 읽음)
+    const res = await postGASRead({ type: 'setClosed', isClosed, pw: apw });   // [변경] 응답을 확인해요 (실패하면 성공으로 안 보여요)
+    if (res && res.status === 'auth') { showToast('🔒 ' + (res.message || '관리자 암호가 달라요.')); hubPwNeed(); return; }
+    if (!res || res.status !== 'ok') { showToast('⚠️ 저장하지 못했어요: ' + ((res && res.message) || '다시 시도해 주세요')); return; }
     updateAdminCloseUI(isClosed);
     appIsClosed = isClosed;
     showToast(isClosed ? '🔒 마감 완료!' : '🔓 마감 해제 완료!');
   } catch(e) {
-    showToast('⚠️ 오류가 발생했어요');
+    showToast('⚠️ 연결에 실패했어요. 인터넷과 GAS "수정 배포" 상태를 확인해 주세요');
   } finally {
     document.getElementById('loadingOverlay').classList.remove('show');
   }
@@ -1567,19 +1565,18 @@ async function confirmClearAll() {
   if (!first) return;
   const second = confirm('정말 확실한가요? 이 작업은 취소할 수 없어요.\n\n[확인]을 누르면 즉시 삭제됩니다.');
   if (!second) return;
+  const apw = adminPwNow();   // [추가] 관리자 암호를 같이 보내요
+  if (!apw) { showToast('🔑 관리자 암호가 필요해요. 연결 설정의 "관리자 암호"를 입력해 주세요'); hubPwNeed(); return; }
   document.getElementById('loadingOverlay').classList.add('show');
   try {
-    await fetch(GAS_URL, {
-      method: 'POST',
-      headers: {'Content-Type':'text/plain'},
-      body: JSON.stringify({ type: 'clearAllData' }),
-      mode: 'no-cors'
-    });
-    showToast('🗑️ 초기화 요청을 보냈어요! 시트를 확인해 주세요.');
+    const res = await postGASRead({ type: 'clearAllData', pw: apw });   // [변경] 응답을 확인해요
+    if (res && res.status === 'auth') { showToast('🔒 ' + (res.message || '관리자 암호가 달라요.') + ' 삭제하지 않았어요.'); hubPwNeed(); return; }
+    if (!res || res.status !== 'ok') { showToast('⚠️ 초기화하지 못했어요: ' + ((res && res.message) || '다시 시도해 주세요')); return; }
+    showToast('🗑️ 전체 초기화했어요.');
     adminData = [];
     renderAdminData();
   } catch(e) {
-    showToast('⚠️ 오류가 발생했어요');
+    showToast('⚠️ 연결에 실패했어요. 인터넷과 GAS "수정 배포" 상태를 확인해 주세요');
   } finally {
     document.getElementById('loadingOverlay').classList.remove('show');
   }
@@ -1898,12 +1895,8 @@ async function saveMyRecordEdit() {
 
   document.getElementById('loadingOverlay').classList.add('show');
   try {
-    await fetch(GAS_URL, {
-      method: 'POST',
-      headers: {'Content-Type':'text/plain'},
-      body: JSON.stringify(payload),
-      mode: 'no-cors'
-    });
+    const res = await postGASRead(payload);   // [변경] 응답을 확인해요 (마감·오류면 저장됐다고 안 보여요)
+    if (!res || res.status !== 'ok') { showToast('⚠️ 저장하지 못했어요: ' + ((res && res.message) || '다시 시도해 주세요')); return; }
     showToast('✅ 수정이 저장되었어요!');
     // 수정 내용 로컬 반영
     const updated = { ...rec,
@@ -4030,6 +4023,12 @@ function hubPwRestore(){
   const el = document.getElementById('hubSrvPw');
   if(!el || el.value) return;
   try{ el.value = sessionStorage.getItem(HUB_PW_KEY) || ''; }catch(e){}
+}
+/* [추가] 관리자 전용 요청에 보낼 암호: 연결 설정 칸 → 없으면 로그인 때 기억한 값 */
+function adminPwNow(){
+  const v = hubGetPw();
+  if(v) return v;
+  try{ return sessionStorage.getItem(HUB_PW_KEY) || ''; }catch(e){ return ''; }
 }
 function hubGetPw(){
   const el = document.getElementById('hubSrvPw');
