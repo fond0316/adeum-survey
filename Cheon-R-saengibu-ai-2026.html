@@ -21375,6 +21375,75 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   if(typeof o==="function")window.gRenderSurveySection=function(){var r=o.apply(this,arguments);try{deco();}catch(e){}return r;};
 })();
 </script>
+<!-- ══ [교과 마지막 분량·주제 중복 확인] (추가만, 2026-12-09) 교과 mini 모든 단계가 끝난 뒤 코드가 NEIS 바이트를 다시 잼
+   - 목표(바이트 목표 ±10%)보다 길거나, 독서 고정문장에 있는 탐구 주제를 본문에서 또 말하면 → mini에게 '줄이기' 한 가지만 시킴 (최대 2번)
+   - 줄인 글은 코드가 확인(바이트가 줄었는지·최소 분량·독서 자리·첫/마지막 문장 유지), 통과 못 하면 그 전 글
+   - 콘솔에 '[교과 mini] …' 한 줄로 결과를 남김 (Ctrl+Shift+J → 필터에 '교과 mini') ══ -->
+<script>
+(function(){
+  var TOKEN="[[독서탐구고정문장]]";
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  function plain(t){return String(t).replace(/\*\*/g,"");}
+  function fixed(){try{return (typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||"";}catch(e){return "";}}
+  function bytes(t){var x=plain(t),f=fixed();if(x.indexOf(TOKEN)>=0)x=x.split(TOKEN).join(f);return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+  function topic(){try{var a=(classActs.acts||[]).find(function(a){return a.type==="reading"&&a.on&&a.bookTitle&&a.bookTitle.trim();});return a?(extractReadingTopic(a.content)||""):"";}catch(e){return "";}}
+  function dupTopic(t){var tp=topic().replace(/[?？.]$/,"").trim();if(tp.length<6)return "";var body=plain(t).split(TOKEN).join(" ");var k=tp.slice(0,Math.min(12,tp.length));return body.indexOf(k)>=0?tp:"";}
+  async function guard(ask,text,info){
+    if(typeof window._gByteGoal!=="function")return {t:text,n:0};
+    var G=window._gByteGoal(),mnB=Math.round(G*0.9),mxB=Math.round(G*1.1),out=text,tries=0;
+    for(;tries<2;tries++){
+      var b=bytes(out),dup=dupTopic(out);
+      if(b<=mxB&&!dup)break;
+      var ss=split(out),first=ss[0],last=ss[ss.length-1];
+      var sys="당신은 생활기록부 문단을 다듬는 편집자입니다. 한 가지만 합니다: 글을 줄이기.\n"
+        +(b>mxB?"- 지금 NEIS "+b+"바이트 → "+mxB+"바이트 이하로 (한글 1자 ≈ 3바이트, 약 "+Math.ceil((b-mxB)/3)+"자 이상 줄이기). 단 "+mnB+"바이트보다 짧아지지 않게\n":"- 길이는 거의 그대로\n")
+        +(dup?"- 탐구 주제 '"+dup+"'는 "+TOKEN+" 문장이 이미 말함 → 본문에서 이 주제를 다시 말하는 구절(예: \"주제는 '…'로,\")은 빼고 바로 탐구 과정으로 이음\n":"")
+        +"- 빼는 순서: 같은 내용 되풀이 → 덜 중요한 꾸밈·설명 → 덜 중요한 문장. 첫 문장, 마지막 문장, "+TOKEN+"은 글자 하나도 바꾸지 말 것\n"
+        +"- 새 사실 금지, 문체(~함·~임·~음)와 **굵게** 유지\n\n## 출력\n완성된 문단만";
+      try{
+        var d=await ask([{role:"system",content:sys},{role:"user",content:out}],{temperature:0.2});
+        var nt=String(d.choices[0].message.content||"").trim().replace(/^\s*["“]|["”]\s*$/g,"");
+        if(!nt)break;
+        var nb=bytes(nt),ns=split(nt);
+        var ok=nt.split(TOKEN).length===out.split(TOKEN).length&&nb<b+(b>mxB?0:20)&&nb>=mnB*0.97&&ns.length>=2&&plain(ns[0])===plain(first)&&plain(ns[ns.length-1])===plain(last);
+        if(ok&&dup&&dupTopic(nt)&&nb>=b)ok=false;
+        if(typeof info.ok==="function"&&!info.ok(nt))ok=false;
+        if(!ok)break;
+        out=nt;
+      }catch(e){break;}
+    }
+    return {t:out,n:tries};
+  }
+  /* '~할 수 있음.'·'~기를 수 있음.'처럼 교사가 본 사실이 아닌 가능성 끝말 → 그 문장만 '~함' 꼴로 (코드가 찾고 mini는 끝말만) */
+  var CAN=/(수 있음|수 있었음|수 있게 됨)\.$/;
+  async function fixCan(ask,text,info){
+    var ss=split(text),idx=[];ss.forEach(function(x,i){if(x.indexOf(TOKEN)<0&&CAN.test(x))idx.push(i);});
+    if(!idx.length)return text;
+    try{
+      var d=await ask([{role:"system",content:"생활기록부 문장의 끝말만 고칩니다. '~할 수 있음', '~을 기를 수 있음'은 가능성 표현이라 생기부에 맞지 않음 → 교사가 본 사실로 끝나게 '~함', '~을 기름', '~하는 모습을 보임' 꼴로. 내용·**굵게**는 그대로, 새 사실 금지.\n\n## 출력 (JSON 하나만)\n{\"문장\": [\"고친 문장\", …]} — 받은 순서·개수 그대로"},{role:"user",content:idx.map(function(i,k){return (k+1)+". "+ss[i];}).join("\n")}],{temperature:0.2,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+      var arr=J["문장"];if(!Array.isArray(arr)||arr.length!==idx.length)return text;
+      idx.forEach(function(i,k){var v=String(arr[k]||"").trim().replace(/^\d+\.\s*/,"");if(v&&!/[.]$/.test(v))v+=".";
+        if(v&&!CAN.test(v)&&split(v).length===1&&v.length>=ss[i].length*0.7&&v.length<=ss[i].length*1.2&&(typeof info.ok!=="function"||info.ok(v)))ss[i]=v;});
+      return ss.join(" ");
+    }catch(e){return text;}
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+    var i=info||{};
+    if(String(i.what||"").indexOf("과목세부능력")<0)return r;
+    var g=(/등급 \[(최상|상|중|하|최하)\]/.exec(String(i.extra||""))||[])[1]||"?";
+    try{
+      try{r=await fixCan(ask,r,i);}catch(e){}
+      var b0=bytes(r),res=await guard(ask,r,i);
+      var G=typeof window._gByteGoal==="function"?window._gByteGoal():0;
+      console.log("[교과 mini] 등급 "+g+" · 마지막 확인 전 "+b0+"B → 최종 "+bytes(res.t)+"B (목표 "+Math.round(G*0.9)+"~"+Math.round(G*1.1)+"B)"+(res.n?" · 줄이기 "+res.n+"번":"")+(dupTopic(res.t)?" · ⚠️ 탐구 주제 중복 남음":""));
+      return res.t;
+    }catch(e){return r;}
+  };
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
