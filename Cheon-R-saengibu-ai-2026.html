@@ -21460,6 +21460,62 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   #g-gg-board div[style*="grid-template-columns"] > div:not(:first-child) > div > div{padding:5px 4px !important;gap:2px !important;}
 }
 </style>
+<!-- ══ [세특에 꼭 넣고 싶은 내용] (추가만, 2026-12-09) 교과: 학생 설문 '세특에 꼭 넣고 싶은 내용'이 적혀 있고 체크가 켜져 있으면, 모든 단계가 끝난 뒤(분량 확인 다음) 코드가 글에 들어갔는지 확인
+   - 빠졌으면 mini에게 '이 내용을 교사가 본 모습으로 한 문장 넣고 덜 중요한 문장을 줄여 분량 그대로' 한 가지만 → 코드 확인(들어갔는지·목표 바이트·첫/마지막 문장·독서 자리), 통과 못 하면 원래 글
+   - 콘솔: '[교과 mini] 꼭 넣을 내용 …' ══ -->
+<script>
+(function(){
+  var TOKEN="[[독서탐구고정문장]]",LABEL=/세특에\s*꼭\s*넣고\s*싶은/;
+  var STOP=/^(그리고|그래서|하지만|그러나|또한|정말|진짜|너무|많이|항상|그것|이것|저는|제가|나는|내가|있음|했음|하는|해서|하고|했다|있다|위해|대한|통해|같은|많은|에서|으로|부분|내용|생각|노력|보람|느낌|느낌을|느꼈|했고|하며)$/;
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  function plain(t){return String(t).replace(/\*\*/g,"");}
+  function fixed(){try{return (typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||"";}catch(e){return "";}}
+  function bytes(t){var x=plain(t),f=fixed();if(x.indexOf(TOKEN)>=0)x=x.split(TOKEN).join(f);return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+  function wish(){ /* 지금 학생의 '꼭 넣고 싶은 내용' (체크 켜진 것만) */
+    try{
+      var fd=gGetSurveyStudent();var m=(fd&&fd.items&&fd.items.math)||[];
+      var st=getClsData(activeClass).list[selStu];var sv=(st&&st.svChecked)||{};
+      for(var i=0;i<m.length;i++){if(LABEL.test(String(m[i].label||""))&&sv["g_math_"+i]!==false){var t=String(m[i].text||"").trim();if(t.replace(/\s/g,"").length>=8)return t;}}
+    }catch(e){}
+    return "";
+  }
+  function words(t){var seen={};return (String(t).match(/[가-힣A-Za-z0-9]{2,}/g)||[]).map(function(w){return w.replace(/(을|를|이|가|은|는|에|의|와|과|도|로|으로|에서|하고|해서|하며|했음|했고|함)$/,"");}).filter(function(w){if(w.length<2||STOP.test(w)||seen[w])return false;seen[w]=1;return true;});}
+  function cover(w,t){var ws=words(w);if(!ws.length)return 1;var x=plain(t).split(TOKEN).join(" "),h=0;ws.forEach(function(k){if(x.indexOf(k)>=0)h++;});return h/ws.length;}
+  async function addWish(ask,text,info,W){
+    var c0=cover(W,text);if(c0>=0.35)return {t:text,s:"이미 들어 있음"};
+    if(typeof window._gByteGoal!=="function")return {t:text,s:"목표 없음"};
+    var G=window._gByteGoal(),mnB=Math.round(G*0.9),mxB=Math.round(G*1.1);
+    var ss=split(text);if(ss.length<3)return {t:text,s:"글이 짧음"};
+    var first=ss[0],last=ss[ss.length-1];
+    var sys="당신은 고등학교 수학 교사입니다. 다 쓴 생활기록부 수학 세특에 [학생이 꼭 넣고 싶은 내용]을 한 문장으로 넣습니다. 이것 한 가지만 합니다.\n"
+      +"- 그 내용을 교사가 본 행동·활동으로 정리한 한 문장(40~80자)을 뜻이 맞는 자리(마지막 문장 앞)에 넣음. 학생의 감정·보람은 사실처럼 쓰지 말고 필요하면 '~음을 밝힘'으로 한 번만\n"
+      +"- 넣은 만큼 덜 중요한 꾸밈·설명을 줄여 전체를 NEIS "+mxB+"바이트 이하로 (지금 "+bytes(text)+"바이트, 한글 1자≈3바이트). "+mnB+"바이트보다 짧아지지 않게\n"
+      +"- 첫 문장, 마지막 문장, "+TOKEN+"은 글자 하나도 바꾸지 말 것. 새 사실 금지(학생 내용에 있는 것만), 문체 ~함·~임·~음, **굵게** 유지\n"+(info.extra?info.extra+"\n":"")
+      +"\n## 출력\n완성된 문단만";
+    for(var k=0;k<2;k++){
+      try{
+        var d=await ask([{role:"system",content:sys},{role:"user",content:"[학생이 꼭 넣고 싶은 내용]\n"+W+"\n\n[글]\n"+text}],{temperature:0.3});
+        var nt=String(d.choices[0].message.content||"").trim().replace(/^\s*["“]|["”]\s*$/g,"");if(!nt)continue;
+        var ns=split(nt),nb=bytes(nt);
+        if(nt.split(TOKEN).length!==text.split(TOKEN).length)continue;
+        if(plain(ns[0])!==plain(first)||plain(ns[ns.length-1])!==plain(last))continue;
+        if(nb>mxB||nb<Math.min(mnB*0.95,bytes(text)))continue;          /* 목표 넘으면 안 됨, 원래보다·최소보다 짧아지면 안 됨 */
+        if(cover(W,nt)<=c0+0.1)continue;
+        if(typeof info.ok==="function"&&!info.ok(nt))continue;
+        return {t:nt,s:"넣음 ("+bytes(text)+"B → "+nb+"B)"};
+      }catch(e){}
+    }
+    return {t:text,s:"못 넣음 — 원래 글 유지 (직접 확인 필요)"};
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+    var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
+    var W=wish();if(!W)return r;
+    try{var res=await addWish(ask,r,i,W);console.log("[교과 mini] 꼭 넣을 내용 · "+res.s);return res.t;}catch(e){return r;}
+  };
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
