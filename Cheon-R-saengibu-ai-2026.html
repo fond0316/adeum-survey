@@ -21333,6 +21333,48 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   };
 })();
 </script>
+<!-- ══ [설문 항목 반 전체 끄기] (추가만, 2026-12-09) 교과 '학생 설문 자료' 항목마다 [반 전체 끄기/켜기] 버튼: 같은 이름(라벨)의 항목을 이 반 학생 모두에서 한 번에 빼거나 넣음 (학생별 svChecked에 저장, 동기화됨) ══ -->
+<script>
+(function(){
+  function itemsOf(i){ /* i번 학생의 설문 항목 라벨 목록 */
+    var keep=selStu,out=[];
+    try{selStu=i;var fd=gGetSurveyStudent();var m=(fd&&fd.items&&fd.items.math)||[];out=m.map(function(x){return String(x.label||"");});}catch(e){}
+    selStu=keep;return out;
+  }
+  function plan(label){
+    var cd=getClsData(activeClass),n=Math.min(cd.count||0,(cd.list||[]).length),res=[];
+    for(var i=0;i<n;i++){var st=cd.list[i];if(!st)continue;var idx=itemsOf(i).indexOf(label);if(idx<0)continue;res.push({st:st,key:"g_math_"+idx});}
+    return res;
+  }
+  function allOff(label){var p=plan(label);return p.length>0&&p.every(function(x){return x.st.svChecked&&x.st.svChecked[x.key]===false;});}
+  window._gSvBulk=function(label){
+    if(typeof bulkRunning!=="undefined"&&bulkRunning)return;
+    var p=plan(label);if(!p.length)return;
+    var on=allOff(label); /* 모두 꺼져 있으면 켜기, 아니면 끄기 */
+    p.forEach(function(x){if(!x.st.svChecked)x.st.svChecked={};x.st.svChecked[x.key]=on;});
+    try{saveClassData();}catch(e){}
+    try{gRenderSurveySection();}catch(e){}
+    try{if(typeof showToast==="function")showToast((on?"✅ ":"🚫 ")+activeClass+" "+p.length+"명 '"+label+"' "+(on?"반영":"빼기"));}catch(e){}
+  };
+  function deco(){
+    var box=document.getElementById("g-survey-items");if(!box)return;
+    [].forEach.call(box.querySelectorAll("label"),function(lb){
+      var cb=lb.querySelector("input[type=checkbox]");if(!cb)return;
+      var m=/gToggleSurveyItem\('g_math_(\d+)'/.exec(cb.getAttribute("onchange")||"");if(!m)return;
+      var head=lb.querySelector("div > div");if(!head||head.querySelector(".sv-bulk"))return;
+      var labels=itemsOf(selStu),label=labels[+m[1]];if(label==null)return;
+      var b=document.createElement("button");b.type="button";b.className="sv-bulk";
+      b.textContent=allOff(label)?"반 전체 켜기":"반 전체 끄기";
+      b.title="이 항목을 "+activeClass+" 학생 모두에서 한 번에 "+(allOff(label)?"반영":"빼기");
+      b.style.cssText="float:right;margin-left:6px;font-size:10px;font-weight:700;padding:2px 8px;min-height:22px;border-radius:6px;border:1px solid #c4b5fd;background:white;color:#6d28d9;cursor:pointer;font-family:inherit;";
+      b.addEventListener("click",function(e){e.preventDefault();e.stopPropagation();window._gSvBulk(label);});
+      head.insertBefore(b,head.firstChild);
+    });
+  }
+  var o=window.gRenderSurveySection;
+  if(typeof o==="function")window.gRenderSurveySection=function(){var r=o.apply(this,arguments);try{deco();}catch(e){}return r;};
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
