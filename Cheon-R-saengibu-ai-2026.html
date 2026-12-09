@@ -21460,6 +21460,107 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   #g-gg-board div[style*="grid-template-columns"] > div:not(:first-child) > div > div{padding:5px 4px !important;gap:2px !important;}
 }
 </style>
+<!-- ══ [교과 분량 맞추기 2단계] (추가만, 2026-12-09) 마지막 확인 단계가 못 줄인 글(목표 +10% 초과)·탐구 주제 반복을 코드가 한 번 더 잡음
+   - 원인: 전체 문단을 mini에게 다시 쓰게 하면 첫/마지막 문장이 조금씩 바뀌어 코드 확인에서 전부 탈락 → 글이 그대로 남음
+   - 그래서 코드가 문장을 나눠 첫 문장·마지막 문장·독서 자리 문장은 잠그고, 가운데 문장만 mini에게 '합계 몇 바이트로 줄이기' 한 가지만 시킴 (최대 2번)
+   - 독서 고정문장과 겹치는 탐구 주제 구절은 코드가 먼저 직접 뺌 / 그래도 넘치면 코드가 가운데 문장 하나를 빼서 목표 안으로
+   - '꼭 넣을 내용' 단계보다 먼저 돌아서, 줄인 뒤 남은 자리에 그 내용이 들어갈 수 있음
+   - 콘솔: '[교과 mini] 분량 맞추기 2단계 …' ══ -->
+<script>
+(function(){
+  var TOKEN="[[독서탐구고정문장]]";
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  function plain(t){return String(t).replace(/\*\*/g,"");}
+  function fixed(){try{return (typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||"";}catch(e){return "";}}
+  function bytes(t){var x=plain(t),f=fixed();if(x.indexOf(TOKEN)>=0)x=x.split(TOKEN).join(f);return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+  function topic(){try{var a=(classActs.acts||[]).find(function(a){return a.type==="reading"&&a.on&&a.bookTitle&&a.bookTitle.trim();});return a?(extractReadingTopic(a.content)||""):"";}catch(e){return "";}}
+  function esc(s){return s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");}
+  /* 독서 고정문장이 이미 말한 탐구 주제를 본문에서 또 말하는 구절 → 코드가 직접 뺌 (뺀 뒤 문장이 너무 짧아지면 안 뺌) */
+  function dedup(text){
+    var tp=topic().split("\n")[0].replace(/[?？.]\s*$/,"").trim();if(tp.length<6)return {t:text,hit:false,left:false};
+    var core="['‘\"“]?"+esc(tp)+"[?？]?['’\"”]?";
+    var re=new RegExp("(?:(?:탐구\\s*)?주제(?:는|인|로|를)?\\s*)?"+core+"\\s*(?:을|를|라는|이라는|으로|로)?\\s*(?:주제(?:로|를|에 대해|에 대한|로 한)?\\s*)?(?:(?:탐구|조사|연구)(?:를|을)?\\s*)?(?:진행하며|진행하고|진행하여|진행해|수행하며|하며|하여|하고)?\\s*,?\\s*","g");
+    var ss=split(text),hit=false;
+    ss=ss.map(function(s){
+      if(!new RegExp(esc(tp.slice(0,Math.min(12,tp.length)))).test(plain(s)))return s;
+      var n=s.replace(re,"").replace(/\s{2,}/g," ").trim();
+      var rest=plain(n).split(TOKEN).join("").replace(/\s/g,"");
+      if(n!==s&&rest.length>=15&&/[.]$/.test(n)){hit=true;return n;}
+      return s;
+    });
+    var out=ss.join(" "),k=tp.slice(0,Math.min(12,tp.length));
+    return {t:out,hit:hit,left:plain(out).split(TOKEN).join(" ").indexOf(k)>=0};
+  }
+  /* 가운데 문장만 mini에게 줄이게 함 (첫·마지막·독서 자리 문장은 코드가 그대로 붙임) */
+  async function trimMid(ask,text,info,G,mnB,mxB,dupLeft){
+    var ss=split(text);if(ss.length<4)return {t:text,s:"문장이 적어 가운데 줄이기 생략"};
+    var mids=[];ss.forEach(function(s,i){if(i>0&&i<ss.length-1&&s.indexOf(TOKEN)<0)mids.push(i);});
+    if(!mids.length)return {t:text,s:"줄일 가운데 문장 없음"};
+    var b=bytes(text),midB=0;mids.forEach(function(i){midB+=bytes(ss[i])+1;});
+    var T=Math.max(60,midB-(b-G));
+    var tp=dupLeft?topic().split("\n")[0].replace(/[?？.]\s*$/,"").trim():"";
+    var sys="당신은 생활기록부 문단을 다듬는 편집자입니다. 받은 문장들(글의 가운데 부분)을 줄이는 것 한 가지만 합니다.\n"
+      +"- 지금 합계 NEIS "+midB+"바이트 → 합계 약 "+T+"바이트로 (한글 1자 ≈ 3바이트, 약 "+Math.ceil((midB-T)/3)+"자 줄이기)\n"
+      +"- 빼는 순서: 같은 내용 되풀이 → 덜 중요한 꾸밈·설명 → 덜 중요한 문장. 통째로 빼는 문장은 빈 문자열 \"\"\n"
+      +(tp?"- 탐구 주제 '"+tp+"'는 앞 문장이 이미 말함 → 이 주제를 다시 말하는 구절은 빼고 탐구 과정으로 바로 이음\n":"")
+      +"- 새 사실 금지, 문체 ~함·~임·~음, **굵게** 유지, 문장마다 마침표(.)로 끝\n"+(info.extra?info.extra+"\n":"")
+      +"\n## 출력 (JSON 하나만)\n{\"문장\": [\"줄인 문장 또는 빈 문자열\", …]} — 받은 순서·개수 그대로";
+    var cur=ss.slice(),why="";
+    for(var k=0;k<2;k++){
+      try{
+        var list=mids.map(function(i,n){return (n+1)+". "+cur[i];}).join("\n");
+        var d=await ask([{role:"system",content:sys},{role:"user",content:list}],{temperature:0.2,response_format:{type:"json_object"}});
+        var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){why="JSON 아님";continue;}
+        var arr=J["문장"];if(!Array.isArray(arr)||arr.length!==mids.length){why="문장 개수 다름";continue;}
+        var nx=cur.slice(),bad="";
+        mids.forEach(function(i,n){
+          var v=String(arr[n]==null?"":arr[n]).trim().replace(/^\d+\.\s*/,"");
+          if(!v){nx[i]="";return;}
+          if(!/[.]$/.test(v))v+=".";
+          if(v.indexOf(TOKEN)>=0||v.indexOf("[[")>=0)bad="독서 자리 글자 섞임";
+          if(/(했다|였다|이다|한다)\.$/.test(v))bad="'~다' 끝말";
+          if(typeof info.ok==="function"&&!info.ok(v))bad="등급 금지어";
+          nx[i]=v;
+        });
+        if(bad){why=bad;continue;}
+        var nt=nx.filter(Boolean).join(" "),nb=bytes(nt),cb=bytes(cur.filter(Boolean).join(" "));
+        if(nb<mnB){why="너무 짧아짐 ("+nb+"B)";continue;}
+        if(nb>=cb){why="안 줄어듦";continue;}
+        cur=nx;why="";
+        if(nb<=mxB)break;
+      }catch(e){why="요청 실패";}
+    }
+    var out=cur.filter(Boolean).join(" ");
+    return {t:out,s:(bytes(out)<b?"mini 가운데 줄이기 "+b+"B → "+bytes(out)+"B":"mini 가운데 줄이기 탈락"+(why?"("+why+")":""))};
+  }
+  /* 그래도 넘치면: 가운데 문장 하나를 빼서 목표 범위로 (목표에 가장 가까워지는 문장) */
+  function dropOne(text,G,mnB,mxB){
+    var ss=split(text),best=-1,bd=1e9;
+    for(var i=1;i<ss.length-1;i++){
+      if(ss[i].indexOf(TOKEN)>=0)continue;
+      var t=ss.slice(0,i).concat(ss.slice(i+1)).join(" "),nb=bytes(t);
+      if(nb>=mnB&&nb<=mxB&&Math.abs(nb-G)<bd){bd=Math.abs(nb-G);best=i;}
+    }
+    if(best<0)return null;
+    return {t:ss.slice(0,best).concat(ss.slice(best+1)).join(" "),cut:ss[best]};
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+    var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
+    if(typeof window._gByteGoal!=="function")return r;
+    try{
+      var G=window._gByteGoal(),mnB=Math.round(G*0.9),mxB=Math.round(G*1.1),b0=bytes(r),log=[];
+      var dd=dedup(r);if(dd.hit){r=dd.t;log.push("탐구 주제 반복 코드로 뺌");}
+      if(bytes(r)<=mxB&&!dd.left){if(log.length)console.log("[교과 mini] 분량 맞추기 2단계 · "+b0+"B → "+bytes(r)+"B · "+log.join(" · "));return r;}
+      if(bytes(r)>mxB||dd.left){var tm=await trimMid(ask,r,i,G,mnB,mxB,dd.left);r=tm.t;log.push(tm.s);}
+      if(bytes(r)>mxB){var dr=dropOne(r,G,mnB,mxB);if(dr){r=dr.t;log.push("그래도 넘쳐서 문장 1개 뺌: "+dr.cut.slice(0,30)+"…");}else log.push("⚠️ 아직 목표보다 김 — 직접 줄여 주세요");}
+      console.log("[교과 mini] 분량 맞추기 2단계 · "+b0+"B → "+bytes(r)+"B (목표 "+mnB+"~"+mxB+"B) · "+log.join(" · "));
+      return r;
+    }catch(e){return r;}
+  };
+})();
+</script>
 <!-- ══ [세특에 꼭 넣고 싶은 내용] (추가만, 2026-12-09) 교과: 학생 설문 '세특에 꼭 넣고 싶은 내용'이 적혀 있고 체크가 켜져 있으면, 모든 단계가 끝난 뒤(분량 확인 다음) 코드가 글에 들어갔는지 확인
    - 빠졌으면 mini에게 '이 내용을 교사가 본 모습으로 한 문장 넣고 덜 중요한 문장을 줄여 분량 그대로' 한 가지만 → 코드 확인(들어갔는지·목표 바이트·첫/마지막 문장·독서 자리), 통과 못 하면 원래 글
    - 콘솔: '[교과 mini] 꼭 넣을 내용 …' ══ -->
@@ -21513,6 +21614,57 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
     var W=wish();if(!W)return r;
     try{var res=await addWish(ask,r,i,W);console.log("[교과 mini] 꼭 넣을 내용 · "+res.s);return res.t;}catch(e){return r;}
+  };
+})();
+</script>
+<!-- ══ [교과 맞춤법 마지막 확인] (추가만, 2026-12-09) 교과 mini 모든 단계가 끝난 뒤 맨 마지막에 오타·맞춤법만 잡음 (예: 깨달고 → 깨닫고)
+   - ① 코드 사전: 자주 틀리는 말은 코드가 바로 고침 (mini 없이)
+   - ② mini에게 '틀린 말 → 바른 말' 짝만 받아 코드가 그 낱말만 바꿈 (문장 전체를 다시 쓰게 하지 않음)
+     · 바꾸는 조건: 글에 그대로 있는 말, 15자 이하, 길이 차이 2자 이하, 등급 금지어 안 생김, 독서 자리 안 건드림
+   - 콘솔: '[교과 mini] 맞춤법 …' ══ -->
+<script>
+(function(){
+  var TOKEN="[[독서탐구고정문장]]";
+  var DICT=[[/깨달고/g,"깨닫고"],[/깨달는/g,"깨닫는"],[/깨달지/g,"깨닫지"],[/깨닳/g,"깨달"],[/됬/g,"됐"],[/되요/g,"돼요"],[/몇일/g,"며칠"],[/몇 일/g,"며칠"],
+    [/금새/g,"금세"],[/역활/g,"역할"],[/희안/g,"희한"],[/일일히/g,"일일이"],[/틈틈히/g,"틈틈이"],[/꼼꼼이/g,"꼼꼼히"],[/깨끗히/g,"깨끗이"],[/곰곰히/g,"곰곰이"],
+    [/솔직이/g,"솔직히"],[/꾸준이/g,"꾸준히"],[/들어남/g,"드러남"],[/들어내/g,"드러내"],[/들어냄/g,"드러냄"],[/할려고/g,"하려고"],[/할려는/g,"하려는"],
+    [/어의없/g,"어이없"],[/문안하/g,"무난하"],[/왠만/g,"웬만"],[/오랫만/g,"오랜만"],[/설겆/g,"설거"],[/궁굼/g,"궁금"],[/짜집기/g,"짜깁기"],[/어떻해/g,"어떡해"],
+    [/않되/g,"안 되"],[/안되(?=[는었])/g,"안 되"],[/있슴/g,"있음"],[/없슴/g,"없음"],[/했슴/g,"했음"]];
+  function dict(t){var log=[],out=String(t);
+    DICT.forEach(function(p){if(p[0].source===p[1])return;var m=out.match(p[0]);if(m&&m[0]!==p[1]){log.push(m[0]+"→"+p[1]);out=out.replace(p[0],p[1]);}});
+    return {t:out,log:log};}
+  function diffOk(a,b){if(!a||!b||a===b)return false;if(a.length>15||Math.abs(a.length-b.length)>2)return false;
+    var same=0;for(var i=0;i<Math.min(a.length,b.length);i++)if(a[i]===b[i])same++;
+    var tail=0;for(var j=1;j<=Math.min(a.length,b.length);j++){if(a[a.length-j]===b[b.length-j])tail++;else break;}
+    return Math.max(same,tail)>=Math.min(a.length,b.length)-2&&a.indexOf("[[")<0&&b.indexOf("[[")<0;}
+  async function ai(ask,text,info){
+    var sys="당신은 맞춤법 검사기입니다. 생활기록부 문단에서 오타·맞춤법·활용 오류(예: 깨달고 → 깨닫고, 들어남 → 드러남)만 찾습니다.\n"
+      +"- 문체·표현·내용은 고치지 않음. 틀린 게 확실한 것만. 띄어쓰기는 뜻이 바뀌는 경우만\n"
+      +"- "+TOKEN+"은 건드리지 않음\n\n## 출력 (JSON 하나만)\n{\"고침\": [{\"틀린\": \"글에 있는 그대로의 낱말\", \"바른\": \"고친 낱말\"}]} — 없으면 {\"고침\": []}";
+    try{
+      var d=await ask([{role:"system",content:sys},{role:"user",content:text}],{temperature:0,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return {t:text,log:[]};}
+      var arr=Array.isArray(J["고침"])?J["고침"]:[],out=text,log=[];
+      arr.slice(0,8).forEach(function(x){
+        var a=String((x&&x["틀린"])||"").trim(),b=String((x&&x["바른"])||"").trim();
+        if(!diffOk(a,b)||out.indexOf(a)<0)return;
+        var nt=out.split(a).join(b);
+        if(typeof info.ok==="function"&&!info.ok(nt))return;
+        out=nt;log.push(a+"→"+b);
+      });
+      return {t:out,log:log};
+    }catch(e){return {t:text,log:[]};}
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+    var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
+    try{
+      var a=dict(r),b=await ai(ask,a.t,i),all=a.log.concat(b.log);
+      if(b.t.split(TOKEN).length!==r.split(TOKEN).length)return a.t;
+      console.log("[교과 mini] 맞춤법 · "+(all.length?all.join(", ")+" 고침":"고칠 것 없음"));
+      return b.t;
+    }catch(e){return r;}
   };
 })();
 </script>
