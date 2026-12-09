@@ -19725,6 +19725,16 @@ function poolPick(g){
     +(avoid.length?"\n  ▶ 같은 반에서 이미 많이 쓴 말이라 피함: "+avoid.slice(0,8).join(", "):"");
 }
 /* 반에서 3번 넘게 쓴 말 찾기 (코드 확인용, 아래 '상·중 반복 말 고치기'가 씀): 글 t에 들어 있는 많이 쓴 말과, 같은 칸의 덜 쓴 대신할 말 */
+/* '어휘 올리기' 단계용: 칸(slot) 하나에서 같은 반에 가장 덜 쓴 말 1개 (글 t에 이미 있는 말은 뺌) */
+window._gPoolPickOne=function(g,slotName,t){
+  var P=POOL[g];if(!P)return "";var slot=P.filter(function(x){return x[0]===slotName;})[0];if(!slot)return "";
+  var txt="";try{var cd=getClsData(activeClass);(cd.list||[]).slice(0,cd.count||40).forEach(function(s,i){if(i!==selStu&&s&&s.result)txt+=" "+String(s.result).replace(/\*\*/g,"");});}catch(e){}
+  var me=String(t||"").replace(/\*\*/g,"");
+  function cnt(src,k){var n=0,at=0;if(!k)return 0;while((at=src.indexOf(k,at))>=0){n++;at+=k.length;}return n;}
+  var arr=slot[1].map(function(p){var k=poolKey(p);return {p:p,n:cnt(txt,k),in:cnt(me,k)>0,r:Math.random()};}).filter(function(x){return !x.in;});
+  arr.sort(function(a,b){return a.n-b.n||a.r-b.r;});
+  return arr.length?arr[0].p:"";
+};
 window._gPoolOverused=function(g,t){
   var P=POOL[g];if(!P)return [];
   var txt="";try{var cd=getClsData(activeClass);(cd.list||[]).slice(0,cd.count||40).forEach(function(s,i){if(i!==selStu&&s&&s.result)txt+=" "+String(s.result).replace(/\*\*/g,"");});}catch(e){}
@@ -19742,7 +19752,23 @@ window._gPoolOverused=function(g,t){
   return out;
 };
 var _poolMemo={}; /* 한 학생을 만드는 동안(작성·검토·마무리)은 같은 고른 말을 씀 */
-["상","중"].forEach(function(g){var base=GRADE[g];Object.defineProperty(GRADE,g,{configurable:true,enumerable:true,get:function(){var a="",k="";try{k=g+"|"+activeClass+"|"+selStu;var m=_poolMemo[k];if(m&&Date.now()-m.t<120000)a=m.a;else{a=poolPick(g);_poolMemo={};_poolMemo[k]={a:a,t:Date.now()};}}catch(e){}return base+a;},set:function(v){base=v;}});});
+["상","중"].forEach(function(g){var base=GRADE[g];Object.defineProperty(GRADE,g,{configurable:true,enumerable:true,get:function(){return base;} /* ▶ 단어 목록은 작성 프롬프트에 넣지 않음 → 아래 '어휘 올리기' 단계에서 씀 (mini는 기본만) */,set:function(v){base=v;}});});
+/* 📚 최상·상 단어 모음집 (추가만, 2026-12-09): 작년 아듬샘 최상·상 세특 32편(1300B 넘는 글)에서 뽑은 수식어·역량 키워드·성품 → 학생마다 칸별 2개씩 코드가 골라 줌 (같은 반에 덜 쓴 말 먼저). 최상 고정 목록은 이 랜덤 목록으로 바꿈, '~역량을 발휘함'은 최상·상 글 전체 1번까지 허용 */
+POOL.최상=[["첫 문장 끝",["~하는 태도가 인상적임","~하는 점이 탁월함","~하는 자기주도적 태도가 뛰어남","~하려는 성실함이 돋보임","~하는 자세가 매우 우수함"]],
+  ["수식어",["탁월한","뛰어난","정교한","깊이 있는","엄밀한","독창적인","구조적으로","통합적으로"]],
+  ["역량 키워드",["통찰력","비판력","응용력","융합적 사고력","분석적 사고력","학문적 엄밀함","수학적 모델링 역량","~을 해석하는 안목"]],
+  ["성품",["학습 분위기를 고양하는 리더십","팀을 이끄는 리더십","자기주도적 면모"]],
+  ["탐구 동사",["규명함","정밀하게 분석함","구조화함","재정립함","모델링함","수학적으로 증명함","검증함"]],
+  ["마무리",["향후 학문적 성취가 더욱 기대됨","~할 잠재력이 매우 큼","~으로 이어질 것으로 기대됨"]]];
+POOL.상.push(["역량 키워드",["수학적 사고력","집중력","추론 역량","문제 해결 능력","협력적 의사소통 능력","구조적 이해"]],["성품",["성실함","꾸준함","자기주도적 태도","협업 태도"]]);
+/* 🧩 '어휘 올리기'용 구절 (꾸밈말+동사 짝 — 어울리지 않는 조합이 생기지 않게, 아듬샘 확정 2026-12-09) */
+POOL.최상.push(["구절·탐구",["정교하게 탐구함","깊이 있게 분석함","구조적으로 규명함","수학적으로 증명함","다각도로 검토함"]],["구절·이해",["개념의 본질을 꿰뚫어 이해함","엄밀히 구분함","명확히 이해함"]],["구절·역량",["탁월한 통찰력을 보임","융합적 사고력을 발휘함","뛰어난 응용력을 보임","학문적 엄밀함이 돋보임"]],["구절·성품",["학습 분위기를 이끄는 리더십을 보임","높은 집중력으로 ~함","자기주도적 면모가 돋보임"]]);
+POOL.상.push(["구절·탐구",["논리적으로 분석함","체계적으로 정리함","집중력 있게 분석함","꼼꼼하게 검토함","단계적으로 해결함"]],["구절·역량",["수학적 사고력을 보임","추론 역량이 돋보임","협력적으로 소통함","구조적으로 이해함"]]);
+POOL.중.push(["구절·탐구",["꾸준히 익힘","차근차근 정리함","성실하게 풀어 봄","빠짐없이 확인함"]]);
+var CAP1=" '~역량을 발휘함'은 글 전체에서 1번까지 써도 됨 (위 '역량 꼬리표 금지'보다 이 규칙이 우선, 두 번 이상은 금지).";
+GRADE.상="- 등급 [상]: 적극성·논리성 어휘 — '적극적으로', '논리적으로', '체계적으로', '정확하게', '주도적으로'. 첫 문장 끝은 '돋보임' 등. '탁월함', '비약적', '확신함', '독창적' 같은 최상급 어휘 금지. 마무리는 '~할 잠재력이 큼', '~할 것으로 기대됨' 수준."+CAP1+NEG_RULE;
+_G_TOP="- 등급 [최상]: 가장 강한 어휘 수준. 첫 문장 끝은 '인상적임/뛰어남/탁월함' 등. 비판·성찰·리더십은 재료에 근거 있을 때만. 마무리는 [강점]을 짚어 기대·잠재력 수준 ('확신함', '확고한 믿음', '독보적 인재' 같은 가장 센 마무리는 쓰지 않음)."+CAP1+NEG_RULE;
+Object.defineProperty(GRADE,"최상",{configurable:true,enumerable:true,get:function(){return _G_TOP+(window._topStarNow?_G_STAR:"");},set:function(v){_G_TOP=v;}});
 BAN.상=new RegExp("탁월|비약적|확신|"+NEG_WORDS);
 BAN.중=new RegExp(BAN.중.source+"|돋보|깊이 있|깊이있|주도적|비판적|확신|"+NEG_WORDS);
 BAN.하=new RegExp(BAN.하.source+"|깊이 있|깊이있|논리적으로|체계적으로|자신감|유용함|결론을 도출|발전할|발전시|발전하|더욱 발전|잠재력|가능성|기대|"+NEG_WORDS);
@@ -21189,7 +21215,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   }
   var _lf=window._miniLastFix;
   window._miniLastFix=async function(ask,text,info){
-    var i=info||{},m=/등급 \[(상|중)\]/.exec(String(i.extra||""));
+    var i=info||{},m=/등급 \[(최상|상|중)\]/.exec(String(i.extra||""));
     if(m&&String(i.what||"").indexOf("과목세부능력")>=0){try{text=await fixRepeat(ask,text,i,m[1]);}catch(e){}}
     return typeof _lf==="function"?_lf.call(this,ask,text,info):text;
   };
@@ -21243,6 +21269,68 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     if(hd&&!col.querySelector(".gg-star-tip")){var t=document.createElement("div");t.className="gg-star-tip";t.style.cssText="font-size:10px;color:#6b7280;font-weight:400;margin-top:-2px;";t.textContent="☆ 누르면 ⭐최최상 (반에 1명 정도)";hd.insertAdjacentElement("afterend",t);}
   }
   setInterval(function(){try{deco(false);}catch(e){}},700);
+})();
+</script>
+<!-- ══ [어휘 올리기] (추가만, 2026-12-09) 교과 최상·상·중: 작성 프롬프트는 기본만 → 글이 나온 뒤 코드가 어휘집(같은 반에 덜 쓴 말)에서 2~4개 고르고, mini는 '이 말만 자연스럽게 넣기' 한 가지 일만 → 코드가 검증(문장 수·길이·내용·금지어), 통과 못 하면 원래 글
+   - 순서: 어휘 올리기 → (⭐확신 마무리 보존) → 반복 말 고치기 → 하·최하 마무리 → 마지막 문장 검사 ══ -->
+<script>
+(function(){
+  var TOKEN="[[독서탐구고정문장]]";
+  var PLAN={최상:["구절·탐구","구절·이해","구절·역량","구절·성품"],상:["구절·탐구","구절·역량"],중:["구절·탐구"]};
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  function bg(x){x=String(x).replace(/\*\*/g,"").replace(/\s/g,"");var o={},n=0;for(var i=0;i<x.length-1;i++){if(!o[x.substr(i,2)]){o[x.substr(i,2)]=1;n++;}}return {o:o,n:n};}
+  function cover(a,b){var A=bg(a),B=bg(b),k,h=0;if(!A.n)return 1;for(k in A.o)if(B.o[k])h++;return h/A.n;}
+  function plain(t){return String(t).replace(/\*\*/g,"");}
+  function key(p){var w=String(p).replace(/~[가-힣]*/g," ").replace(/\s+/g," ").trim().split(" ").filter(function(x){return x&&!/^(것으로|기대됨|모습이|태도가|태도를|보임|는|한|할|을|를|이|으로)$/.test(x);});if(w.length>1&&/(함|임|음|됨)$/.test(w[w.length-1]))w.pop();return w.slice(0,2).join(" ");} /* 구절 끝 서술어는 활용될 수 있어 빼고 셈 ('증명함'→'증명하고') */
+  async function enrich(ask,text,info,g){
+    if(typeof window._gPoolPickOne!=="function")return text;
+    var words=[];(PLAN[g]||[]).forEach(function(sl){var w=window._gPoolPickOne(g,sl,text);if(w)words.push({slot:sl,w:w});});
+    if(!words.length)return text;
+    var ss=split(text);if(ss.length<2)return text;
+    var sys="당신은 고등학교 수학 교사입니다. 다 쓴 생활기록부 수학 세특에 아래 [넣을 구절]만 자연스럽게 넣습니다. 이것 한 가지만 합니다.\n"
+      +"- [넣을 구절]마다 뜻이 맞는 문장 한 곳에 1번씩. 그 문장의 평범한 서술어·표현(예: '탐구함', '분석함', '이해함', '정리함')을 구절로 바꾸는 방식으로 (글 길이는 거의 그대로). '~'는 그 문장 내용으로 채움\n"
+      +"- 리더십·협업·소통 같은 말은 친구·조별·발표 장면이 있는 문장에만. 맞는 문장이 없거나 어색하면 그 말은 넣지 않고 건너뜀\n"
+      +"- 말과 서술어가 어울려야 함: '집요하게 이해함'처럼 어울리지 않는 조합 금지, '집요하게 탐구함', '정교하게 분석함'처럼 어울리는 동사 옆에만. 넣은 뒤 소리 내어 읽었을 때 어색하면 넣지 않음\n"
+      +"- 그 밖의 사실·내용·문장 순서·문장 개수·**굵게**·"+TOKEN+" 는 그대로. 새 사실 금지. 종결은 ~함·~임·~음\n"
+      +"\n## 출력 (JSON 하나만)\n{\"글\": \"고친 전체 글\", \"넣은말\": [\"실제로 넣은 말\"]}";
+    var user="[넣을 구절]\n"+words.map(function(x){return "- "+x.w+" ("+x.slot+")";}).join("\n")+"\n\n[글]\n"+text;
+    try{
+      var d=await ask([{role:"system",content:sys},{role:"user",content:user}],{temperature:0.3,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+      var nt=String(J["글"]||"").trim();if(!nt)return text;
+      var ns=split(nt);
+      if(ns.length!==ss.length)return text;                                            /* 문장 수 그대로 */
+      if(text.split(TOKEN).length!==nt.split(TOKEN).length)return text;                 /* 독서 고정문장 자리 */
+      var L0=plain(text).replace(/\s/g,"").length,L1=plain(nt).replace(/\s/g,"").length;
+      if(L1>L0*1.12||L1<L0*0.92)return text;                                            /* 길이 거의 그대로 (목표 바이트 넘지 않게) */
+      for(var i=0;i<ss.length;i++){if(cover(ss[i],ns[i])<0.6)return text;}             /* 문장마다 내용 유지 */
+      if(typeof info.ok==="function"&&!info.ok(nt))return text;                         /* 등급 금지어 */
+      var got=words.filter(function(x){var k=key(x.w);return k&&plain(nt).indexOf(k)>=0&&plain(text).indexOf(k)<0;}).length;
+      if(!got)return text;                                                              /* 실제로 넣은 말이 있어야 */
+      /* 자연스러움 확인: 바뀐 문장만 mini가 '자연스러움/어색함' 판정 → 어색한 문장은 원래 문장으로 되돌림 (한 번 더 호출, 바뀐 문장이 있을 때만) */
+      var ch=[];for(var q=0;q<ss.length;q++){if(plain(ss[q])!==plain(ns[q]))ch.push(q);}
+      if(ch.length){
+        try{
+          var d2=await ask([{role:"system",content:"당신은 생활기록부 문장을 검토하는 국어 교사입니다. 번호마다 [원래]와 [바뀐] 문장이 있습니다. [바뀐] 문장이 한국어로 자연스럽고 생기부 문체에 맞으면 \"자연\", 말과 서술어가 어울리지 않거나(예: '집요하게 이해함') 꾸밈말이 억지로 끼어 어색하면 \"어색\"으로 판정하세요.\n\n## 출력 (JSON 하나만)\n{\"판정\": [\"자연\" 또는 \"어색\", …]} — 번호 순서대로"},{role:"user",content:ch.map(function(q,k){return (k+1)+". [원래] "+ss[q]+"\n   [바뀐] "+ns[q];}).join("\n")}],{temperature:0,response_format:{type:"json_object"}});
+          var J2={};try{J2=JSON.parse(String(d2.choices[0].message.content||"{}"));}catch(e){}
+          var jd=Array.isArray(J2["판정"])?J2["판정"]:null;
+          if(!jd||jd.length!==ch.length)return text;                                     /* 판정을 못 받으면 안전하게 원래 글 */
+          ch.forEach(function(q,k){if(String(jd[k]).indexOf("자연")<0)ns[q]=ss[q];});
+          nt=ns.join(" ");
+          got=words.filter(function(x){var k=key(x.w);return k&&plain(nt).indexOf(k)>=0&&plain(text).indexOf(k)<0;}).length;
+          if(!got)return text;
+        }catch(e){return text;}
+      }
+      try{console.log("[어휘 올리기] "+g+" · 넣은 말 "+got+"/"+words.length+": "+words.map(function(x){return x.w;}).join(", "));}catch(e){}
+      return nt;
+    }catch(e){return text;}
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var i=info||{},m=/등급 \[(최상|상|중)\]/.exec(String(i.extra||""));
+    if(m&&String(i.what||"").indexOf("과목세부능력")>=0){try{text=await enrich(ask,text,i,m[1]);}catch(e){}}
+    return typeof _lf==="function"?_lf.call(this,ask,text,info):text;
+  };
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
