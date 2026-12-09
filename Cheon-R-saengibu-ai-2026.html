@@ -21668,6 +21668,80 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   };
 })();
 </script>
+<!-- ══ [교과역량 자동 배치] (추가만, 2026-12-09) 교과역량 칸 아래 버튼: 지금 반에서 교과역량이 비어 있는 학생에게 1개씩 자동으로 넣음
+   - 코드가 학생의 수업활동 내용·활동내용/탐구주제·독서탐구·설문(수학, 체크 켜진 것) 글에서 역량별 단어를 세어 가장 맞는 역량 1개
+     (발표·설명→의사소통 / 증명·규칙→추론 / 풀이·해결→문제해결 / 실생활·융합→연결 / 그래프·자료→정보처리)
+   - 단어가 없거나 동점이면 반에서 덜 쓰인 역량 쪽으로 랜덤 → 반 전체가 한 역량에 몰리지 않게
+   - 직접 고른 학생은 그대로. 넣은 것은 stu.randComps에 기억 → '자동 배치 취소'는 그 뒤 손대지 않은 학생만 비움 ══ -->
+<script>
+(function(){
+  var KW={
+    "수학적 의사소통":/발표|설명|소통|전달|토론|질문|친구|조원|팀원|가르쳐|가르치|멘토|표현|공유|나누/g,
+    "수학적 추론":/증명|유도|논리|추론|근거|이유|규칙|패턴|일반화|추측|귀납|연역|원리|왜/g,
+    "수학적 문제해결":/문제|풀이|해결|전략|오답|고난도|도전|시행착오|해법|다시 풀|여러 방법|다양한 방법/g,
+    "수학적 연결":/실생활|활용|연결|연계|융합|과학|경제|물리|사회|역사|예술|음악|미술|진로|전공|독서|책/g,
+    "수학적 정보처리":/그래프|자료|데이터|통계|공학|프로그램|코딩|지오지브라|엑셀|표로|시각화|계산기|알지오|매스|그림/g
+  };
+  function list(){try{return COMPETENCIES.slice();}catch(e){return Object.keys(KW);}}
+  function surveyText(i){var keep=selStu,out="";
+    try{selStu=i;var fd=gGetSurveyStudent();var m=(fd&&fd.items&&fd.items.math)||[];var st=getClsData(activeClass).list[i]||{};var sv=st.svChecked||{};
+      m.forEach(function(x,k){if(sv["g_math_"+k]!==false)out+=" "+String(x.text||"");});}catch(e){}
+    selStu=keep;return out;}
+  function textOf(i){
+    var st=getClsData(activeClass).list[i];if(!st)return "";
+    var inp=st.input||{},t=" "+(inp.activity||"");
+    var acts=(inp.classActs&&inp.classActs.acts)||[];
+    acts.forEach(function(a){if(!a||!a.on)return;t+=" "+(a.name||"")+" "+(a.content||"")+" "+(a.bookTitle||"");
+      if(a.followup)t+=" "+(a.followup.topic||"")+" "+(a.followup.content||"");});
+    return t+surveyText(i);
+  }
+  function curComps(i){var st=getClsData(activeClass).list[i];return (!bulkMode&&i===selStu)?comps:((st&&st.input&&st.input.comps)||[]);}
+  function targets(){var cd=getClsData(activeClass),out=[];for(var i=0;i<cd.count;i++){var st=cd.list[i];if(st&&!curComps(i).length)out.push(i);}return out;}
+  window._gCompAuto=function(){
+    if(typeof bulkRunning!=="undefined"&&bulkRunning)return;
+    if(!bulkMode)saveCurrentInput();
+    var T=targets();if(!T.length){alert("교과역량이 비어 있는 학생이 없어요.");return;}
+    var cd=getClsData(activeClass),L=list(),used={},cnt={};L.forEach(function(c){used[c]=0;});
+    for(var i=0;i<cd.count;i++)curComps(i).forEach(function(c){if(used[c]!=null)used[c]++;});
+    T.forEach(function(i){
+      var tx=textOf(i),best=-1,cand=[];
+      L.forEach(function(c){var re=KW[c];var n=re?((tx.match(re)||[]).length):0;if(n>best){best=n;cand=[c];}else if(n===best)cand.push(c);});
+      var low=Math.min.apply(null,cand.map(function(c){return used[c];}));
+      var pool=cand.filter(function(c){return used[c]===low;});
+      var pick=pool[Math.floor(Math.random()*pool.length)];
+      used[pick]++;cnt[pick]=(cnt[pick]||0)+1;
+      var st=cd.list[i];if(!st.input)st.input={selStds:[],comps:[],classActs:null,activity:'',major:'',selAttitudes:[],attitudeCustom:'',learningGrade:''};
+      st.input.comps=[pick];st.randComps=[pick];
+    });
+    saveClassData();
+    if(!bulkMode&&T.indexOf(selStu)>=0){comps=cd.list[selStu].input.comps.slice();renderCompBtns();}
+    alert("🎯 "+T.length+"명에게 교과역량을 1개씩 넣었어요.\n"+L.filter(function(c){return cnt[c];}).map(function(c){return "· "+c+" "+cnt[c]+"명";}).join("\n")+"\n\n학생을 눌러서 하나씩 고칠 수도 있어요.");
+  };
+  window._gCompAutoUndo=function(){
+    if(!bulkMode)saveCurrentInput();
+    var cd=getClsData(activeClass),idx=[];
+    for(var i=0;i<cd.count;i++){var st=cd.list[i];if(st&&st.randComps&&st.input){var a=st.input.comps||[],b=st.randComps;if(a.length===b.length&&a.every(function(x){return b.indexOf(x)>=0;}))idx.push(i);}}
+    if(!idx.length){alert("되돌릴 자동 배치가 없어요.\n(자동 배치 뒤에 직접 고친 학생은 그대로 둬요)");return;}
+    if(!confirm(activeClass+"반에서 자동으로 넣은 "+idx.length+"명의 교과역량을 비울까요?\n직접 고른 학생은 그대로예요."))return;
+    idx.forEach(function(i){cd.list[i].input.comps=[];delete cd.list[i].randComps;});
+    saveClassData();
+    if(!bulkMode&&idx.indexOf(selStu)>=0){comps=[];renderCompBtns();}
+  };
+  function deco(){
+    var box=document.getElementById("comp-btns");if(!box||document.getElementById("comp-auto-row"))return;
+    var c="#2563eb";try{c=col();}catch(e){}
+    var row=document.createElement("div");row.id="comp-auto-row";row.style.cssText="display:flex;gap:6px;margin-top:7px;";
+    var sb=document.getElementById("std-rand-btn"),cs=sb?getComputedStyle(sb):null; /* 성취기준 랜덤 배치 버튼과 같은 모양 */
+    var look=cs?("border:"+cs.borderTopWidth+" dashed "+cs.borderTopColor+";color:"+cs.color+";background:"+cs.backgroundColor+";"):("border:1.5px dashed "+c+";color:"+c+";background:white;");
+    row.innerHTML='<button type="button" onclick="_gCompAuto()" style="flex:1;'+look+'border-radius:7px;padding:8px 10px;min-height:36px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;">🎯 비어 있는 학생 교과역량 자동 배치</button>'
+      +'<button type="button" onclick="_gCompAutoUndo()" title="자동으로 넣은 것만 비움" style="border:1px solid #fca5a5;border-radius:7px;padding:8px 10px;min-height:36px;font-size:11px;font-weight:700;color:#dc2626;background:white;cursor:pointer;font-family:inherit;">취소</button>';
+    box.parentNode.insertBefore(row,box.nextSibling);
+  }
+  var o=window.renderCompBtns;
+  if(typeof o==="function")window.renderCompBtns=function(){var r=o.apply(this,arguments);try{deco();}catch(e){}return r;};
+  try{deco();}catch(e){}
+})();
+</script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
