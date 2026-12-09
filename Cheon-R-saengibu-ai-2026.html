@@ -20417,6 +20417,8 @@ window.openChecker=function(){
   function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
   function stus(){var cd=getClsData(activeClass);return cd.list.slice(0,cd.count).map(function(s,i){return {i:i,s:s};});}
   function gradeOf(s){return (s&&s.input&&s.input.learningGrade)||"";}
+  function isOut(s){return !!(s&&s.transfer);} /* [전출] 학생 — 번호는 그대로 두고 생성·미정에서만 빠짐 */
+  window._ggOut=function(i,on){if(typeof bulkRunning!=="undefined"&&bulkRunning)return;var s=getClsData(activeClass).list[i];if(!s)return;if(on){s.transfer=true;var inp=ensureIn(s);inp.learningGrade="";inp.selAttitudes=(inp.selAttitudes||[]).filter(function(k){return k==="__direct__";});}else delete s.transfer;try{saveClassData();}catch(e){}sig="";draw();};
   function ensureIn(s){if(!s.input)s.input={selStds:[],comps:[],classActs:null,activity:'',major:'',selAttitudes:[],attitudeCustom:'',learningGrade:''};return s.input;}
   /* 세부 태도: 이미 그 등급 것으로 골라 둔 학생은 그대로, 아니면 그 등급 목록에서 2~3개 랜덤 (같은 반 같은 등급끼리 덜 겹치게) */
   function pickAtt(label,taken){var g=ATTITUDE_GRADES.find(function(x){return x.label===label;});if(!g)return [];
@@ -20439,7 +20441,7 @@ window.openChecker=function(){
   };
   window._ggRun=function(label){
     if(typeof bulkRunning!=="undefined"&&bulkRunning)return;
-    var list=stus().filter(function(o){return gradeOf(o.s)===label;}).map(function(o){return o.i;});
+    var list=stus().filter(function(o){return gradeOf(o.s)===label&&!isOut(o.s);}).map(function(o){return o.i;});
     if(!list.length)return;
     var done=list.filter(function(i){return getClsData(activeClass).list[i].done;}).length;
     if(done&&!confirm(label+" 그룹 "+list.length+"명 중 "+done+"명은 이미 생성돼 있어요.\n다시 생성하면 새 글로 바뀌어요 (이전 글은 기록에 남아요).\n\n계속할까요?"))return;
@@ -20447,18 +20449,21 @@ window.openChecker=function(){
     try{renderStudentList();renderBulkMode();}catch(e){}
     handleBulkGenerate();
   };
+  (function(){var o=window.handleBulkGenerate;if(typeof o!=="function"||o._out)return; /* 일괄생성(전체선택 포함)에서도 전출 학생은 빼고 생성 */
+    window.handleBulkGenerate=function(){try{var L=getClsData(activeClass).list;var n=checkedStus.length;checkedStus=checkedStus.filter(function(i){return !isOut(L[i]);});if(n&&!checkedStus.length){alert("선택한 학생이 모두 전출이에요.");return;}}catch(e){}return o.apply(this,arguments);};window.handleBulkGenerate._out=1;})();
   function draw(){
     var box=$("g-gg-board");if(!box)return;
     var on=typeof bulkMode!=="undefined"&&bulkMode;box.style.display=on?"block":"none";if(!on)return;
     var all=stus(),run=typeof bulkRunning!=="undefined"&&bulkRunning;
-    var s2=activeClass+"|"+curName+"|"+run+"|"+all.map(function(o){return gradeOf(o.s)+(o.s.done?1:0)+(o.s.name||"");}).join(",");
+    var s2=activeClass+"|"+curName+"|"+run+"|"+all.map(function(o){return gradeOf(o.s)+(o.s.done?1:0)+(isOut(o.s)?"T":"")+(o.s.name||"");}).join(",");
     if(s2===sig)return;sig=s2;
     function chip(o,unassigned){var nm=esc((o.i+1)+". "+(o.s.name||"(이름없음)"));
-      if(unassigned)return '<div style="background:white;border:1px solid #e5e7eb;border-radius:7px;padding:6px;display:flex;flex-direction:column;gap:5px;"><span style="font-size:12px;">'+nm+'</span><span style="display:flex;gap:3px;">'+
+      if(unassigned)return '<div style="background:white;border:1px solid #e5e7eb;border-radius:7px;padding:6px;display:flex;flex-direction:column;gap:5px;"><span style="display:flex;align-items:center;gap:4px;"><span style="font-size:12px;flex:1;">'+nm+'</span><button '+(run?'disabled ':'')+'onclick="_ggOut('+o.i+',true)" title="전출 — 생성에서 빼기 (번호는 그대로)" style="font-size:10px;font-weight:700;border-radius:5px;border:1px solid #d1d5db;color:#9ca3af;background:white;cursor:pointer;padding:0 6px;min-height:24px;">전출</button></span><span style="display:flex;gap:3px;">'+
         G.map(function(g){return '<button '+(run?'disabled ':'')+'onclick="_ggSet('+o.i+',\''+g[0]+'\')" style="flex:1;min-height:30px;font-size:10px;font-weight:700;border-radius:5px;border:1px solid '+g[1]+';color:'+g[1]+';background:white;cursor:pointer;padding:0;">'+g[0]+'</button>';}).join("")+'</span></div>';
       return '<div style="background:white;border:1px solid #e5e7eb;border-radius:7px;padding:5px 6px;display:flex;align-items:center;gap:4px;font-size:12px;min-height:34px;"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+nm+'</span>'+(o.s.done?'<span title="생성 완료" style="color:#16a34a;font-weight:700;">✓</span>':'')+
         '<button '+(run?'disabled ':'')+'onclick="_ggSet('+o.i+',\'\')" title="미정으로" style="border:none;background:none;color:#9ca3af;cursor:pointer;font-size:13px;min-width:24px;min-height:28px;padding:0;">✕</button></div>';}
-    var un=all.filter(function(o){return G.every(function(g){return g[0]!==gradeOf(o.s);});});
+    var un=all.filter(function(o){return !isOut(o.s)&&G.every(function(g){return g[0]!==gradeOf(o.s);});});
+    var outs=all.filter(function(o){return isOut(o.s);});
     var html='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;"><b style="font-size:13px;">🎚️ 등급 그룹 · '+esc(activeClass)+'</b>'+(run?'<span style="font-size:11px;color:#d97706;font-weight:700;">⏳ 생성 중… 끝나면 다음 그룹을 눌러 주세요</span>':'')+'</div>'+
       '<div style="font-size:11px;color:#9ca3af;margin-bottom:8px;">미정 학생의 등급 버튼을 누르면 그 칸으로 옮겨져요 · ✕를 누르면 다시 미정으로 · 세부 태도는 그 등급 목록에서 2~3개 랜덤 · 그룹별로 생성해요</div>'+
       '<div style="display:grid;grid-template-columns:1.4fr repeat(5,1fr);gap:6px;">'+
@@ -20466,7 +20471,10 @@ window.openChecker=function(){
       G.map(function(g){var m=all.filter(function(o){return gradeOf(o.s)===g[0];});
         return '<div style="background:'+g[2]+';border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px;min-height:120px;"><div style="font-size:12px;font-weight:700;color:'+g[1]+';display:flex;justify-content:space-between;">'+g[0]+'<span style="color:#6b7280;font-weight:400;">'+m.length+'명</span></div>'+
           '<div style="display:flex;flex-direction:column;gap:5px;max-height:330px;overflow-y:auto;">'+m.map(function(o){return chip(o,false);}).join("")+'</div><div style="flex:1;"></div>'+
-          '<button '+(run||!m.length?'disabled ':'')+'onclick="_ggRun(\''+g[0]+'\')" style="min-height:40px;border:none;border-radius:8px;background:'+(m.length&&!run?g[1]:'#d1d5db')+';color:white;font-size:11px;font-weight:700;cursor:'+(m.length&&!run?'pointer':'default')+';">'+g[0]+' '+m.length+'명 생성</button></div>';}).join("")+'</div>';
+          '<button '+(run||!m.length?'disabled ':'')+'onclick="_ggRun(\''+g[0]+'\')" style="min-height:40px;border:none;border-radius:8px;background:'+(m.length&&!run?g[1]:'#d1d5db')+';color:white;font-size:11px;font-weight:700;cursor:'+(m.length&&!run?'pointer':'default')+';">'+g[0]+' '+m.length+'명 생성</button></div>';}).join("")+
+      '</div>'+
+      (outs.length?'<div style="margin-top:6px;background:#f3f4f6;border-radius:10px;padding:6px 8px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;"><b style="font-size:12px;color:#6b7280;">전출 '+outs.length+'명</b><span style="font-size:10px;color:#9ca3af;">생성하지 않아요 · 번호는 그대로</span>'+
+      outs.map(function(o){return '<span style="background:white;border:1px dashed #d1d5db;border-radius:7px;padding:2px 4px 2px 8px;display:inline-flex;align-items:center;gap:2px;font-size:12px;color:#9ca3af;"><span style="text-decoration:line-through;">'+esc((o.i+1)+". "+(o.s.name||""))+'</span><button '+(run?'disabled ':'')+'onclick="_ggOut('+o.i+',false)" title="전출 취소 — 미정으로" style="border:none;background:none;color:#9ca3af;cursor:pointer;font-size:13px;min-width:28px;min-height:28px;padding:0;">↩</button></span>';}).join("")+'</div>':'');
     box.innerHTML=html;
   }
   function mount(){
@@ -20902,6 +20910,10 @@ button[onclick^="adumNeisGuide("]{display:none!important;}
   setInterval(tick,600);
 })();
 </script>
+<!-- ══ [일괄생성 생성 현황 칸 넓이] 일괄생성 모드의 오른쪽 '생성 현황' 칸도 평소 '생성 결과' 칸과 같은 A안 넓이로 (고정 310px → 남는 폭 차지) (추가만) ══ -->
+<style id="bulk-col-width">
+body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-width:calc(440px * var(--gbn,1))!important;}
+</style>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
 <div id="sync-modal" onclick="if(event.target===this)syncUiClose()" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:10050;padding:16px;">
   <div style="background:white;border-radius:16px;width:460px;max-width:100%;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
