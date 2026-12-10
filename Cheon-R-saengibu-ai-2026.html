@@ -19948,10 +19948,10 @@ async function twoStep(f,url,opt,x){
   var gAsk=function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});};
   var gEnds={최상:"'~하는 모습이 돋보임', '~하는 점이 뛰어남', '~이 인상적임'",상:"'~하는 모습이 돋보임', '~한 태도가 드러남'",중:"'~하는 모습이 확인됨', '~한 태도가 엿보임'",하:"'~하려는 시도가 보임', '~하는 모습이 관찰됨'",최하:"'~하려는 시도가 보임', '~하는 모습이 관찰됨'"}[g];
   var gOk=function(v){return banCount(v,g)===0;};
-  try{if(typeof window._miniJudgeFix==="function"){var jt=await window._miniJudgeFix(gAsk,out,{what:"수학 과목세부능력 및 특이사항",ends:gEnds,ok:gOk,extra:"- "+(GRADE[g]||"")});if(keepTok(jt))out=jt;}}catch(e){}
+  /* (생기부 기본 점검은 모든 고치기 단계가 끝난 맨 끝에서 한 번 — 맞춤법·문체 단계 참고, 2026-12-10) */
   try{if(typeof window._miniClauseDedupe==="function"){var ct=window._miniClauseDedupe(out);if(keepTok(ct))out=ct;}}catch(e){}
   try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){}
-  try{if(typeof window._miniLastFix==="function"){var lt=await window._miniLastFix(gAsk,out,{what:"수학 과목세부능력 및 특이사항",career:"",ok:gOk,extra:"- "+(GRADE[g]||"")});if(keepTok(lt))out=lt;}}catch(e){}
+  try{if(typeof window._miniLastFix==="function"){var lt=await window._miniLastFix(gAsk,out,{what:"수학 과목세부능력 및 특이사항",career:"",ends:gEnds,ok:gOk,extra:"- "+(GRADE[g]||"")});if(keepTok(lt))out=lt;}}catch(e){}
   return {content:out,usage:usage,model:x.model};
 }
 var _f=window.fetch;
@@ -20232,33 +20232,38 @@ tick();setInterval(tick,700);
     if(typeof info.ok==="function"&&!info.ok(nv))return text; /* 교과 등급 금지어 등 */
     ss[ss.length-1]=nv;return ss.join(" ");
   };
-  /* 🔎 AI 판정 검사 (공용: 교과에서 씀 — 동아리·담임과 같은 기준) */
+  /* 🔎 생기부 기본 점검 (교과 — 2026-12-10: 모든 고치기 단계가 끝난 맨 마지막에 한 번, 모든 문장을 같은 기준으로)
+     mini는 문장마다 '지킴/고침'만 판정하고 어긴 문장만 고쳐 씀 → 코드가 고친 문장을 확인(끝말·길이·금지어·독서 자리)한 뒤 바꿈 */
   window._miniJudgeFix=async function(ask,text,opt){
-    var js=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(js.length<=3)return text;
-    var c1=false;try{c1=String(opt.what||"").indexOf("과목세부능력")>=0&&curName==="공통수학1";}catch(e){} /* 공통수학1은 마지막 문장도 활동 문장이라 같이 봄 */
-    var mid=js.slice(1,c1?js.length:-1),idxs=[],jq=[];
-    mid.forEach(function(t,i){if(t.indexOf("[[")>=0)return;idxs.push(i);jq.push((idxs.length)+". "+t);});
+    var js=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(js.length<2)return text;
+    var idxs=[],jq=[];
+    js.forEach(function(t,i){if(t.indexOf("[[")>=0)return;idxs.push(i);jq.push((idxs.length)+". "+t);});
     if(!jq.length)return text;
     var ends=opt.ends||"'~하는 모습이 돋보임', '~에서 ~한 태도가 드러남', '~하는 점이 뛰어남'";
-    var sys="당신은 생활기록부 "+opt.what+"을 검토하는 교사입니다. 번호 문장마다 종류를 판정하고, 고칠 문장만 고쳐 쓰세요.\n\n"
-      +"## 종류\n- 관찰: 교사가 본 학생의 행동·역할·태도·평가\n- 소감: 학생이 밝힌 생각·깨달음을 학생이 말한 것으로 전달 ('~을 깨달았음을 밝힘', '~을 느꼈음을 이야기함')\n"
-      +"- 셀프: 학생의 감정·생각·깨달음·성장을 교사가 확인할 수 없는데 사실처럼 단정한 문장 (예: '아쉬움이 남음', '~하고 싶다는 생각을 하게 됨', '뿌듯함을 느낌', '기억에 남음', '~을 이해함', '자신감을 얻음', '흥미를 느끼고'), 1인칭('내가·나는')이 든 문장, 어색한 문장\n"
-      +"- 일반론: 학생이 한 행동이 아니라 일반적인 주장·당위·가치 판단으로 끝난 문장 (예: '규칙을 정리하는 과정이 중요함', '꾸준한 연습이 필요함', '~의 중요성을 보여 줌')\n\n"
-      +"## 고쳐 쓰기\n- 셀프·일반론 문장 전부와, 소감 문장 중 세 번째 이후는 같은 사실을 교사가 본 모습·평가로 바꿈 ("+ends+" — 서로 끝말이 겹치지 않게)\n"
-      +"- 감정어·'밝힘·이야기함'·1인칭 금지, 새 사실 금지, 길이는 원래와 비슷하게, 굵게(**) 새로 넣지 말 것\n- 관찰 문장과 앞의 소감 2개는 고치지 않음\n"+(opt.extra?opt.extra+"\n":"")+"\n"
-      +"## 출력 (JSON 하나만)\n{\"판정\":[{\"n\":1,\"종류\":\"관찰\"}, …], \"고침\":{\"번호\":\"고친 문장\"}}";
+    var sys="당신은 생활기록부 "+opt.what+"을 마지막으로 검토하는 교사입니다. 번호 문장마다 아래 '생기부 기본'을 지켰는지 판정하고, 어긴 문장만 고쳐 쓰세요.\n\n"
+      +"## 생기부 기본\n"
+      +"1. 교사가 본 사실: 학생의 감정·생각·깨달음·성장을 사실처럼 단정하지 않음 (예: '흥미를 느낌', '아쉬움이 남음', '자신감을 얻음', '~을 이해하게 됨'). 학생이 밝힌 생각은 '~음을 밝힘'으로 전달하고 글 전체 2번까지\n"
+      +"2. 일반론·당위 금지: '~이 중요함', '~이 필요함', '~의 중요성을 보여 줌'처럼 학생 행동이 아닌 주장으로 끝나지 않음\n"
+      +"3. 말이 되는 문장: 주어-서술어 호응·조사가 맞고, 꾸밈말과 서술어가 어울리며(예: '집요하게 이해함' X), 한 문장에 내용 1~2개, 앞 문장과 자연스럽게 이어짐\n"
+      +"4. 문체: ~함·~임·~음으로 끝남. '~다' 종결·과거형(-았/었/였-) 금지(학생 소감 전달 '느꼈음을 밝힘'만 예외), 주어·1인칭('내가·나는') 없음\n\n"
+      +"## 고쳐 쓰기\n- 같은 사실을 담아 교사가 본 행동·모습으로. 새 사실 금지, 길이는 원래와 비슷하게, 굵게(**)는 원래 있던 곳만\n"
+      +"- 끝말이 필요하면 "+ends+" 중에서 서로 겹치지 않게\n- 기본을 지킨 문장은 글자 하나도 고치지 않음\n"+(opt.extra?opt.extra+"\n":"")+"\n"
+      +"## 출력 (JSON 하나만)\n{\"판정\":[{\"n\":1,\"결과\":\"지킴\" 또는 \"고침\",\"이유\":\"어긴 기본 번호\"}, …], \"고침\":{\"번호\":\"고친 문장\"}}";
     var d=await ask([{role:"system",content:sys},{role:"user",content:jq.join("\n")}],{temperature:0.2,response_format:{type:"json_object"}});
     var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
     var pj=Array.isArray(J["판정"])?J["판정"]:[],fx=J["고침"]||{};if(!pj.length)return text;
-    var kinds={},vc=0;pj.forEach(function(o){if(o&&o.n)kinds[+o.n]=String(o["종류"]||"");});
-    var BAD=/(밝힘|이야기함|말함|언급함)\.$|(^|\s)(내가|나는|나의|저는|제가)\s|아쉬움이 남|생각을 하게 됨|감정을 떠올|(중요함|필요함|중요성을 [가-힣]+)\.$/;
-    idxs.forEach(function(mi,j){var n=j+1,k=kinds[n]||"",need=false;
-      if(k.indexOf("셀프")>=0||k.indexOf("일반론")>=0)need=true;else if(k.indexOf("소감")>=0){vc++;if(vc>2)need=true;}
-      if(!need)return;var v=String(fx[String(n)]||fx[n]||"").trim();if(!v)return;if(!/[.]$/.test(v))v+=".";
-      if(mid[mi].indexOf("**")<0)v=v.replace(/\*\*/g,"");
-      var L0=mid[mi].length;if(BAD.test(v)||v.length<L0*0.5||v.length>L0*2)return;
-      if(typeof opt.ok==="function"&&!opt.ok(v))return;mid[mi]=v;});
-    return [js[0]].concat(mid,c1?[]:[js[js.length-1]]).join(" ").replace(/([^.])\.{2,}(\s|$)/g,"$1.$2");
+    var res={};pj.forEach(function(o){if(o&&o.n)res[+o.n]=String(o["결과"]||o["종류"]||"");});
+    var BAD=/(^|\s)(내가|나는|나의|저는|제가)\s|아쉬움이 남|생각을 하게 됨|감정을 떠올|(중요함|필요함|중요성을 [가-힣]+)\.$|다\.$|\[\[/;
+    var n0=0,log=[];
+    idxs.forEach(function(si,j){var n=j+1;if(String(res[n]).indexOf("고침")<0)return;
+      var v=String(fx[String(n)]||fx[n]||"").trim();if(!v)return;if(!/[.]$/.test(v))v+=".";
+      if(js[si].indexOf("**")<0)v=v.replace(/\*\*/g,"");
+      var L0=js[si].length;if(BAD.test(v)||v.length<L0*0.5||v.length>L0*1.6)return;
+      if(v.split(/(?<=[.])\s+/).length>2)return;
+      if(typeof opt.ok==="function"&&!opt.ok(v))return;
+      js[si]=v;n0++;});
+    try{console.log("[교과 mini] 생기부 기본 점검 · "+(n0?n0+"문장 고침":"고칠 것 없음"));}catch(e){}
+    return js.join(" ").replace(/([^.])\.{2,}(\s|$)/g,"$1.$2");
   };
   window._miniClauseDedupe=function(text){
     try{
@@ -21684,6 +21689,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
     var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
     try{
+      try{if(typeof window._miniJudgeFix==="function"){var jt=await window._miniJudgeFix(ask,r,{what:"수학 과목세부능력 및 특이사항",ends:i.ends,ok:i.ok,extra:i.extra});if(jt&&jt.split(TOKEN).length===r.split(TOKEN).length)r=jt;}}catch(e){} /* ① 생기부 기본 점검 (mini, 맨 끝 한 번) */
       var st=style(r),a=dict(st.t),b=await ai(ask,a.t,i),all=a.log.concat(b.log);
       if(st.log.length)console.log("[교과 mini] 문체 · "+st.log.join(" · "));
       if(b.t.split(TOKEN).length!==r.split(TOKEN).length)return a.t;
