@@ -21617,6 +21617,85 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   };
 })();
 </script>
+<!-- ══ [공통수학1·2 역할 나누기] (추가만, 2026-12-10) NEIS에서 공통수학1·2가 한 칸으로 이어지므로
+   - 공통수학1: 인성·태도 첫 문장 → 실제 활동으로 끝. 마지막 문장이 기대·전망('~할 것으로 기대됨')이면 코드가 그 문장을 뺌
+   - 공통수학2: 실제 활동부터 시작 → 교사 평가·기대로 끝. 첫 문장(인성·태도)을 코드가 뺌
+   - 뺀 만큼 남은 바이트로, mini에게 '활동 문장 2개에 그 활동에서 무엇을 어떻게 했는지 한 줄씩 더' 한 가지만 시킴 (학생 입력 원문에 있는 사실만)
+     → 코드 확인: 원래 문장 내용 유지·늘어난 길이·목표 바이트 이하·등급 금지어·독서 자리. 통과 못 하면 뺀 상태로 둠
+   - 다른 과목(대수·미적분 등)·4o 심화 생성은 그대로. 하·최하는 '~을 학습함' 마무리라 공통수학1에서도 빼지 않음
+   - 콘솔: '[교과 mini] 공통수학1·2 …' ══ -->
+<script>
+(function(){
+  var TOKEN="[[독서탐구고정문장]]";
+  var FUT=/기대|발전할|발전시|성장할|성장이|가능성|잠재력|확신|것으로 보임|나아갈 것|이어질 것|할 것임/;
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  function plain(t){return String(t).replace(/\*\*/g,"");}
+  function fixed(){try{return (typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||"";}catch(e){return "";}}
+  function bytes(t){var x=plain(t),f=fixed();if(x.indexOf(TOKEN)>=0)x=x.split(TOKEN).join(f);return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+  function grams(s){s=plain(s).replace(/[^가-힣a-zA-Z0-9]/g,"");var g={};for(var i=0;i<s.length-1;i++)g[s.substr(i,2)]=1;return g;}
+  function keep(a,b){var A=grams(a),B=grams(b),n=0,na=0,k;for(k in A){na++;if(B[k])n++;}return na?n/na:1;} /* 원래 문장 a의 내용이 새 문장 b에 얼마나 남았나 */
+  function src(){try{var t=String(buildPrompt()||"");return t.replace(/\[문체 참고 예시[\s\S]*?\[\/문체 참고 예시\]/,"").slice(0,5000);}catch(e){return "";}}
+  async function expand(ask,ss,idx,room,info){
+    if(!idx.length||room<40)return {ss:ss,s:"살릴 자리 없음"};
+    var sys="당신은 고등학교 수학 교사입니다. 생활기록부 수학 세특에서 받은 활동 문장들을 조금 더 구체적으로 살리는 것 한 가지만 합니다.\n"
+      +"- 문장마다 그 활동에서 무엇을 어떻게 했는지(다룬 수학 개념·풀이 과정·맡은 역할·한 행동)를 한 줄 더 붙임. 원래 문장 내용은 그대로 두고 뒤에 잇거나 한 문장을 덧붙임\n"
+      +"- 늘릴 분량: 합쳐서 약 "+room+"바이트 (한글 1자 ≈ 3바이트, 약 "+Math.round(room/3)+"자)\n"
+      +"- [학생 입력 자료 원문]에 있는 사실만. 원문에 더 쓸 사실이 없으면 그 문장은 그대로 돌려줌. 기대·전망·칭찬 마무리는 붙이지 않음\n"
+      +"- 문체 ~함·~임·~음, 주어 생략, 과거형 금지, **굵게** 유지\n"+(info.extra?info.extra+"\n":"")
+      +"\n## 출력 (JSON 하나만)\n{\"문장\": [\"살린 문장\", …]} — 받은 순서·개수 그대로";
+    var user="[활동 문장]\n"+idx.map(function(i,n){return (n+1)+". "+ss[i];}).join("\n")+"\n\n[학생 입력 자료 원문]\n"+src();
+    for(var k=0;k<2;k++){
+      try{
+        var d=await ask([{role:"system",content:sys},{role:"user",content:user}],{temperature:0.3,response_format:{type:"json_object"}});
+        var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){continue;}
+        var arr=J["문장"];if(!Array.isArray(arr)||arr.length!==idx.length)continue;
+        var nx=ss.slice(),got=0,base=bytes(ss.join(" "));
+        idx.forEach(function(i,n){
+          var v=String(arr[n]||"").trim().replace(/^\d+\.\s*/,"");if(!v)return;if(!/[.]$/.test(v))v+=".";
+          var add=bytes(v)-bytes(ss[i]);
+          if(add<15||add>room+60||split(v).length>2||v.indexOf("[[")>=0||keep(ss[i],v)<0.7)return;
+          if(/(다|었음|았음|였음)\.$/.test(v)&&!/밝힘\.$/.test(v))return;
+          if(FUT.test(v)&&!FUT.test(ss[i]))return;
+          if(typeof info.ok==="function"&&!info.ok(v))return;
+          var trial=nx.slice();trial[i]=v;
+          if(bytes(trial.join(" "))>info._mx)return;
+          nx=trial;got++;
+        });
+        if(got)return {ss:nx,s:"활동 문장 "+got+"개 살림 ("+base+"B → "+bytes(nx.join(" "))+"B)"};
+      }catch(e){}
+    }
+    return {ss:ss,s:"살리기 탈락 — 뺀 상태로 둠"};
+  }
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+    var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
+    var sub="";try{sub=curName;}catch(e){}
+    if(sub!=="공통수학1"&&sub!=="공통수학2")return r;
+    if(typeof window._gByteGoal!=="function")return r;
+    try{
+      var G=window._gByteGoal(),mxB=Math.round(G*1.1),b0=bytes(r),ss=split(r),cut="",idx=[];
+      if(ss.length<4)return r;
+      var o={};for(var k in i)o[k]=i[k];o._mx=mxB;
+      if(sub==="공통수학1"){
+        var last=ss[ss.length-1];
+        if(!FUT.test(last)||last.indexOf(TOKEN)>=0)return r;
+        cut=last;ss=ss.slice(0,-1);
+        for(var a=ss.length-1;a>=1&&idx.length<2;a--)if(ss[a].indexOf(TOKEN)<0)idx.unshift(a);
+      }else{
+        var first=ss[0];if(first.indexOf(TOKEN)>=0)return r;
+        cut=first;ss=ss.slice(1);
+        for(var b=0;b<ss.length-1&&idx.length<2;b++)if(ss[b].indexOf(TOKEN)<0)idx.push(b);
+      }
+      var room=Math.max(0,Math.min(mxB-20,G+30)-bytes(ss.join(" ")));
+      var ex=await expand(ask,ss,idx,room,o);
+      var out=ex.ss.join(" ");
+      console.log("[교과 mini] "+sub+" · "+(sub==="공통수학1"?"마지막 기대 문장":"첫 인성 문장")+" 뺌: "+cut.slice(0,25)+"… · "+ex.s+" · "+b0+"B → "+bytes(out)+"B");
+      return out;
+    }catch(e){return r;}
+  };
+})();
+</script>
 <!-- ══ [교과 맞춤법 마지막 확인] (추가만, 2026-12-09) 교과 mini 모든 단계가 끝난 뒤 맨 마지막에 오타·맞춤법만 잡음 (예: 깨달고 → 깨닫고)
    - ① 코드 사전: 자주 틀리는 말은 코드가 바로 고침 (mini 없이)
    - ② mini에게 '틀린 말 → 바른 말' 짝만 받아 코드가 그 낱말만 바꿈 (문장 전체를 다시 쓰게 하지 않음)
@@ -21740,6 +21819,50 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   var o=window.renderCompBtns;
   if(typeof o==="function")window.renderCompBtns=function(){var r=o.apply(this,arguments);try{deco();}catch(e){}return r;};
   try{deco();}catch(e){}
+})();
+</script>
+<!-- ══ ['학습자' 금지] (추가만, 2026-12-10) mini로 쓴 모든 글(교과·동아리·담임) 맨 마지막에 '학습자'를 코드가 찾아 뺌
+   - 흔한 꼴은 코드가 바로: '성실한 학습자의 모습' → '성실한 모습', '~한 학습자로서' → '~한 자세로', '~한 학습자임.' → '~한 모습을 보임.'
+   - 그 밖의 꼴은 그 문장만 mini에게 '학습자 빼고 다시' → 그래도 남으면 '학생'으로 바꿈
+   - 콘솔: '[mini] 학습자 …' ══ -->
+<script>
+(function(){
+  var W=/학습자/;
+  function rule(t){
+    return String(t)
+      .replace(/학습자(?:의|적인|로서의)?\s*(모습|자세|태도|면모|성향)/g,"$1")
+      .replace(/([가-힣]+[한은인])\s*학습자로서/g,"$1 자세로")
+      .replace(/([가-힣]+[한은인])\s*학습자임\./g,"$1 모습을 보임.")
+      .replace(/([가-힣]+[한은인])\s*학습자(?:로\s*성장함|로\s*거듭남)\./g,"$1 모습으로 성장함.")
+      .replace(/\s{2,}/g," ");
+  }
+  function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+  var _lf=window._miniLastFix;
+  window._miniLastFix=async function(ask,text,info){
+    var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+    if(!W.test(String(r)))return r;
+    var i=info||{},n0=(String(r).match(/학습자/g)||[]).length;
+    try{
+      var out=rule(r);
+      if(W.test(out)){
+        var ss=split(out);
+        for(var k=0;k<ss.length;k++){
+          if(!W.test(ss[k]))continue;
+          try{
+            var d=await ask([{role:"system",content:"생활기록부 문장 하나에서 '학습자'라는 말만 빼고 자연스럽게 고칩니다. 뜻·내용·**굵게**·문체(~함·~임·~음)는 그대로, 새 사실 금지. '학생'·'그는' 같은 주어도 쓰지 않음.\n\n## 출력\n고친 문장 하나만"},{role:"user",content:ss[k]}],{temperature:0.2});
+            var v=String(d.choices[0].message.content||"").trim().replace(/^\s*["“]|["”]\s*$/g,"");
+            if(v&&!/[.]$/.test(v))v+=".";
+            if(v&&!W.test(v)&&split(v).length===1&&v.length>=ss[k].length*0.6&&v.length<=ss[k].length*1.2&&(typeof i.ok!=="function"||i.ok(v)))ss[k]=v;
+          }catch(e){}
+          ss[k]=ss[k].replace(/학습자/g,"학생");
+        }
+        out=ss.join(" ");
+      }
+      if(String(r).indexOf("[[")>=0&&out.split("[[").length!==String(r).split("[[").length)return r;
+      console.log("[mini] 학습자 "+n0+"곳 뺌");
+      return out;
+    }catch(e){return r;}
+  };
 })();
 </script>
 <!-- ══ [기기 동기화] ☁️ PIN으로 다른 기기에서 불러오기 (짝 GAS: Cheon-R-saengibu-sync-GAS.gs) ══ -->
