@@ -21192,7 +21192,9 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   async function lowEnd(ask,text,info){
     var ss=split(text);if(ss.length<2)return text;
     /* 하: 마무리를 '~의 개념을 이해하고, ~하는 과정에 참여함.' 한 문장으로 (아듬샘 2026-12-10, '노력함'은 쓰지 않음) */
-    if(/등급 \[하\]/.test(String(info.extra||"")))return haEnd(ask,ss,info);
+    if(/등급 \[하\]/.test(String(info.extra||""))){ /* 하도 짧으면 성취기준 학습 문장을 먼저 덧붙인 뒤 마무리 */
+      try{if(typeof window._gStdFill==="function"){var cs=null;try{cs=getClsData(activeClass).list[selStu];}catch(e){}var fr=await window._gStdFill(ask,ss.join(" "),cs,info.ok);if(fr&&fr.n){ss=split(fr.t);try{console.log("[교과 mini] 하 성취기준 문장 "+fr.n+"개 덧붙임");}catch(e){}}}}catch(e){}
+      return haEnd(ask,ss,info);}
     var last=ss[ss.length-1];if(!FUT.test(last))return text;
     var body=ss.slice(0,-1);
     try{
@@ -21241,8 +21243,9 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
       out=out.filter(Boolean);
       if(out.length)ss=out;else{drop=0;fix=0;}
     }
-    /* 최하는 목표 바이트보다 짧아도 채우지 않음 (아듬샘 2026-12-10) */
-    if(drop||fix||add)try{console.log("[교과 mini] 최하 사실만 · 버림 "+drop+" · 고침 "+fix+" ("+lowBytes(ss.join(" "))+"B)");}catch(e){}
+    /* 최하가 짧으면 성취기준 학습 문장 1~3개를 맨 뒤에 덧붙임 (아듬샘 2026-12-10 — 꼴: '~의 개념을 학습하고 ~ 기초 개념 학습에 참여함.' / '~ 문제를 해결하고자 시도함.') */
+    try{if(typeof window._gStdFill==="function"){var cs=null;try{cs=getClsData(activeClass).list[selStu];}catch(e){}var fr=await window._gStdFill(ask,ss.join(" "),cs,info.ok);if(fr&&fr.n){ss=split(fr.t);add=fr.n;}}}catch(e){}
+    if(drop||fix||add)try{console.log("[교과 mini] 최하 사실만 · 버림 "+drop+" · 고침 "+fix+" · 성취기준 문장 "+add+" ("+lowBytes(ss.join(" "))+"B)");}catch(e){}
     return ss.join(" ");
   }
   var JOIN=/과정에 참여함\.$/;
@@ -21976,7 +21979,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
 (function(){
   var COMP=["수학적 문제해결","수학적 추론","수학적 의사소통","수학적 연결","수학적 정보처리"];
   var CON=["나머지정리","인수정리","항등식","다항식의 연산","다항식","인수분해","복소수","이차방정식","이차함수","이차부등식","연립이차방정식","연립일차부등식","연립방정식","삼차방정식","사차방정식","방정식","부등식",
-    "경우의 수","순열","행렬의 곱셈","행렬의 덧셈","행렬","평면좌표","두 점 사이의 거리","내분점","외분점","직선의 방정식","원의 방정식","도형의 이동","평행이동","대칭이동",
+    "경우의 수","순열","행렬","평면좌표","두 점 사이의 거리","내분점","외분점","직선의 방정식","원의 방정식","도형의 이동","평행이동","대칭이동",
     "집합","명제","귀류법","절대부등식","합성함수","역함수","유리함수","무리함수","함수","지수함수","로그함수","삼각함수","수열","등차수열","등비수열","수학적 귀납법","극한","미분","적분","확률","통계","벡터"];
   function count(t){return (String(t).match(/\*\*[^*]+?\*\*/g)||[]).length;}
   function boldOne(t,w){
@@ -22805,6 +22808,103 @@ window._gAttFirst=function(out,g){
     return ss.join(" ");
   }catch(e){return out;}
 };
+})();
+</script>
+<script>
+/* ══ [교과 최하: 성취기준 학습 문장 더하기] (추가 모듈, 2026-12-10)
+   - 최하 글이 목표 하한(목표 바이트의 90%)보다 짧으면, 그 학생이 고른 성취기준 중 글에 아직 없는 내용으로 1~3문장을 맨 뒤에 덧붙임 (앞 문장은 건드리지 않음)
+   - 문장 꼴은 두 가지만: '~의 개념을 학습하고 ~을 할 수 있는 기초 개념 학습에 참여함.' / '~의 개념을 학습하고 ~ 문제를 해결하고자 시도함.'
+   - 평가 말(노력·관찰·가능성·기대·성장·꾸준·성실 등) 금지, 목표 하한까지만 (상한 넘기면 안 넣음)
+   - ① 새로 생성할 때: 최하 '사실만' 단계 뒤에 자동
+   - 하도 같은 방식 (하 마무리 '~과정에 참여함' 앞에 덧붙임)
+   - ② 이미 만든 글: 현황 위 [📚 하·최하 성취기준 문장 더하기] 버튼 → 짧은 하·최하 학생 글 뒤에만 덧붙임. 확정된 학생은 넣을지 물어보고, 넣으면 확정을 새 글로 유지
+   - 콘솔: '[교과 mini] 최하 성취기준 문장 · …' ══ */
+(function(){
+"use strict";
+var EVAL=/관찰|엿보|보임|보이며|의지|노력|가능성|성장|전환점|단계에 있|기대|꾸준|성실|흥미|드러남|잠재력|모습|적극|탁월|뛰어|인상적|돋보/;
+var END=/(참여함|시도함)\.$/;
+function plain(t){return String(t||"").replace(/\*\*/g,"");}
+function bytes(t){var x=plain(t);try{if(x.indexOf("[[")>=0&&typeof buildReadingFixedSentence==="function")x=x.replace(/\[\[독서탐구고정문장\]\]/g,buildReadingFixedSentence()||"");}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function stdsOf(s){
+  try{var sel=(s&&s.input&&s.input.selStds)||[];if(!sel.length)return "";
+    var all=Object.values(CURRICULUM).flatMap(function(c){return c.units.flatMap(function(u){return u.standards;});});
+    return all.filter(function(x){return sel.indexOf(x.code)>=0;}).map(function(x){return "- "+x.text;}).join("\n");}catch(e){return "";}
+}
+async function fill(ask,text,s,ok){
+  ok=typeof ok==="function"?ok:function(){return true;};
+  var G=typeof window._gByteGoal==="function"?window._gByteGoal():0;if(!G)return {t:text,n:0};
+  var mnB=Math.round(G*0.9),mxB=Math.round(G*1.1),b0=bytes(text);if(b0>=mnB)return {t:text,n:0};
+  var std=stdsOf(s);if(!std)return {t:text,n:0,why:"성취기준 없음"};
+  var need=mnB-b0;
+  var sys="당신은 고등학교 수학 교사입니다. 학습참여도 하위(하·최하) 학생의 생활기록부 수학 과목세부능력 글이 짧아서, 배운 성취기준 내용 문장만 덧붙입니다.\n"
+    +"- [성취기준] 중 [지금 글]에 아직 나오지 않은 내용으로 1~3문장 (합쳐서 한글 약 "+Math.round(need/3)+"자)\n"
+    +"- 문장 꼴은 이 두 가지만 섞어 씀:\n  ① '(개념)의 개념을 학습하고 (할 수 있게 되는 것)을 할 수 있는 기초 개념 학습에 참여함.' 예) '행렬의 개념을 학습하고 행렬의 덧셈, 뺄셈, 실수배를 할 수 있는 기초 개념 학습에 참여함.'\n"
+    +"  ② '(개념)의 개념을 학습하고 (구체적인 문제) 문제를 해결하고자 시도함.' 예) '여러 가지 방정식과 부등식의 개념을 학습하고 일차부등식 문제를 해결하고자 시도함.'\n"
+    +"- 금지: 평가·태도·관찰 말(노력·관찰됨·보임·의지·가능성·기대·성장·꾸준히·성실히·적극적), 성취기준에 없는 내용, 굵게(**)·따옴표\n"
+    +"\n## 출력 (JSON 하나만)\n{\"문장\":[\"한 문장\"]}";
+  var K={};
+  try{var d=await ask([{role:"system",content:sys},{role:"user",content:"[지금 글]\n"+plain(text)+"\n\n[성취기준]\n"+std}],{temperature:0.3,response_format:{type:"json_object"}});K=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return {t:text,n:0,why:"mini 응답 오류"};}
+  var ss=split(text),n=0,joined=plain(text);
+  (Array.isArray(K["문장"])?K["문장"]:[]).forEach(function(v){
+    v=String(v||"").trim().replace(/\*\*/g,"").replace(/^['"‘“]|['"’”]$/g,"");if(v&&!/[.]$/.test(v))v+=".";
+    if(!v||!END.test(v)||EVAL.test(v)||!ok(v)||split(v).length!==1||v.length<20||v.length>130)return;
+    if(joined.indexOf(v.slice(0,12))>=0)return;
+    if(bytes(ss.join(" "))>=mnB)return;
+    if(bytes(ss.concat([v]).join(" "))>mxB)return;
+    ss.push(v);joined+=" "+v;n++;
+  });
+  return {t:ss.join(" "),n:n};
+}
+window._gStdFill=fill;
+/* ② 현황 버튼: 이미 만든 최하 글에 덧붙이기 */
+function api(){
+  return function(messages,opt){
+    var key=getApiKey();if(!key)return Promise.reject(new Error("API 키 없음"));
+    var body=Object.assign({model:(typeof getModel==="function"?getModel():"gpt-4o-mini"),messages:messages},opt||{});
+    return fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify(body)}).then(function(r){if(!r.ok)throw new Error("API "+r.status);return r.json();});
+  };
+}
+var running=false;
+async function runAll(btn){
+  if(running)return;
+  if(!getApiKey()){try{showGlobalApiModal();}catch(e){alert("API 키를 먼저 넣어 주세요.");}return;}
+  var G=window._gByteGoal?window._gByteGoal():0,mnB=Math.round(G*0.9),list=[];
+  getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s,i){
+    if(!s||s.transfer||!s.result||["하","최하"].indexOf((s.input&&s.input.learningGrade)||"")<0)return;if(bytes(s.result)>=mnB)return;list.push({c:c,i:i,s:s});});});
+  if(!list.length){alert("목표 하한("+mnB+"B)보다 짧은 하·최하 학생 글이 없어요.");return;}
+  var fins=list.filter(function(o){var s=o.s;return s.finalText!=null&&s.finalText===s.result;});
+  var msg="📚 하·최하 학생 "+list.length+"명의 글 뒤에 성취기준 학습 문장을 덧붙여요.\n(앞 문장은 그대로, 목표 하한 "+mnB+"B까지만)";
+  if(fins.length)msg+="\n\n🔒 그중 "+fins.length+"명은 최종 확정된 학생이에요.\n[확인] 확정 학생도 덧붙이고 확정은 새 글로 유지\n[취소] 확정 학생은 건너뜀";
+  else msg+="\n\n계속할까요?";
+  var incFin=confirm(msg);
+  if(!fins.length&&!incFin)return;
+  if(!incFin)list=list.filter(function(o){return fins.indexOf(o)<0;});
+  if(!list.length)return;
+  running=true;var ask=api(),done=0,added=0,skipped=[];
+  try{
+    for(var k=0;k<list.length;k++){
+      var o=list[k],s=o.s,wasFin=s.finalText!=null&&s.finalText===s.result;
+      if(btn)btn.textContent="⏳ "+(k+1)+"/"+list.length+"명 덧붙이는 중…";
+      var r=await fill(ask,s.result,s,null);
+      if(r.n){s.history=s.history||[];s.history.unshift({text:s.result,time:"성취기준 문장 더하기 전 "+new Date().toLocaleTimeString()});if(s.history.length>5)s.history=s.history.slice(0,5);
+        s.result=r.t;s.done=true;if(wasFin){s.finalText=s.result;s.finalAt=new Date().toLocaleString();}added+=r.n;done++;
+        try{console.log("[교과 mini] 하·최하 성취기준 문장 · "+o.c+"반 "+(o.i+1)+"번 +"+r.n+"문장 ("+bytes(s.result)+"B)");}catch(e){}}
+      else skipped.push(o.c+"반 "+(o.i+1)+"번"+(r.why?"("+r.why+")":""));
+    }
+  }finally{running=false;try{saveClassData();}catch(e){}try{renderStatusTable();renderStudentList();}catch(e){}if(btn)btn.textContent=LBL;}
+  alert("✅ "+done+"명에게 "+added+"문장을 덧붙였어요."+(skipped.length?"\n\n덧붙이지 못한 학생: "+skipped.join(", ")+"\n(성취기준이 비어 있거나 알맞은 문장이 안 나온 경우예요)":"")+"\n\n덧붙이기 전 글은 각 학생 생성 이력에 남아 있어요.");
+}
+var LBL="📚 하·최하 성취기준 문장 더하기";
+function addBtn(){
+  var tbar=document.getElementById("status-toolbar");if(!tbar||document.getElementById("g-stdfill-btn"))return;
+  var b=document.createElement("button");b.id="g-stdfill-btn";b.type="button";b.textContent=LBL;
+  b.title="이미 만든 하·최하 학생 글 중 목표보다 짧은 글 뒤에 성취기준 학습 문장을 덧붙여요 (앞 문장은 그대로)";
+  b.style.cssText="min-height:36px;padding:0 14px;border-radius:10px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;";
+  b.onclick=function(){runAll(b);};
+  var anchor=tbar.querySelector(".adum-strip");if(anchor)tbar.insertBefore(b,anchor);else tbar.appendChild(b);
+}
+setInterval(function(){try{addBtn();}catch(e){}},1000);
 })();
 </script>
 </body>
