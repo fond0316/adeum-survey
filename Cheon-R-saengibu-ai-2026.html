@@ -22843,18 +22843,28 @@ async function fill(ask,text,s,ok){
     +"  ② '(개념)의 개념을 학습하고 (구체적인 문제) 문제를 해결하고자 시도함.' 예) '여러 가지 방정식과 부등식의 개념을 학습하고 일차부등식 문제를 해결하고자 시도함.'\n"
     +"- 금지: 평가·태도·관찰 말(노력·관찰됨·보임·의지·가능성·기대·성장·꾸준히·성실히·적극적), 성취기준에 없는 내용, 굵게(**)·따옴표\n"
     +"\n## 출력 (JSON 하나만)\n{\"문장\":[\"한 문장\"]}";
-  var K={};
-  try{var d=await ask([{role:"system",content:sys},{role:"user",content:"[지금 글]\n"+plain(text)+"\n\n[성취기준]\n"+std}],{temperature:0.3,response_format:{type:"json_object"}});K=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return {t:text,n:0,why:"mini 응답 오류"};}
-  var ss=split(text),n=0,joined=plain(text);
-  (Array.isArray(K["문장"])?K["문장"]:[]).forEach(function(v){
-    v=String(v||"").trim().replace(/\*\*/g,"").replace(/^['"‘“]|['"’”]$/g,"");if(v&&!/[.]$/.test(v))v+=".";
-    if(!v||!END.test(v)||EVAL.test(v)||!ok(v)||split(v).length!==1||v.length<20||v.length>130)return;
-    if(joined.indexOf(v.slice(0,12))>=0)return;
-    if(bytes(ss.join(" "))>=mnB)return;
-    if(bytes(ss.concat([v]).join(" "))>mxB)return;
-    ss.push(v);joined+=" "+v;n++;
-  });
-  return {t:ss.join(" "),n:n};
+  var ss=split(text),n=0,joined=plain(text),rej={};
+  function no(w){rej[w]=(rej[w]||0)+1;}
+  /* 2026-12-10 보완: 한 번에 모자라면 한 번 더(최대 2번) · 못 넣은 까닭을 모아 돌려줌 */
+  for(var round=0;round<2&&bytes(ss.join(" "))<mnB;round++){
+    var K={},need2=mnB-bytes(ss.join(" "));
+    try{var d=await ask([{role:"system",content:sys.replace("한글 약 "+Math.round(need/3)+"자","한글 약 "+Math.round(need2/3)+"자")},{role:"user",content:"[지금 글]\n"+plain(ss.join(" "))+"\n\n[성취기준]\n"+std}],{temperature:0.3+round*0.2,response_format:{type:"json_object"}});K=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){no("mini 응답 오류");continue;}
+    var arr=Array.isArray(K["문장"])?K["문장"]:[];if(!arr.length)no("빈 응답");
+    arr.forEach(function(v){
+      v=String(v||"").trim().replace(/\*\*/g,"").replace(/^['"‘“]|['"’”]$/g,"");if(v&&!/[.]$/.test(v))v+=".";
+      if(!v)return no("빈 문장");
+      if(!END.test(v))return no("끝말이 참여함·시도함 아님");
+      if(EVAL.test(v)||!ok(v))return no("평가·금지 말");
+      if(split(v).length!==1||v.length<20||v.length>130)return no("길이");
+      if(joined.indexOf(v.slice(0,12))>=0)return no("이미 있는 내용");
+      if(bytes(ss.join(" "))>=mnB)return;
+      if(bytes(ss.concat([v]).join(" "))>mxB)return no("목표 상한 넘음");
+      ss.push(v);joined+=" "+v;n++;
+    });
+  }
+  var why=Object.keys(rej).map(function(k){return k+" "+rej[k];}).join(", ");
+  if(why)try{console.log("[교과 mini] 성취기준 문장 못 넣은 까닭 · "+why);}catch(e){}
+  return {t:ss.join(" "),n:n,why:n?"":why};
 }
 window._gStdFill=fill;
 /* ② 현황 버튼: 이미 만든 최하 글에 덧붙이기 */
@@ -22893,7 +22903,7 @@ async function runAll(btn){
       else skipped.push(o.c+"반 "+(o.i+1)+"번"+(r.why?"("+r.why+")":""));
     }
   }finally{running=false;try{saveClassData();}catch(e){}try{renderStatusTable();renderStudentList();}catch(e){}if(btn)btn.textContent=LBL;}
-  alert("✅ "+done+"명에게 "+added+"문장을 덧붙였어요."+(skipped.length?"\n\n덧붙이지 못한 학생: "+skipped.join(", ")+"\n(성취기준이 비어 있거나 알맞은 문장이 안 나온 경우예요)":"")+"\n\n덧붙이기 전 글은 각 학생 생성 이력에 남아 있어요.");
+  alert("✅ "+done+"명에게 "+added+"문장을 덧붙였어요."+(skipped.length?"\n\n덧붙이지 못한 학생: "+skipped.join(", ")+"\n(괄호 안이 까닭이에요. 한 번 더 누르면 다시 시도해요)":"")+"\n\n덧붙이기 전 글은 각 학생 생성 이력에 남아 있어요.");
 }
 var LBL="📚 하·최하 성취기준 문장 더하기";
 function addBtn(){
