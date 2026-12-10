@@ -22988,5 +22988,60 @@ setInterval(function(){try{
 }catch(e){}},2500);
 })();
 </script>
+<script>
+/* ══ [🔎 섞임 점검] (추가 모듈, 2026-12-10) — 읽기만 함, 아무것도 고치지 않음
+   과목의 모든 반 학생 글을 보며:
+   A. 글에 '다른 학생' 책 제목이 들어 있고 자기 책 제목은 없음 → 다른 학생 입력으로 생성됐을 가능성 큼
+   B. 입력한 책 제목이 글에 없음
+   C. 등급과 세부 태도 등급이 다름
+   D. 같은 반에 입력 책 제목이 똑같은 학생 (입력이 통째로 복사됐을 수 있음 · 같은 책이면 정상)
+   현황 등급 칩 줄의 [🔎 섞임 점검] 버튼 ══ */
+(function(){
+"use strict";
+function norm(t){return String(t||"").replace(/\*\*/g,"").replace(/\([^)]*\)|（[^）]*）/g,"").replace(/[\s'"‘’“”「」『』<>《》〈〉.,·:\-]/g,"");}
+function bookOf(s){try{var a=((s.input&&s.input.classActs&&s.input.classActs.acts)||[]).find(function(a){return a&&a.type==="reading"&&a.bookTitle&&String(a.bookTitle).trim();});return a?String(a.bookTitle).trim():"";}catch(e){return "";}}
+function run(){
+  var all=[];
+  getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s,i){if(!s||s.transfer)return;
+    var b=bookOf(s);all.push({c:c,i:i,s:s,nm:(s.name||""),book:b,core:norm(b),txt:norm(s.result)});});});
+  var cnt={};all.forEach(function(o){if(o.core.length>=4)cnt[o.core]=(cnt[o.core]||0)+1;});
+  var A=[],B=[],C=[],D=[];
+  all.forEach(function(o){
+    var who=o.c+"반 "+(o.i+1)+"번 "+o.nm;
+    if(o.txt){
+      var mine=o.core.length>=4&&o.txt.indexOf(o.core)>=0;
+      if(!mine){
+        var hit=all.filter(function(x){return x!==o&&x.core.length>=4&&x.core!==o.core&&cnt[x.core]===1&&o.txt.indexOf(x.core)>=0;})[0];
+        if(hit)A.push(who+" ← 글에 「"+hit.book+"」("+hit.c+"반 "+(hit.i+1)+"번 "+hit.nm+" 책)");
+        else if(o.core.length>=4)B.push(who+" (입력 책: 「"+o.book+"」)");
+      }
+    }
+    var inp=o.s.input||{};
+    if(inp.learningGrade){var gs=(inp.selAttitudes||[]).filter(function(k){return k!=="__direct__";}).map(function(k){return String(k).split("-")[0];});
+      if(gs.length&&gs.some(function(g){return g!==inp.learningGrade;}))C.push(who+" (등급 "+inp.learningGrade+" · 태도 "+gs.filter(function(v,k,a){return a.indexOf(v)===k;}).join("/")+")");}
+  });
+  var seen={};all.forEach(function(o){if(o.core.length<4)return;var k=o.c+"|"+o.core;(seen[k]=seen[k]||[]).push(o);});
+  Object.keys(seen).forEach(function(k){var g=seen[k];if(g.length>1)D.push(g[0].c+"반 「"+g[0].book+"」: "+g.map(function(o){return (o.i+1)+"번 "+o.nm;}).join(", "));});
+  function sec(t,arr){return arr.length?"\n\n"+t+" ("+arr.length+"명)\n- "+arr.slice(0,15).join("\n- ")+(arr.length>15?"\n…(콘솔에 전체)":""):"";}
+  try{console.log("[섞임 점검]",{A:A,B:B,C:C,D:D});}catch(e){}
+  if(!A.length&&!B.length&&!C.length&&!D.length){alert("✅ 섞임 점검: 이상한 학생이 없어요. ("+all.length+"명 확인)");return;}
+  alert("🔎 섞임 점검 ("+all.length+"명 확인) — 읽기만 했고 아무것도 고치지 않았어요"
+    +sec("🚨 A. 다른 학생 책이 글에 들어감 — 다시 생성 필요",A)
+    +sec("⚠️ B. 입력한 책 제목이 글에 없음 — 글 확인",B)
+    +sec("⚠️ C. 등급과 태도 등급이 다름 — 등급 다시 누르기",C)
+    +sec("ℹ️ D. 같은 반에 입력 책이 똑같은 학생 — 실제로 같은 책이면 괜찮아요",D));
+}
+window._gMixCheck=run;
+function addBtn(){
+  var box=document.getElementById("g-grade-chips");if(!box)return;
+  var ex=document.getElementById("g-mixchk-btn");if(ex){if(ex.parentNode!==box)box.appendChild(ex);return;}
+  var b=document.createElement("button");b.id="g-mixchk-btn";b.type="button";b.textContent="🔎 섞임 점검";
+  b.title="학생 글에 다른 학생 책 제목이 들어갔는지, 등급과 태도가 맞는지 확인해요 (읽기만, 고치지 않음)";
+  b.style.cssText="min-height:32px;padding:0 12px;border-radius:99px;border:1.5px solid #93c5fd;background:#eff6ff;color:#1d4ed8;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap;margin-left:6px;";
+  b.onclick=run;box.appendChild(b);
+}
+setInterval(function(){try{addBtn();}catch(e){}},1000);
+})();
+</script>
 </body>
 </html>
