@@ -22607,5 +22607,74 @@ setInterval(function(){try{bar();}catch(e){}},700);
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bar);else bar();
 })();
 </script>
+<script>
+/* ══ [교과 상단바 정리] (추가 모듈, 2026-12-10 · 아듬샘 선택 A)
+   - 순서: [학생·과목][🚫 작성 제외+메모] … [목표 660B 표시][생성 버튼][프롬프트]
+   - 목표 분량은 ⚙️ 설정의 글자수 목표 한 곳에서만: 상단바 바이트 입력칸은 숨기고 표시만 (누르면 설정 탭으로)
+   - 설정에서 글자수를 저장하면 mini 목표 바이트(gyogwa_byte_goal_v1)도 같이 바뀜: (최소+최대)/2 × 3.3, 10 단위 (예: 180~220자 → 660B)
+   - 설정 카드에 'AI 생성 목표: 약 NB (±10%)' 한 줄 표시
+   - 동아리·담임도 같은 모양: 상단바 바이트 입력칸 숨김, 목표 표시를 누르면 각 앱 설정 탭(바이트 목표 설정 카드)으로 ══ */
+(function(){
+"use strict";
+var KEY="gyogwa_byte_goal_v1",R=3.3;
+function fromSettings(){try{var mn=Number(settings.minChar),mx=Number(settings.maxChar);if(mn>0&&mx>0)return Math.max(300,Math.min(3000,Math.round((mn+mx)/2*R/10)*10));}catch(e){}return 0;}
+var _ss=window.saveSettings;
+if(typeof _ss==="function")window.saveSettings=function(){var r=_ss.apply(this,arguments);try{var v=fromSettings();if(v)localStorage.setItem(KEY,String(v));}catch(e){}tick();return r;};
+function tick(){
+  /* 바이트 입력칸 숨김 + 표시를 설정으로 연결 */
+  ["g-bgoal-input","g-bgoal-b"].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=="none")e.style.display="none";});
+  var p=document.getElementById("g-bgoal-pill");
+  if(p&&!p._toSet){p._toSet=1;p.style.cursor="pointer";p.title="목표 분량은 ⚙️ 설정 → 글자수 목표에서 바꿔요 (누르면 설정으로)";p.onclick=function(){try{switchTab("settings");}catch(e){}};}
+  /* 오른쪽 분량 배지: 'NB ⚠ 부족'과 'Nb'가 겹쳐 보여서 'Nb'는 숨김, 글이 비어 있으면 둘 다 숨김 */
+  var yb=document.getElementById("byte-badge"),cb=document.getElementById("char-badge");
+  if(yb&&yb.style.display!=="none")yb.style.display="none";
+  try{if(cb&&cb.style.display!=="none"&&!String(typeof result==="string"?result:"").trim())cb.style.display="none";}catch(e){}
+  /* 동아리·담임도 같은 모양: 상단바 바이트 입력칸 숨김, 목표 표시를 누르면 각 설정 탭으로 (설정의 '바이트 목표 설정' 카드가 기준) */
+  ["c-byte-goal-input","d-byte-goal-input","d-byte-goal-b"].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=="none")e.style.display="none";});
+  var cin=document.getElementById("c-byte-goal-input"),cb2=cin&&cin.nextElementSibling;
+  if(cb2&&cb2.tagName==="SPAN"&&cb2.textContent.trim()==="B"&&cb2.style.display!=="none")cb2.style.display="none";
+  [["c-byte-goal-display",function(){cSwitchMainTab("settings");}],["d-byte-goal",function(){dSwitchMainTab("settings");}]].forEach(function(x){
+    var e=document.getElementById(x[0]);if(e&&!e._toSet){e._toSet=1;e.style.cursor="pointer";e.title="목표 분량은 ⚙️ 설정 → 바이트 목표 설정에서 바꿔요 (누르면 설정으로)";e.onclick=function(){try{x[1]();}catch(er){}};}});
+  /* 작성 제외를 학생·과목 바로 뒤로 */
+  var hc=document.getElementById("hdr-cur"),w=document.getElementById("g-skip-w");
+  if(hc&&w&&hc.nextSibling!==w)hc.parentNode.insertBefore(w,hc.nextSibling);
+  /* 설정 카드 안내 한 줄 */
+  var b=document.getElementById("setting-max-char");
+  if(b){var host=b.parentNode&&b.parentNode.parentNode,el=document.getElementById("g-set-bgoal");
+    if(host&&!el){el=document.createElement("div");el.id="g-set-bgoal";el.style.cssText="font-size:12px;color:#5b21b6;font-weight:700;margin-top:6px;";host.insertBefore(el,b.parentNode.nextSibling);}
+    if(el){var g=0;try{g=window._gByteGoal?window._gByteGoal():0;}catch(e){}var tx=g?"🎯 AI 생성 목표: 약 "+g+"B (±10% · "+Math.round(g*0.9)+"~"+Math.round(g*1.1)+"B) — 저장하면 이 값이 바뀌어요":"";if(el.textContent!==tx)el.textContent=tx;}}
+}
+setInterval(function(){try{tick();}catch(e){}},700);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",tick);else tick();
+})();
+</script>
+<script>
+/* ══ [교과 학생 목록: 확정 점 보라 + 참여도 등급 표시] (추가 모듈, 2026-12-10)
+   - 이름 옆 초록 점(완료) → 최종 확정한 학생은 보라 점
+   - 이름 옆에 학습참여도 등급(최상·상·중·하·최하) 작은 글자, 등급 색은 다른 화면과 같은 색 ══ */
+(function(){
+"use strict";
+var GC={최상:"#2563eb",상:"#0891b2",중:"#16a34a",하:"#d97706",최하:"#dc2626"};
+function fin(s){return !!(s&&s.result&&s.finalText!=null&&s.finalText===s.result);}
+var _rs=window.renderStudentList;
+if(typeof _rs==="function")window.renderStudentList=function(){
+  var r=_rs.apply(this,arguments);
+  try{
+    var L=getClsData(activeClass).list,box=document.getElementById("col3-scroll");if(!box)return r;
+    Array.prototype.forEach.call(box.children,function(el){
+      var m=/(?:switchStu|toggleCheck)\((\d+)\)/.exec(el.getAttribute("onclick")||"");if(!m)return;var s=L[Number(m[1])];if(!s)return;
+      var g=(s.input&&s.input.learningGrade)||"";
+      if(g&&GC[g]&&!el.querySelector(".g-grade-mk")){var k=document.createElement("span");k.className="g-grade-mk";k.textContent=g;k.title="학습참여도 "+g;
+        k.style.cssText="font-size:10px;font-weight:700;color:"+GC[g]+";background:"+GC[g]+"14;border:1px solid "+GC[g]+"40;border-radius:8px;padding:0 5px;flex-shrink:0;line-height:15px;";
+        var inp=el.querySelector("input");if(inp&&inp.nextSibling)el.insertBefore(k,inp.nextSibling);else el.appendChild(k);}
+      if(fin(s)){Array.prototype.forEach.call(el.querySelectorAll("div"),function(d){if(d.style.width==="6px"&&d.style.height==="6px"){d.style.background="#7c3aed";d.title="최종 확정";}});}
+    });
+  }catch(e){}
+  return r;
+};
+/* 확정을 바꾸면 목록도 바로 다시 그림 */
+setInterval(function(){try{var L=getClsData(activeClass).list,sig=activeClass+"|"+L.map(function(s){return (fin(s)?1:0)+((s.input&&s.input.learningGrade)||"");}).join(",");if(sig!==window._gListSig){var first=window._gListSig==null;window._gListSig=sig;if(!first)renderStudentList();}}catch(e){}},1000);
+})();
+</script>
 </body>
 </html>
