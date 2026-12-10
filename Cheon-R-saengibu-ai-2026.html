@@ -22920,5 +22920,73 @@ function addBtn(){
 setInterval(function(){try{addBtn();}catch(e){}},1000);
 })();
 </script>
+<script>
+/* ══ [학생 입력 섞임 방지] (추가 모듈, 2026-12-10 — 아듬샘: 최하 학생이 최상·중으로 바뀌는 현상)
+   원인: 현황에서 수정 팝업을 열면(openStatusEditModal) 선택 학생 번호만 바뀌고 입력 칸(등급·태도·성취기준·활동)은 이전 학생 것이 그대로 남음
+        → 다음에 다른 학생을 누르거나 생성하면 그 '이전 학생 입력'이 팝업 학생에게 저장·사용됨
+   ① 팝업 열 때: 지금 학생 입력을 먼저 저장하고, 팝업 학생 입력을 불러옴
+   ② 저장 보호: 입력 칸이 어느 학생 것인지 기억해 두고, 다른 학생 칸에는 절대 저장하지 않음 (콘솔 '[학생 보호]')
+   ③ 생성 보호: 입력 칸이 다른 학생 것이면 생성하지 않고 이 학생 입력을 다시 불러온 뒤 알림
+   ④ 점검: 등급과 세부 태도 등급이 다른 학생을 한 번 알려 줌 ══ */
+(function(){
+"use strict";
+var own=null;
+function key(c,i){return String(typeof curName!=="undefined"?curName:"")+"|"+c+"|"+i;}
+function cur(){return key(activeClass,selStu);}
+function findKey(stu){
+  try{var cd=getClsData(activeClass),i=cd.list.indexOf(stu);if(i>=0)return key(activeClass,i);
+    var cs=getClasses(curName);for(var k=0;k<cs.length;k++){var j=getClsData(cs[k]).list.indexOf(stu);if(j>=0)return key(cs[k],j);}}catch(e){}
+  return cur();
+}
+function emptyIn(stu){var i=stu&&stu.input;return !i||(!i.learningGrade&&!(i.selStds||[]).length&&!(i.selAttitudes||[]).length&&!String(i.activity||"").trim());}
+var _r=restoreInput;restoreInput=function(stu){var r=_r.apply(this,arguments);own=stu?findKey(stu):cur();return r;};
+var _f=resetFormOnly;resetFormOnly=function(){var r=_f.apply(this,arguments);own=null;return r;};
+var _s=saveCurrentInput;saveCurrentInput=function(){
+  if(typeof bulkMode!=="undefined"&&bulkMode)return _s.apply(this,arguments);
+  var k=cur();
+  if(own!==k){
+    var stu=null;try{stu=getClsData(activeClass).list[selStu];}catch(e){}
+    if(own===null&&emptyIn(stu)){own=k;return _s.apply(this,arguments);}
+    try{console.warn("[학생 보호] 입력 칸이 다른 학생("+own+") 것이라 "+k+"에 저장하지 않음");}catch(e){}
+    return;
+  }
+  return _s.apply(this,arguments);
+};
+window._gInputOwnerOk=function(){return (typeof bulkMode!=="undefined"&&bulkMode)||own===cur();};
+var _o=openStatusEditModal;openStatusEditModal=function(cls,i){
+  var bm=typeof bulkMode!=="undefined"&&bulkMode;
+  if(!bm&&!(activeClass===cls&&selStu===i)){try{saveCurrentInput();}catch(e){}}
+  var r=_o.apply(this,arguments);
+  if(!bm){try{var s=getClsData(cls).list[i];if(s){restoreInput(s);renderClassTabs();renderStudentList();renderHeader();}}catch(e){}}
+  return r;
+};
+var _g=window.handleGenerate;
+if(typeof _g==="function")window.handleGenerate=function(){
+  if(!window._gInputOwnerOk()){
+    try{var s=getClsData(activeClass).list[selStu];restoreInput(s);renderStudentList();renderHeader();}catch(e){}
+    alert("⚠️ 입력 칸이 다른 학생 것으로 남아 있었어요.\n이 학생 입력으로 다시 불러왔으니 등급·태도·성취기준을 확인하고 다시 생성해 주세요.");
+    return;
+  }
+  return _g.apply(this,arguments);
+};
+/* ④ 한 번 점검 */
+function check(){
+  var bad=[];
+  try{getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s,i){
+    var inp=s&&s.input;if(!inp||!inp.learningGrade||s.transfer)return;
+    var gs=(inp.selAttitudes||[]).filter(function(x){return x!=="__direct__";}).map(function(x){return String(x).split("-")[0];});
+    if(gs.length&&gs.some(function(g){return g!==inp.learningGrade;}))bad.push(c+"반 "+(i+1)+"번 "+(s.name||"")+" (등급 "+inp.learningGrade+" · 태도 "+gs.filter(function(v,k,a){return a.indexOf(v)===k;}).join("/")+")");});});}catch(e){}
+  return bad;
+}
+window._gCheckMix=check;
+var shown={};
+setInterval(function(){try{
+  if(typeof curName==="undefined"||!curName||shown[curName])return;
+  if(!document.getElementById("status-toolbar")&&!document.getElementById("generate-btn"))return;
+  shown[curName]=1;var bad=check();
+  if(bad.length)alert("⚠️ 등급과 세부 태도 등급이 서로 다른 학생이 있어요 ("+bad.length+"명)\n입력이 다른 학생 것과 섞였을 수 있어요. 등급 보드에서 등급을 다시 눌러 확인해 주세요.\n\n"+bad.slice(0,20).join("\n")+(bad.length>20?"\n…":""));
+}catch(e){}},2500);
+})();
+</script>
 </body>
 </html>
