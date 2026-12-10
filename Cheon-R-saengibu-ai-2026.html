@@ -19767,7 +19767,7 @@ GRADE.최상="- 등급 [최상]: 가장 풍부하고 강한 어휘 (작년 담�
  +"  ·"+NEG_RULE;
 GRADE.상="- 등급 [상]: 적극성·논리성 어휘 — '적극적으로', '논리적으로', '체계적으로', '정확하게', '주도적으로'. 첫 문장 끝은 '돋보임' 등. '탁월함', '비약적', '확신함', '독창적' 같은 최상급 어휘 금지. 마무리는 '~할 잠재력이 큼', '~할 것으로 기대됨' 수준."+NEG_RULE;
 GRADE.중="- 등급 [중]: 성실·꾸준함 어휘 — '꾸준히', '성실하게', '차근차근', '맡은 부분을 수행함', '~을 정리함'. 첫 문장 끝은 '확인됨/엿보임' 등. 탁월함·인상적임·뛰어남·돋보임·깊이 있게·주도적·비판적·확신 금지. 마무리는 '꾸준한 노력을 통해 ~할 것으로 기대됨' 수준. 활동 재료가 적으면 [학습] 비중을 활동 서술과 비슷하거나 조금 더 크게."+NEG_RULE;
-GRADE.하="- 등급 [하]: 평가·감탄 없이 한 일과 배운 내용만 담백하게 — '~에 참여함', '~을 시도함', '~을 학습함', '~의 기초 개념을 익힘', '~을 정리함'. 금지어: 적극적, 주도적, 탁월함, 인상적임, 돋보임, 뛰어남, 확신함, 능동적, 집요하게, 깊이 있게, 논리적으로, 체계적으로, 자신감, 유용함, 결론을 도출함, 발전, 잠재력, 가능성, 기대됨, 노력함. 활동을 부풀리지 말고 [학습] 중심 ('완전히 이해함', '능숙하게 다룸' 금지)."+NEG_RULE+" 마지막 문장은 기대 문장이 아니라 성취기준 내용을 학습한 사실 한 문장 ('~을 학습함.'). '~할 것으로 기대됨'으로 끝내지 않음.";
+GRADE.하="- 등급 [하]: 평가·감탄 없이 한 일과 배운 내용만 담백하게 — '~에 참여함', '~을 시도함', '~을 학습함', '~의 기초 개념을 익힘', '~을 정리함'. 금지어: 적극적, 주도적, 탁월함, 인상적임, 돋보임, 뛰어남, 확신함, 능동적, 집요하게, 깊이 있게, 논리적으로, 체계적으로, 자신감, 유용함, 결론을 도출함, 발전, 잠재력, 가능성, 기대됨, 노력함. 활동을 부풀리지 말고 [학습] 중심 ('완전히 이해함', '능숙하게 다룸' 금지)."+NEG_RULE+" 마지막 문장은 기대 문장이 아니라 배운 개념과 참여한 사실 한 문장 ('~의 개념을 이해하고, ~하는 과정에 참여함.'). '~할 것으로 기대됨'으로 끝내지 않음.";
 GRADE.최하="- 등급 [최하]: 평가·태도 문장 없이 사실만 — 첫 문장부터 한 일과 배운 내용 ('~에 참여함', '~을 작성함', '~을 학습함', '~을 익힘'). 입력된 태도 문구('~하는 모습이 관찰됨', '~하려는 의지', '성장 가능성' 등)는 옮기지 않음. 금지어: [하]의 금지어 전부 + 관찰됨, 엿보임, ~모습을 보임, 시도가 보임, 노력함, 의지, 꾸준히, 성실히, 흥미를 보임, 드러남, 성장, 단계에 있음. 학생 소감('~을 밝힘')은 1개까지. 활동을 부풀리지 말고 [학습]을 본문의 중심으로 ('완전히 이해함', '능숙하게 다룸', '깊이 있게 탐구함' 금지)."+NEG_RULE+" 마지막 문장은 기대 문장이 아니라 성취기준 내용을 학습한 사실 한 문장 ('~을 학습함.'). '~할 것으로 기대됨'으로 끝내지 않음.";
 BAN.최상=new RegExp(NEG_WORDS);
 /* ⭐ 최최상: 등급 보드 최상 칸에서 별 표시한 학생(window._topStarNow — 프롬프트 만들 때 정해짐)만 가장 센 마무리·어휘 */
@@ -20005,6 +20005,7 @@ async function twoStep(f,url,opt,x){
     }catch(e){}
   }
   var out=finish(list.join(" "));
+  try{if(typeof window._gAttFirst==="function")out=window._gAttFirst(out,g);}catch(e){} /* 최상·상·중: 첫 문장 = 아듬샘 태도 대표 문구 (2026-12-10) */
   function keepTok(nt){return !reading||out.indexOf(TOKEN)<0||nt.indexOf(TOKEN)>=0;}
   /* 등급 금지어가 남으면 그 부분만 */
   if(banCount(out,g)>0){
@@ -21190,6 +21191,8 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
   async function lowEnd(ask,text,info){
     var ss=split(text);if(ss.length<2)return text;
+    /* 하: 마무리를 '~의 개념을 이해하고, ~하는 과정에 참여함.' 한 문장으로 (아듬샘 2026-12-10, '노력함'은 쓰지 않음) */
+    if(/등급 \[하\]/.test(String(info.extra||"")))return haEnd(ask,ss,info);
     var last=ss[ss.length-1];if(!FUT.test(last))return text;
     var body=ss.slice(0,-1);
     try{
@@ -21241,6 +21244,27 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     /* 최하는 목표 바이트보다 짧아도 채우지 않음 (아듬샘 2026-12-10) */
     if(drop||fix||add)try{console.log("[교과 mini] 최하 사실만 · 버림 "+drop+" · 고침 "+fix+" ("+lowBytes(ss.join(" "))+"B)");}catch(e){}
     return ss.join(" ");
+  }
+  var JOIN=/과정에 참여함\.$/;
+  async function haEnd(ask,ss,info){
+    var last=ss[ss.length-1],fut=FUT.test(last);
+    if(!fut&&ss.some(function(x){return JOIN.test(x);}))return ss.join(" ");
+    var body=fut?ss.slice(0,-1):ss.slice();
+    try{
+      var sys="당신은 고등학교 수학 교사입니다. 생활기록부 수학 과목세부능력 및 특이사항의 마지막 문장 하나만 새로 씁니다. 이 학생은 학습참여도 [하] 등급이라 기대·칭찬 없이, 배운 개념과 참여한 사실만 담백하게 적고 끝냅니다.\n"
+        +"- 꼴: '(앞 글에 나온 수학 개념)의 개념을 이해하고, (그 개념으로 문제를 해결하는/~을 구하는 등) 과정에 참여함.' 한 문장(30~80자)\n"
+        +"- 예: '삼차방정식의 개념을 이해하고, 문제를 해결하는 과정에 참여함.'\n"
+        +"- 앞 글에 없는 사실 금지, 앞 문장 되풀이 금지\n"
+        +"- 금지: 노력, 기대, 발전, 성장, 가능성, 잠재력, 확신, 적극적, 부정어(소극적·부족·미흡·다소·어려움), 굵게(**)·따옴표\n"
+        +"\n## 출력 (JSON 하나만)\n{\"새문장\": \"한 문장\"}";
+      var d=await ask([{role:"system",content:sys},{role:"user",content:"[앞 글]\n"+body.join(" ")}],{temperature:0.3,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){}
+      var nv=String(J["새문장"]||"").trim().replace(/\*\*/g,"");if(nv&&!/[.]$/.test(nv))nv+=".";
+      if(nv&&JOIN.test(nv)&&!FUT.test(nv)&&!/노력/.test(nv)&&split(nv).length===1&&nv.length>=20&&nv.length<=120&&(typeof info.ok!=="function"||info.ok(nv))){
+        try{console.log("[교과 mini] 하 마무리 · "+nv);}catch(e){}
+        return body.concat([nv]).join(" ");}
+    }catch(e){}
+    return fut?body.join(" "):ss.join(" ");
   }
   var _lf=window._miniLastFix;
   window._miniLastFix=async function(ask,text,info){
@@ -21787,6 +21811,8 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     });
     return {t:ss.join(" "),log:log};
   }
+  /* 문장 끝 글자가 받침 ㅁ(함·음·임·됨·남·봄…)이 아닌 문장 수 */
+  function badEnds(t){var n=0;String(t).replace(/\*\*/g,"").replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).forEach(function(x){var m=/([가-힣])[^가-힣]*\.$/.exec(x.trim());if(!m)return;var c=m[1].charCodeAt(0)-0xAC00;if(c>=0&&c%28!==16)n++;});return n;}
   async function ai(ask,text,info){
     var sys="당신은 맞춤법 검사기입니다. 생활기록부 문단에서 오타·맞춤법·활용 오류(예: 깨달고 → 깨닫고, 들어남 → 드러남)만 찾습니다.\n"
       +"- 문체·표현·내용은 고치지 않음. 틀린 게 확실한 것만. 띄어쓰기는 뜻이 바뀌는 경우만\n"
@@ -21802,6 +21828,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
         if(!re.test(out))return;re.lastIndex=0;
         var nt=out.replace(re,function(m,p1){return p1+b;});
         if(typeof info.ok==="function"&&!info.ok(nt))return;
+        if(badEnds(nt)>badEnds(out))return; /* 고친 뒤 문장 끝이 '~함·~음·~임' 꼴이 아니게 되면 버림 (예: 깨달음 → 깨닫. 2026-12-10) */
         out=nt;log.push(a+"→"+b);
       });
       return {t:out,log:log};
@@ -21812,7 +21839,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
     var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
     try{
-      try{if(typeof window._miniJudgeFix==="function"){var jt=await window._miniJudgeFix(ask,r,{what:"수학 과목세부능력 및 특이사항",ends:i.ends,ok:i.ok,extra:i.extra});if(jt&&jt.split(TOKEN).length===r.split(TOKEN).length)r=jt;}}catch(e){} /* ① 생기부 기본 점검 (mini, 맨 끝 한 번) */
+      try{if(typeof window._miniJudgeFix==="function"){var jt=await window._miniJudgeFix(ask,r,{what:"수학 과목세부능력 및 특이사항",ends:i.ends,ok:i.ok,extra:i.extra});if(jt&&jt.split(TOKEN).length===r.split(TOKEN).length&&badEnds(jt)<=badEnds(r))r=jt;}}catch(e){} /* ① 생기부 기본 점검 (mini, 맨 끝 한 번) */
       var st=style(r),a=dict(st.t),b=await ai(ask,a.t,i),all=a.log.concat(b.log);
       if(st.log.length)console.log("[교과 mini] 문체 · "+st.log.join(" · "));
       if(b.t.split(TOKEN).length!==r.split(TOKEN).length)return a.t;
@@ -22734,6 +22761,49 @@ if(typeof _sp==="function")window.savePopupResult=function(){
   try{var v=document.getElementById("status-view");if(v&&v.offsetParent!==null)renderStatusTable();}catch(e){}
   try{renderStudentList();renderProgress();}catch(e){}
   return r;
+};
+})();
+</script>
+<script>
+/* ══ [교과 태도 첫 문장 = 아듬샘 대표 문구] (추가 모듈, 2026-12-10)
+   - 최상·상·중 학생: mini가 쓴 첫 문장(태도)을 아듬샘이 써 둔 '참여도·태도' 대표 문구 1개로 바꿈 (공통수학2는 태도 문장 없이 활동부터라 건드리지 않음)
+   - 문구 고르기: 그 학생에게 고른 태도(등급 보드 자동 2~3개 또는 직접 선택) 중 같은 반에서 덜 쓴 것 → 고른 게 없으면 그 등급 목록에서 덜 쓴 것
+   - 같은 문구가 겹치지 않게 비슷한 말끼리만 바꿈(인상적임↔돋보임, 탁월하며↔뛰어나며, 꼼꼼하게↔빈틈없이 등) — 톤은 그대로
+   - 길이: 목표 900B 이상이면 문구 통째로, 그보다 작으면 ', ' 앞 절만 '~함/~임/~음'으로 끝냄 (아듬샘 선택 '목표 바이트에 따라 자동')
+   - 콘솔: '[교과 mini] 태도 대표 문구 · …' ══ */
+(function(){
+"use strict";
+var SW=[["인상적이며","돋보이며"],["인상적이고","돋보이고"],["인상적임","돋보임"],["탁월하며","뛰어나며"],["탁월하고","뛰어나고"],["탁월함","뛰어남"],
+  ["꼼꼼하게","빈틈없이"],["성실하게","착실하게"],["일관되게","한결같이"],["능동적으로","적극적으로"],["관찰되며","확인되며"],["관찰되고","확인되고"],["관찰됨","확인됨"],["매우 ","특히 "]];
+var MAP={};SW.forEach(function(p){MAP[p[0]]=p[1];MAP[p[1]]=p[0];});
+var RE=new RegExp(Object.keys(MAP).sort(function(a,b){return b.length-a.length;}).map(function(k){return k.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");}).join("|"),"g");
+function swap(t){return t.replace(RE,function(m){return Math.random()<0.5?MAP[m]:m;});}
+function endClause(c){
+  var R=[[/있으며$|있고$/,"있음"],[/되어$|되고$|되며$/,"됨"],[/하며$|하고$/,"함"],[/이며$|이고$/,"임"],[/나며$|나고$/,"남"],[/리며$|리고$/,"림"]];
+  for(var i=0;i<R.length;i++)if(R[i][0].test(c))return c.replace(R[i][0],R[i][1]);
+  return null;
+}
+function phraseOf(key){var p=String(key).split("-"),g=(ATTITUDE_GRADES||[]).find(function(x){return x.label===p[0];});return g&&g.items[Number(p[1])]||"";}
+window._gAttFirst=function(out,g){
+  try{
+    if(["최상","상","중"].indexOf(g)<0)return out;
+    if(typeof curName==="string"&&curName==="공통수학2")return out;
+    var cd=getClsData(activeClass),s=cd.list[selStu];if(!s)return out;
+    var inp=s.input||{},mine=(inp.selAttitudes||[]).filter(function(k){return k!=="__direct__"&&String(k).split("-")[0]===g;});
+    var G=(ATTITUDE_GRADES||[]).find(function(x){return x.label===g;});if(!G)return out;
+    var pool=mine.length?mine:G.items.map(function(_,i){return g+"-"+i;});
+    var used={};cd.list.slice(0,cd.count).forEach(function(o,i){if(i!==selStu&&o&&o.attUsed)used[o.attUsed]=(used[o.attUsed]||0)+1;});
+    pool=pool.slice().sort(function(a,b){return (used[a]||0)-(used[b]||0)||Math.random()-0.5;});
+    var key=pool[0],ph=phraseOf(key);if(!ph)return out;
+    var goal=typeof window._gByteGoal==="function"?window._gByteGoal():0,full=goal>=900,txt=ph;
+    if(!full){var k=ph.indexOf(", ");var e=k>0?endClause(ph.slice(0,k)):null;if(e)txt=e;}
+    txt=swap(txt.trim()).replace(/\.+$/,"")+".";
+    var ss=String(out).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);
+    if(!ss.length||ss[0].indexOf("[[")>=0)return out;
+    ss[0]=txt;s.attUsed=key;
+    try{console.log("[교과 mini] 태도 대표 문구 · "+key+(full?" (통째로)":" (앞 절)")+": "+txt);}catch(x){}
+    return ss.join(" ");
+  }catch(e){return out;}
 };
 })();
 </script>
