@@ -22233,6 +22233,43 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   };
 })();
 </script>
+<!-- ══ [동기화 충돌 창: 이 기기는 동기화 안 하기 + 어느 기기인지 표시] (추가만, 2026-12-10) '다른 기기에서 저장한 최신 자료가 있어요' 창
+   - 버튼 이름에 기기 이름을 붙임: '📍 지금 쓰는 Mac 자료로 덮어쓰기' / '⬇️ Windows PC 자료 받기' + 위에 '지금 쓰는 기기 / 시트에 마지막으로 올린 기기' 한 줄
+   - 누르면 기존 '이 기기 연결 끊기'와 같음 (확인창 → 이 기기의 동기화 연결만 끊음, 이 기기 자료·시트 자료는 그대로)
+   - 끊은 뒤에는 이 창이 다시 뜨지 않음. 다시 쓰려면 ☁️ 기기 동기화 창 또는 기기 연결 링크로 연결 ══ -->
+<script>
+(function(){
+  var body=document.getElementById('sync-modal-body');if(!body||typeof MutationObserver!=='function')return;
+  function deco(){
+    if(body.querySelector('#sync-nosync-btn'))return;
+    if((body.textContent||'').indexOf('다른 기기에서 저장한 최신 자료가 있어요')<0)return;
+    var later=[].filter.call(body.querySelectorAll('button'),function(b){return (b.getAttribute('onclick')||'')==='syncUiClose()';})[0];if(!later)return;
+    var b=document.createElement('button');b.id='sync-nosync-btn';b.type='button';
+    b.style.cssText=later.style.cssText+';color:#6b7280;';
+    b.textContent='🚫 이 기기는 동기화 안 하기';
+    b.title='이 기기의 동기화 연결만 끊어요. 이 기기 자료와 시트 자료는 그대로 남아요.';
+    b.addEventListener('click',function(){if(typeof window.syncUiLogout==='function')window.syncUiLogout();});
+    later.parentNode.insertBefore(b,later);
+    /* '이 기기'가 어느 기기인지 헷갈리지 않게: 지금 쓰는 기기 이름 / 시트에 올린 기기 이름을 버튼·안내에 붙임 */
+    var me='';try{me=localStorage.getItem('saengiboo_sync_device')||'';}catch(e){}
+    var box=body.querySelector('div span'),other=box?String(box.textContent||'').split(' · ')[0]:'';
+    [].forEach.call(body.querySelectorAll('button'),function(x){
+      var oc=x.getAttribute('onclick')||'';
+      if(oc.indexOf('syncUiForce')===0)x.textContent='📍 지금 쓰는 '+(me||'이 기기')+' 자료로 덮어쓰기';
+      if(oc.indexOf('syncUiDownload')===0)x.textContent='⬇️ '+(other||'다른 기기')+' 자료 받기';
+    });
+    [].forEach.call(body.querySelectorAll('p b'),function(x){if(x.textContent==='이 기기 자료로 덮어쓰기')x.textContent='📍 지금 쓰는 '+(me||'이 기기')+' 자료로 덮어쓰기';});
+    var red=body.querySelector('div');
+    if(red&&!body.querySelector('#sync-who')){var w=document.createElement('div');w.id='sync-who';
+      w.style.cssText='margin:-4px 0 12px;padding:8px 12px;border-radius:9px;background:#F4F2FA;font-size:12px;line-height:1.7;';
+      w.innerHTML='📍 <b>지금 쓰는 기기</b>: '+(me||'이 기기').replace(/[<>&]/g,'')+'<br>☁️ <b>시트에 마지막으로 올린 기기</b>: '+(other||'다른 기기').replace(/[<>&]/g,'');
+      red.parentNode.insertBefore(w,red.nextSibling);}
+    var note=[].filter.call(body.querySelectorAll('p'),function(p){return (p.textContent||'').indexOf('나중에를 누르면')===0;})[0];
+    if(note&&!note.querySelector('.nosync-note')){var sp=document.createElement('span');sp.className='nosync-note';sp.textContent=' 이 기기는 동기화 안 하기를 누르면 이 기기의 연결만 끊어요 (두 쪽 자료 모두 그대로).';note.appendChild(sp);}
+  }
+  new MutationObserver(function(){try{deco();}catch(e){}}).observe(body,{childList:true});
+})();
+</script>
 
 <!-- ===== [추가] 액티비티체크 연동: 💬 학생이 직접 쓴 소감(svs, 액티비티체크 v20) 받아오기 =====
      가져올 때 학생별 소감을 따로 보관하고(store.svs), 담임 화면 '📝 활동 자체점검 자료'에 학생 글처럼 카드로 보여 줘요.
