@@ -21624,7 +21624,8 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   };
 })();
 </script>
-<!-- ══ [교과 맞춤법 마지막 확인] (추가만, 2026-12-09) 교과 mini 모든 단계가 끝난 뒤 맨 마지막에 오타·맞춤법만 잡음 (예: 깨달고 → 깨닫고)
+<!-- ══ [교과 맞춤법·문체 마지막 확인] (2026-12-09, 12-10 문체 규칙 추가) 교과 mini 모든 단계가 끝난 뒤 맨 마지막에 오타·맞춤법과 코드로 확실히 잡을 수 있는 문체만
+   - ⓪ 문체 규칙(코드): '~하는 과정이 중요함.'처럼 행동 대신 당위로 끝난 문장 → '~함.' / 독서 고정문장 바로 뒤 문장이 연결어 없이 시작하면 '보고서에서 '를 붙여 이어지게
    - ① 코드 사전: 자주 틀리는 말은 코드가 바로 고침 (mini 없이)
    - ② mini에게 '틀린 말 → 바른 말' 짝만 받아 코드가 그 낱말만 바꿈 (문장 전체를 다시 쓰게 하지 않음)
      · 바꾸는 조건: 글에 그대로 있는 말, 15자 이하, 길이 차이 2자 이하, 등급 금지어 안 생김, 독서 자리 안 건드림
@@ -21644,6 +21645,22 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var same=0;for(var i=0;i<Math.min(a.length,b.length);i++)if(a[i]===b[i])same++;
     var tail=0;for(var j=1;j<=Math.min(a.length,b.length);j++){if(a[a.length-j]===b[b.length-j])tail++;else break;}
     return Math.max(same,tail)>=Math.min(a.length,b.length)-2&&a.indexOf("[[")<0&&b.indexOf("[[")<0;}
+  /* ⓪ 문체 규칙 (코드) */
+  var LINK=/^(\*\*)?(이후|이를|이 과정|그 과정|보고서|탐구|특히|또한|이어|후속|발표|이와|이 책|책에서|이 탐구)/;
+  function style(t){
+    var log=[],ss=String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);
+    ss=ss.map(function(x){
+      var y=x.replace(/([가-힣]+)하는 (과정|것|자세|태도|경험)(이|은) (중요함|필요함)\.$/,"$1함.")
+             .replace(/([가-힣]+는) (과정|것)(이|은) (중요함|필요함)\.$/,"$1 모습을 보임.");
+      if(y!==x)log.push("'"+x.slice(-14)+"' → '"+y.slice(-10)+"'");
+      else if(/(중요함|필요함)\.$/.test(x))log.push("⚠️ 당위 문장 남음(직접 확인): "+x.slice(-20));
+      var k=y.indexOf(TOKEN);
+      if(k>=0){var rest=y.slice(k+TOKEN.length).trim();
+        if(rest&&!LINK.test(rest)){y=y.slice(0,k+TOKEN.length)+" 보고서에서 "+rest;log.push("독서 뒤 '보고서에서' 연결");}}
+      return y;
+    });
+    return {t:ss.join(" "),log:log};
+  }
   async function ai(ask,text,info){
     var sys="당신은 맞춤법 검사기입니다. 생활기록부 문단에서 오타·맞춤법·활용 오류(예: 깨달고 → 깨닫고, 들어남 → 드러남)만 찾습니다.\n"
       +"- 문체·표현·내용은 고치지 않음. 틀린 게 확실한 것만. 띄어쓰기는 뜻이 바뀌는 경우만\n"
@@ -21667,7 +21684,8 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
     var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
     try{
-      var a=dict(r),b=await ai(ask,a.t,i),all=a.log.concat(b.log);
+      var st=style(r),a=dict(st.t),b=await ai(ask,a.t,i),all=a.log.concat(b.log);
+      if(st.log.length)console.log("[교과 mini] 문체 · "+st.log.join(" · "));
       if(b.t.split(TOKEN).length!==r.split(TOKEN).length)return a.t;
       console.log("[교과 mini] 맞춤법 · "+(all.length?all.join(", ")+" 고침":"고칠 것 없음"));
       return b.t;
