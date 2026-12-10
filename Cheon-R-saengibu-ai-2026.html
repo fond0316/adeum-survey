@@ -22678,5 +22678,64 @@ if(typeof _rs==="function")window.renderStudentList=function(){
 setInterval(function(){try{var L=getClsData(activeClass).list,sig=activeClass+"|"+L.map(function(s){return (fin(s)?1:0)+((s.input&&s.input.learningGrade)||"");}).join(",");if(sig!==window._gListSig){var first=window._gListSig==null;window._gListSig=sig;if(!first)renderStudentList();}}catch(e){}},1000);
 })();
 </script>
+<script>
+/* ══ [교과 현황: 등급별로 모아 보기] (추가 모듈, 2026-12-10)
+   - 현황 위쪽에 등급 칩 줄: [전체][최상 n][상 n][중 n][하 n][최하 n][미정 n] → 누르면 그 등급 학생만 표에 보임 (같은 등급끼리 비교하며 바로 수정)
+   - [↕ 등급순] 켜면 표를 최상→최하→미정 순으로 정렬 (같은 등급 안에서는 반·번호 순)
+   - 이름 칸에 등급 배지. 고른 칩·정렬은 이 기기에 기억 ══ */
+(function(){
+"use strict";
+var ORD=["최상","상","중","하","최하"],GC={최상:"#2563eb",상:"#0891b2",중:"#16a34a",하:"#d97706",최하:"#dc2626",미정:"#9ca3af"};
+var LS="gyogwa_status_grade_v1",st={g:"",sort:false};
+try{var o=JSON.parse(localStorage.getItem(LS)||"{}");st.g=o.g||"";st.sort=!!o.sort;}catch(e){}
+function keep(){try{localStorage.setItem(LS,JSON.stringify(st));}catch(e){}}
+function gradeOf(s){var g=(s&&s.input&&s.input.learningGrade)||"";return ORD.indexOf(g)>=0?g:"미정";}
+function rerender(){try{renderStatusTable();}catch(e){}}
+function chips(){
+  var tbar=document.getElementById("status-toolbar");if(!tbar)return;
+  var box=document.getElementById("g-grade-chips");
+  if(!box){box=document.createElement("div");box.id="g-grade-chips";box.style.cssText="flex-basis:100%;width:100%;order:100;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:12px;";tbar.appendChild(box);}
+  var cnt={},tot=0;ORD.concat(["미정"]).forEach(function(g){cnt[g]=0;});
+  try{getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s){if(s&&s.transfer)return;cnt[gradeOf(s)]++;tot++;});});}catch(e){}
+  function b(g,label,n){var on=st.g===g,col=GC[g]||"#7c3aed";
+    return '<button type="button" data-g="'+g+'" style="min-height:32px;padding:0 12px;border-radius:99px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;border:1.5px solid '+(on?col:"#E4E0F0")+';background:'+(on?col+"1A":"#fff")+';color:'+(g?col:"#5E5873")+';">'+label+' <b style="color:#2E2A3F;">'+n+'</b></button>';}
+  var h='<span style="color:#9ca3af;font-weight:700;margin-right:2px;">등급별</span>'+b("","전체",tot);
+  ORD.forEach(function(g){h+=b(g,g,cnt[g]);});if(cnt["미정"])h+=b("미정","미정",cnt["미정"]);
+  h+='<button type="button" data-sort="1" title="최상→최하 순으로 정렬 (같은 등급은 반·번호 순)" style="min-height:32px;padding:0 12px;border-radius:99px;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;margin-left:6px;border:1.5px solid '+(st.sort?"#8B5CF6":"#E4E0F0")+';background:'+(st.sort?"#EDE9FE":"#fff")+';color:#6D28D9;">↕ 등급순'+(st.sort?" ✓":"")+'</button>';
+  if(box.innerHTML!==h){box.innerHTML=h;
+    Array.prototype.forEach.call(box.querySelectorAll("button[data-g]"),function(x){x.onclick=function(){st.g=x.getAttribute("data-g");keep();rerender();};});
+    var sb=box.querySelector("button[data-sort]");if(sb)sb.onclick=function(){st.sort=!st.sort;keep();rerender();};}
+}
+function apply(){
+  var tb=document.getElementById("status-tbody");if(!tb)return;
+  var rows=Array.prototype.filter.call(tb.children,function(tr){return tr.tagName==="TR"&&!tr.getAttribute("data-adum")&&/goToWrite\('/.test(tr.innerHTML);});
+  var info=rows.map(function(tr,k){var m=/goToWrite\('([^']*)',\s*(\d+)\)/.exec(tr.innerHTML),s=null;try{s=getClsData(m[1]).list[Number(m[2])];}catch(e){}return {tr:tr,g:gradeOf(s),k:k,out:!!(s&&s.transfer)};});
+  info.forEach(function(o){
+    var nm=o.tr.children[2];
+    if(nm&&!nm.querySelector(".g-st-grade")&&o.g!=="미정"){var c=GC[o.g];nm.insertAdjacentHTML("beforeend",' <span class="g-st-grade" style="font-size:10.5px;font-weight:700;color:'+c+';background:'+c+'14;border:1px solid '+c+'40;border-radius:8px;padding:0 6px;margin-left:4px;white-space:nowrap;">'+o.g+'</span>');}
+    if(st.g&&(o.g!==st.g||o.out))o.tr.style.display="none";
+  });
+  if(st.sort){
+    var rank=function(g){var i=ORD.indexOf(g);return i<0?9:i;};
+    info.slice().sort(function(a,b){return rank(a.g)-rank(b.g)||a.k-b.k;}).forEach(function(o){tb.appendChild(o.tr);});
+  }
+}
+var _rt=window.renderStatusTable;
+if(typeof _rt==="function")window.renderStatusTable=function(){var r=_rt.apply(this,arguments);try{chips();apply();}catch(e){}return r;};
+})();
+</script>
+<script>
+/* ══ [현황에서 연 수정 창 저장 → 현황 표 바로 반영] (추가 모듈, 2026-12-10)
+   - 원래 ✓ 저장은 학생 기록에는 저장하지만 현황 표를 다시 그리지 않아서, 표에는 예전 글이 그대로 보였음 → 저장 뒤 현황 표·학생 목록 다시 그림 ══ */
+(function(){
+var _sp=window.savePopupResult;
+if(typeof _sp==="function")window.savePopupResult=function(){
+  var r=_sp.apply(this,arguments);
+  try{var v=document.getElementById("status-view");if(v&&v.offsetParent!==null)renderStatusTable();}catch(e){}
+  try{renderStudentList();renderProgress();}catch(e){}
+  return r;
+};
+})();
+</script>
 </body>
 </html>
