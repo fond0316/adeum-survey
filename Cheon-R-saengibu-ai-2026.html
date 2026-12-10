@@ -21630,7 +21630,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
 })();
 </script>
 <!-- ══ [교과 맞춤법·문체 마지막 확인] (2026-12-09, 12-10 문체 규칙 추가) 교과 mini 모든 단계가 끝난 뒤 맨 마지막에 오타·맞춤법과 코드로 확실히 잡을 수 있는 문체만
-   - ⓪ 문체 규칙(코드): '~하는 과정이 중요함.'처럼 행동 대신 당위로 끝난 문장 → '~함.' / 독서 고정문장 바로 뒤 문장이 연결어 없이 시작하면 '보고서에서 '를 붙여 이어지게
+   - ⓪ 문체 규칙(코드): 가운데 점(·) → '와/과' / '~하는 과정이 중요함.'처럼 행동 대신 당위로 끝난 문장 → '~함.' / 독서 고정문장 바로 뒤 문장이 연결어 없이 시작하면 '보고서에서 '를 붙여 이어지게
    - ① 코드 사전: 자주 틀리는 말은 코드가 바로 고침 (mini 없이)
    - ② mini에게 '틀린 말 → 바른 말' 짝만 받아 코드가 그 낱말만 바꿈 (문장 전체를 다시 쓰게 하지 않음)
      · 바꾸는 조건: 글에 그대로 있는 말, 15자 이하, 길이 차이 2자 이하, 등급 금지어 안 생김, 독서 자리 안 건드림
@@ -21646,7 +21646,9 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   function dict(t){var log=[],out=String(t);
     DICT.forEach(function(p){if(p[0].source===p[1])return;var m=out.match(p[0]);if(m&&m[0]!==p[1]){log.push(m[0]+"→"+p[1]);out=out.replace(p[0],p[1]);}});
     return {t:out,log:log};}
-  function diffOk(a,b){if(!a||!b||a===b)return false;if(a.length>15||Math.abs(a.length-b.length)>2)return false;
+  function diffOk(a,b){if(!a||!b||a===b)return false;if(a.length<2||a.length>15||Math.abs(a.length-b.length)>2)return false;
+    var ns=function(x){return x.replace(/\s/g,"");};
+    if(ns(a)!==ns(b)&&(b.indexOf(a)===0||a.indexOf(b)===0))return false; /* 끝에 글자만 붙이거나 떼는 건 맞춤법이 아니라 문장 바꾸기 (예: 기름→기름을) */
     var same=0;for(var i=0;i<Math.min(a.length,b.length);i++)if(a[i]===b[i])same++;
     var tail=0;for(var j=1;j<=Math.min(a.length,b.length);j++){if(a[a.length-j]===b[b.length-j])tail++;else break;}
     return Math.max(same,tail)>=Math.min(a.length,b.length)-2&&a.indexOf("[[")<0&&b.indexOf("[[")<0;}
@@ -21659,6 +21661,11 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
              .replace(/([가-힣]+는) (과정|것)(이|은) (중요함|필요함)\.$/,"$1 모습을 보임.");
       if(y!==x)log.push("'"+x.slice(-14)+"' → '"+y.slice(-10)+"'");
       else if(/(중요함|필요함)\.$/.test(x))log.push("⚠️ 당위 문장 남음(직접 확인): "+x.slice(-20));
+      /* 가운데 점(·) 금지 (NEIS 특수문자) → 'A·B'는 'A와 B', 'A·B·C'는 'A, B와 C' */
+      y=y.replace(/[가-힣A-Za-z0-9]+(?:·[가-힣A-Za-z0-9]+)+/g,function(m,off,all){var w=m.split("·"),a=w.slice(0,-1),z=w[w.length-1],L=a[a.length-1],c=L.charCodeAt(L.length-1);
+        log.push(m+" → 가운데 점 뺌");
+        if(/[와과]\s$/.test(String(all).slice(Math.max(0,off-2),off)))return w.join(", "); /* 앞에 이미 '~와 '가 있으면 쉼표로 ('이차함수와 이차방정식, 부등식') */
+        var jw=(c>=0xAC00&&c<=0xD7A3)?(((c-0xAC00)%28)?"과":"와"):"와";return (a.length>1?a.slice(0,-1).join(", ")+", ":"")+L+jw+" "+z;});
       var k=y.indexOf(TOKEN);
       if(k>=0){var rest=y.slice(k+TOKEN.length).trim();
         if(rest&&!LINK.test(rest)){y=y.slice(0,k+TOKEN.length)+" 보고서에서 "+rest;log.push("독서 뒤 '보고서에서' 연결");}}
@@ -21677,7 +21684,9 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
       arr.slice(0,8).forEach(function(x){
         var a=String((x&&x["틀린"])||"").trim(),b=String((x&&x["바른"])||"").trim();
         if(!diffOk(a,b)||out.indexOf(a)<0)return;
-        var nt=out.split(a).join(b);
+        var esc=a.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"),re=new RegExp("(^|[\\s(‘'\"])"+esc+"(?=$|[\\s.,·)’'\"])","g"); /* 낱말 통째로 같을 때만 */
+        if(!re.test(out))return;re.lastIndex=0;
+        var nt=out.replace(re,function(m,p1){return p1+b;});
         if(typeof info.ok==="function"&&!info.ok(nt))return;
         out=nt;log.push(a+"→"+b);
       });
