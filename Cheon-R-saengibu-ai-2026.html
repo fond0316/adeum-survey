@@ -7462,22 +7462,26 @@ async function handleGenerate(){
   const act=document.getElementById("activity").value.trim();
   if(!selStds.length&&!act){showError("성취기준을 선택하거나 활동내용을 입력해주세요.");return;}
   showError("");showResult(false);loading=true;renderHeader();
+  const genCls=activeClass,genStu=selStu; /* 생성 버튼을 누른 학생 — 기다리는 동안 다른 학생으로 옮겨도 결과·이력은 이 학생에게 (2026-12-10) */
   try{
     const attachedFiles=(classActs.acts||[]).reduce((acc,a)=>{
       if(a.on&&a.files&&a.files.length)acc.push(...a.files);
       return acc;
     },[]);
     const text=applyReadingFixedSentence(postProcess(await callAPI(buildPrompt(getEmphasisNote()),null,attachedFiles)));
+    const same=(activeClass===genCls&&selStu===genStu);
+    if(same){
     result=text;
     document.getElementById("result-area").innerHTML=boldRender(result);
     showResult(true);
-    const cd=getClsData(activeClass);
-    const stu=cd.list[selStu];
+    }
+    const cd=getClsData(genCls);
+    const stu=cd.list[genStu];
     if(!stu.history)stu.history=[];
     stu.history.unshift({text,time:new Date().toLocaleTimeString()});
     if(stu.history.length>5)stu.history=stu.history.slice(0,5);
-    cd.list[selStu]={...stu,done:true,result:text};
-    saveCurrentInput();
+    cd.list[genStu]={...stu,done:true,result:text};
+    if(same)saveCurrentInput();
     saveClassData();renderStudentList();renderClassTabs();renderProgress();renderHeader();
     renderHistoryList();
   }catch(e){
@@ -18766,6 +18770,26 @@ window._gFinalSync=sync;
 })();
 </script>
 <script>
+/* ══ [교과 생성 중 학생 옮기기 막기] (추가 모듈, 2026-12-10)
+   - 한 명 생성은 여러 단계라 1~2분 걸림. 그 사이 다른 학생·반으로 옮기면 독서 문장·이력 등이 옮긴 학생 것으로 섞임
+   - 생성 중(일괄 생성 제외)에는 학생·반 옮기기를 막고 안내만 띄움 ══ */
+(function(){
+"use strict";
+function busy(){try{return loading===true&&!(typeof bulkRunning!=="undefined"&&bulkRunning);}catch(e){return false;}}
+function warn(){alert("⏳ 지금 이 학생 세특을 만드는 중이에요.\n끝난 뒤에 다른 학생으로 옮겨 주세요. (옮기면 다른 학생 자료가 섞일 수 있어요)");}
+["switchStu","switchClass","goToWrite"].forEach(function(fn){
+  var o=window[fn];if(typeof o!=="function")return;
+  window[fn]=function(){
+    if(busy()){
+      var a=arguments,same=(fn==="switchStu"&&a[0]===selStu)||(fn==="switchClass"&&a[0]===activeClass)||(fn==="goToWrite"&&a[0]===activeClass&&a[1]===selStu);
+      if(!same){warn();return;}
+    }
+    return o.apply(this,arguments);
+  };
+});
+})();
+</script>
+<script>
 /* ══ [동아리 2단계 생성 — 재료 정리 → 작성] (추가 모듈 · 기존 코드 수정 없음 · 맨 바깥에서 동아리 생성 요청만 가로챔)
    왜: 한 번에 '고르기·정리·문체'를 다 시키고, 점검·분량맞춤이 글 전체를 두세 번 다시 쓰면서 반복·나열·우겨넣기가 생겼음
    ① 재료 정리 (AI, JSON): 학생 자료에서 역량 2개(15개 칩에서만)·만든 문제 핵심 규칙 1줄·고민·역할 장면·태도·깨달음 2~3개·인상적 장면·진로를 칸별로 뽑음
@@ -19899,7 +19923,7 @@ function trimSys(mn,mx){
   return "당신은 생활기록부 문단의 분량만 줄이는 편집자입니다. 첫 문장과 마지막 문장, "+TOKEN+"은 그대로 두고, 가운데에서 덜 중요한 문장(상호작용 → 성취기준·역량 → 조별 순)을 빼거나 짧게 줄여 "+mn+"~"+mx+"자(공백 제외)로 맞추세요. 새 사실을 보태지 말고, 문체(~함·~임·~음)와 **굵게** 표시는 유지. 완성된 문단만 출력.";
 }
 function banSys(g){
-  return "생활기록부 문단에서 학습참여도 [" +g+ "] 학생에게 쓰면 안 되는 표현만 "+(g==="최하"?"한 일·배운 사실 표현('~을 학습함', '~에 참여함', '~을 작성함')으로 바꾸세요 (평가·관찰 말은 빼기).":"담백한 관찰 표현('~하려는 모습이 관찰됨', '~하려는 시도가 보임', '꾸준히 ~함')으로 바꾸세요.")+" 금지 표현: "+String(BAN[g]).replace(/^\/|\/$/g,"").split("|").join(", ")+". 나머지 문장·사실·"+TOKEN+"·**굵게**는 글자 하나도 바꾸지 말 것. 완성된 문단만 출력.";
+  return "생활기록부 문단에서 학습참여도 [" +g+ "] 학생에게 쓰면 안 되는 표현만 "+(g==="최하"?"한 일·배운 사실 표현('~을 학습함', '~에 참여함', '~을 작성함')으로 바꾸세요 (평가·관찰 말은 빼기).":"담백한 관찰 표현('~하려는 모습이 관찰됨', '~하려는 시도가 보임', '꾸준히 ~함')으로 바꾸세요.")+" 금지 표현: "+String(BAN[g]).replace(/^\/|\/$/g,"").split("|").join(", ")+". 나머지 문장·사실·"+TOKEN+"·굵게 표시(** **로 감싼 말)는 글자 하나도 바꾸지 말 것. 금지 표현 자리에 다른 낱말(예: '굵게')을 끼워 넣지 말고, 바꿀 말이 없으면 그 표현을 지움. 완성된 문단만 출력.";
 }
 /* 아듬샘이 고친 지시문 */
 function custom(){try{return JSON.parse(localStorage.getItem(CKEY))||{};}catch(e){return {};}}
@@ -19986,7 +20010,7 @@ async function twoStep(f,url,opt,x){
   if(banCount(out,g)>0){
     try{var d6=await call(f,url,key,x.model,[{role:"system",content:banSys(g)},{role:"user",content:out}],{temperature:0.2});
       addUsage(usage,d6);var bt=String(d6.choices[0].message.content||"").trim();
-      if(bt&&keepTok(bt)&&banCount(bt,g)<banCount(out,g)&&chars(bt)>=chars(out)*0.85)out=finish(bt);}catch(e){}
+      if(bt&&keepTok(bt)&&!(/굵게/.test(bt.replace(/\*\*/g,""))&&!/굵게/.test(out.replace(/\*\*/g,"")))&&banCount(bt,g)<banCount(out,g)&&chars(bt)>=chars(out)*0.85)out=finish(bt);}catch(e){}
   }
   for(var gi=((noData||g==="최하")?2:0);gi<2&&chars(out)<mn;gi++){ /* 최하는 모자라도 늘리지 않음 (2026-12-10) */
     try{
@@ -21184,7 +21208,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   }
   /* ①-2 최하: 평가·태도 문장 없이 사실만 (2026-12-10) — 평가 말이 든 문장은 mini가 문장마다 '버림'(태도·평가뿐) 또는 '고침'(한 일·배운 내용만 남긴 사실 문장)
      → 최하는 짧아도 채우지 않음(분량보다 사실만). 콘솔 '[교과 mini] 최하 사실만 · …' */
-  var EVAL=/관찰|엿보|보임|의지|노력|가능성|성장|전환점|단계에 있|페이스|기대|꾸준|성실|흥미를 보|드러남|잠재력/;
+  var EVAL=/관찰|엿보|보임|보이며|보이고|의지|노력|가능성|성장|전환점|단계에 있|페이스|기대|꾸준|성실|흥미|드러남|잠재력|모습|반응을 보|동기를|형성해 가|영향을 미|앞으로|굵게/;
   function lowBytes(t){var x=String(t).replace(/\*\*/g,"");try{if(x.indexOf("[[")>=0&&typeof buildReadingFixedSentence==="function")x=x.replace(/\[\[독서탐구고정문장\]\]/g,buildReadingFixedSentence()||"");}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
   async function lowFacts(ask,text,info){
     var ok=typeof info.ok==="function"?info.ok:function(){return true;};
@@ -22471,6 +22495,116 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     } catch (e) {}
     return out;
   };
+})();
+</script>
+<script>
+/* ══ [교과 작성 제외 + 메모] (추가 모듈, 2026-12-10 · 아듬샘 선택 '작성 제외 + 메모')
+   - 전입·전출처럼 이 과목 세특을 쓰지 않는 학생: 작성 화면 위 '🚫 작성 제외' 체크 + 사유 메모 (예: 2학기 전입)
+   - 값은 등급 보드의 '전출'과 같은 s.transfer 를 씀 → 일괄 생성·등급 그룹 생성에서 이미 빠짐. 메모는 s.skipMemo
+   - 현황 표: 상태 칸 '🚫 제외', 세특 칸에 메모(회색) / 위 칩(전체·미완료)·완료 칩·확정 칩·진행률에서 제외 학생은 셈에서 뺌, '🚫 제외 n명' 칩 추가
+   - 학생 목록에 🚫 표시 / 제외 학생을 한 명 생성하려 하면 확인창
+   - 메모는 생성 지시문·나이스 양식·엑셀에 들어가지 않음. 체크를 풀면 원래대로 (입력 자료·세특은 지우지 않음) ══ */
+(function(){
+"use strict";
+function out(s){return !!(s&&s.transfer);}
+function cur(){try{return getClsData(activeClass).list[selStu];}catch(e){return null;}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function save(){try{saveClassData();}catch(e){}}
+function all(){var r=[];try{getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s,i){r.push({c:c,i:i,s:s});});});}catch(e){}return r;}
+/* 작성 화면 머리줄 */
+function bar(){
+  var h=document.getElementById("col4-header");if(!h)return;
+  var w=document.getElementById("g-skip-w");
+  if(!w){
+    w=document.createElement("span");w.id="g-skip-w";w.style.cssText="display:inline-flex;align-items:center;gap:6px;margin-left:6px;";
+    w.innerHTML='<label title="전입·전출 등으로 이 과목 세특을 쓰지 않는 학생이에요. 생성·집계에서 빠져요." style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#6b7280;border:1px solid #e5e7eb;border-radius:20px;padding:2px 9px;cursor:pointer;background:#fff;white-space:nowrap;"><input type="checkbox" style="width:13px;height:13px;margin:0;accent-color:#6b7280;"/> 🚫 작성 제외</label>'
+      +'<input type="text" placeholder="사유 메모 (예: 2학기 전입)" style="display:none;font-size:11px;border:1px solid #d1d5db;border-radius:8px;padding:3px 8px;width:170px;outline:none;font-family:inherit;"/>';
+    var hc=document.getElementById("hdr-cur");if(hc&&hc.nextSibling)h.insertBefore(w,hc.nextSibling);else h.appendChild(w);
+    var cb=w.querySelector("input[type=checkbox]"),mi=w.querySelector("input[type=text]");
+    cb.onchange=function(){var s=cur();if(!s)return;if(this.checked){s.transfer=true;}else{delete s.transfer;}save();refreshAll();paint();if(this.checked)mi.focus();};
+    mi.oninput=function(){var s=cur();if(!s)return;s.skipMemo=this.value;save();};
+    mi.onchange=function(){refreshAll();};
+  }
+  paint();
+}
+function paint(){
+  var w=document.getElementById("g-skip-w");if(!w)return;
+  var bm=typeof bulkMode!=="undefined"&&bulkMode;w.style.display=bm?"none":"inline-flex";
+  var s=cur(),on=out(s),cb=w.querySelector("input[type=checkbox]"),mi=w.querySelector("input[type=text]"),lb=w.querySelector("label");
+  if(cb.checked!==on)cb.checked=on;
+  mi.style.display=on?"inline-block":"none";
+  if(document.activeElement!==mi)mi.value=(s&&s.skipMemo)||"";
+  lb.style.background=on?"#f3f4f6":"#fff";lb.style.borderColor=on?"#9ca3af":"#e5e7eb";lb.style.color=on?"#374151":"#6b7280";
+}
+function refreshAll(){try{renderStudentList();}catch(e){}try{renderProgress();}catch(e){}}
+/* 진행률: 제외 학생 빼고 */
+var _rp=window.renderProgress;
+if(typeof _rp==="function")window.renderProgress=function(){
+  var r=_rp.apply(this,arguments);
+  try{var A=all().filter(function(o){return !out(o.s);}),d=A.filter(function(o){return o.s.done;}).length,t=A.length,n=all().length-t;
+    if(n){document.getElementById("done-count").textContent=d;document.getElementById("total-count").textContent=t;
+      document.getElementById("top-progress").textContent="완료 "+d+"/"+t+"명 · 제외 "+n;
+      var b=document.getElementById("progress-bar");if(b)b.style.width=(t>0?(d/t)*100:0)+"%";}}catch(e){}
+  return r;
+};
+/* 학생 목록 🚫 */
+var _rs=window.renderStudentList;
+if(typeof _rs==="function")window.renderStudentList=function(){
+  var r=_rs.apply(this,arguments);
+  try{var L=getClsData(activeClass).list,box=document.getElementById("col3-scroll");
+    if(box)Array.prototype.forEach.call(box.children,function(el){var m=/(?:switchStu|toggleCheck)\((\d+)\)/.exec(el.getAttribute("onclick")||"");if(!m)return;var s=L[Number(m[1])];
+      if(out(s)&&!el.querySelector(".g-skip-mk")){var k=document.createElement("span");k.className="g-skip-mk";k.textContent="🚫";k.title="작성 제외"+(s.skipMemo?" · "+s.skipMemo:"");k.style.cssText="font-size:10px;flex-shrink:0;";el.appendChild(k);el.style.opacity=".6";}});}catch(e){}
+  paint();
+  return r;
+};
+/* 한 명 생성: 제외 학생이면 확인 */
+var _hg=window.handleGenerate;
+if(typeof _hg==="function")window.handleGenerate=function(){
+  var s=cur();if(out(s)&&!confirm("🚫 이 학생은 '작성 제외'로 표시돼 있어요"+(s.skipMemo?" ("+s.skipMemo+")":"")+".\n그래도 세특을 생성할까요?"))return;
+  return _hg.apply(this,arguments);
+};
+/* 현황 표 + 칩 */
+function decorate(){
+  var tb=document.getElementById("status-tbody");if(!tb)return;
+  Array.prototype.forEach.call(tb.querySelectorAll("tr"),function(tr){
+    if(tr.getAttribute("data-adum"))return;var m=/goToWrite\('([^']*)',\s*(\d+)\)/.exec(tr.innerHTML);if(!m)return;
+    var s;try{s=getClsData(m[1]).list[Number(m[2])];}catch(e){return;}if(!out(s)||tr.getAttribute("data-skip"))return;
+    tr.setAttribute("data-skip","1");
+    var st=tr.children[3];if(st)st.innerHTML='<span style="font-size:11px;background:#f3f4f6;color:#4b5563;border:1px solid #d1d5db;border-radius:12px;padding:2px 8px;font-weight:700;white-space:nowrap;">🚫 제외</span>';
+    var td=tr.children[5];
+    if(td&&!s.result)td.innerHTML='<span style="color:#6b7280;font-size:12.5px;">'+(s.skipMemo?"📝 "+esc(s.skipMemo):"작성 제외 학생")+'</span>';
+    else if(td&&s.skipMemo&&!td.querySelector(".g-skip-memo"))td.insertAdjacentHTML("afterbegin",'<div class="g-skip-memo" style="color:#6b7280;font-size:12px;margin-bottom:4px;">📝 '+esc(s.skipMemo)+'</div>');
+    Array.prototype.forEach.call(tr.children,function(c){c.style.setProperty("background","#F9FAFB","important");});tr.style.opacity=".75";
+  });
+  var A=all(),X=A.filter(function(o){return out(o.s);});
+  /* 위 필터 칩(전체·미완료) */
+  var box=document.getElementById("gb-st-chips");
+  if(box&&X.length){
+    var ba=box.querySelector('button[data-f="all"] b'),bu=box.querySelector('button[data-f="undone"] b'),bd=box.querySelector('button[data-f="done"] b');
+    var In=A.filter(function(o){return !out(o.s);});
+    if(ba)ba.textContent=In.length;if(bd)bd.textContent=In.filter(function(o){return o.s.done;}).length;if(bu)bu.textContent=In.filter(function(o){return !o.s.done;}).length;
+  }
+  /* 요약 줄 */
+  var tbar=document.getElementById("status-toolbar"),strip=tbar&&tbar.querySelector(".adum-strip");
+  if(strip){
+    var In2=A.filter(function(o){return !out(o.s);}),D=In2.filter(function(o){return o.s.done;}).length,N=In2.length;
+    Array.prototype.forEach.call(strip.querySelectorAll(".adum-chip"),function(c){
+      if(/^완료 /.test(c.textContent)&&c.querySelector("b"))c.querySelector("b").textContent=D+"/"+N+"명";
+      else if(/^미완료 /.test(c.textContent)&&c.querySelector("b"))c.querySelector("b").textContent=(N-D)+"명";
+    });
+    var fc=strip.querySelector(".g-final-chip");
+    if(fc){var fin=0;In2.forEach(function(o){var s=o.s;if(s&&s.result&&s.finalText!=null&&s.finalText===s.result)fin++;});var fb=fc.querySelector("b");if(fb&&X.length){fb.textContent=fin;fc.innerHTML=fc.innerHTML.replace(/\/\d+명 · 남은 \d+명/,"/"+N+"명 · 남은 "+(N-fin)+"명");}}
+    var xc=strip.querySelector(".g-skip-chip");
+    if(X.length){if(!xc){xc=document.createElement("span");xc.className="adum-chip g-skip-chip";xc.style.cssText="background:#f3f4f6;border-color:#d1d5db;color:#4b5563;";strip.appendChild(xc);}
+      xc.title=X.map(function(o){return o.c+"반 "+(o.i+1)+"번 "+(o.s.name||"")+(o.s.skipMemo?" · "+o.s.skipMemo:"");}).join("\n");
+      xc.innerHTML="🚫 제외 <b>"+X.length+"</b>명";}
+    else if(xc)xc.remove();
+  }
+}
+var _rt=window.renderStatusTable;
+if(typeof _rt==="function")window.renderStatusTable=function(){var r=_rt.apply(this,arguments);try{decorate();}catch(e){}setTimeout(function(){try{decorate();}catch(e){}},0);setTimeout(function(){try{decorate();}catch(e){}},300);return r;};
+setInterval(function(){try{bar();}catch(e){}},700);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bar);else bar();
 })();
 </script>
 </body>
