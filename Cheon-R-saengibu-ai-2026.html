@@ -23000,36 +23000,77 @@ setInterval(function(){try{
 "use strict";
 function norm(t){return String(t||"").replace(/\*\*/g,"").replace(/\([^)]*\)|（[^）]*）/g,"").replace(/[\s'"‘’“”「」『』<>《》〈〉.,·:\-]/g,"");}
 function bookOf(s){try{var a=((s.input&&s.input.classActs&&s.input.classActs.acts)||[]).find(function(a){return a&&a.type==="reading"&&a.bookTitle&&String(a.bookTitle).trim();});return a?String(a.bookTitle).trim():"";}catch(e){return "";}}
+/* 2026-12-11 보완 (아듬샘: 작성 화면의 독서탐구보고서까지 비교): 책 제목 + 보고서 [탐구주제]·[주요개념키워드]를 글과 비교, 결과는 창으로 (학생 누르면 작성 화면으로) */
+function repOf(s){try{var a=((s.input&&s.input.classActs&&s.input.classActs.acts)||[]).find(function(a){return a&&a.type==="reading"&&(String(a.bookTitle||"").trim()||String(a.content||"").trim());});return a?String(a.content||""):"";}catch(e){return "";}}
+function field(rep,name){var m=new RegExp("\\["+name+"\\][ \\t]*:?[ \\t]*([^\\n\\[]*)").exec(rep);return m?m[1].trim():"";}
+var COMMON=/^(수학|개념|문제|방정식|함수|활용|탐구|분석|원리|공식|그래프|계산|풀이|과정|이해|정리|연결|실생활|적용|사례|역사|의미|구조)$/;
+function kwsOf(rep){
+  var k=field(rep,"주요개념키워드").split(/[\/,·、|]+/).map(function(x){return x.trim();}).filter(function(x){return norm(x).length>=2;});
+  var t=field(rep,"탐구주제");
+  return {topic:t,kw:k.filter(function(x,i,a){return a.indexOf(x)===i;})};
+}
+function bookHit(book,txt){
+  var core=norm(book).replace(/�/g,"");if(core.length>=4&&txt.indexOf(core)>=0)return true;
+  var w=String(book).replace(/\([^)]*\)/g," ").replace(/[�<>《》〈〉「」『』'"‘’“”]/g," ").split(/\s+/).map(norm).filter(function(x){return x.length>=2;});
+  if(!w.length)return false;var n=w.filter(function(x){return txt.indexOf(x)>=0;}).length;return n>=Math.max(1,Math.ceil(w.length*0.6));
+}
 function run(){
   var all=[];
   getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s,i){if(!s||s.transfer)return;
-    var b=bookOf(s);all.push({c:c,i:i,s:s,nm:(s.name||""),book:b,core:norm(b),txt:norm(s.result)});});});
-  var cnt={};all.forEach(function(o){if(o.core.length>=4)cnt[o.core]=(cnt[o.core]||0)+1;});
+    var b=bookOf(s),rep=repOf(s),K=kwsOf(rep);
+    all.push({c:c,i:i,s:s,nm:(s.name||""),book:b,core:norm(b),txt:norm(s.result),topic:K.topic,kw:K.kw});});});
+  /* 키워드가 몇 명의 보고서에 나오는지 (한 명에게만 있는 말 = 그 학생 고유 내용) */
+  var kc={};all.forEach(function(o){o.kw.forEach(function(k){var n=norm(k);kc[n]=(kc[n]||0)+1;});});
+  var bc={};all.forEach(function(o){if(o.core.length>=4)bc[o.core]=(bc[o.core]||0)+1;});
   var A=[],B=[],C=[],D=[];
   all.forEach(function(o){
-    var who=o.c+"반 "+(o.i+1)+"번 "+o.nm;
-    if(o.txt){
-      var mine=o.core.length>=4&&o.txt.indexOf(o.core)>=0;
-      if(!mine){
-        var hit=all.filter(function(x){return x!==o&&x.core.length>=4&&x.core!==o.core&&cnt[x.core]===1&&o.txt.indexOf(x.core)>=0;})[0];
-        if(hit)A.push(who+" ← 글에 「"+hit.book+"」("+hit.c+"반 "+(hit.i+1)+"번 "+hit.nm+" 책)");
-        else if(o.core.length>=4)B.push(who+" (입력 책: 「"+o.book+"」)");
-      }
+    var who={c:o.c,i:o.i,t:o.c+"반 "+(o.i+1)+"번 "+o.nm};
+    if(o.txt&&(o.book||o.kw.length)){
+      var bh=o.book?bookHit(o.book,o.txt):null;
+      var hit=o.kw.filter(function(k){return o.txt.indexOf(norm(k))>=0;});
+      var own=(bh===true)||hit.length>=2;
+      /* 다른 학생 고유 내용: 그 학생에게만 있는 책·키워드(흔한 수학 말 제외)가 이 글에 2개 이상, 또는 고유 책 제목 */
+      var foreign=null;
+      all.forEach(function(x){if(foreign||x===o)return;
+        var xb=x.core.length>=4&&x.core!==o.core&&bc[x.core]===1&&o.txt.indexOf(x.core)>=0;
+        var xk=x.kw.filter(function(k){var n=norm(k);return kc[n]===1&&n.length>=2&&!COMMON.test(n)&&o.kw.map(norm).indexOf(n)<0&&o.txt.indexOf(n)>=0;});
+        if(xb||xk.length>=2)foreign={x:x,why:(xb?"책 「"+x.book+"」":"")+(xk.length?(xb?" · ":"")+"키워드 "+xk.slice(0,3).join(", "):"")};});
+      var info="책 "+(bh===null?"(없음)":bh?"✓":"✗")+" · 키워드 "+hit.length+"/"+o.kw.length+(hit.length?" ("+hit.slice(0,3).join(", ")+")":"");
+      if(foreign&&!own)A.push(Object.assign(who,{d:"글에 "+foreign.x.c+"반 "+(foreign.x.i+1)+"번 "+foreign.x.nm+"의 "+foreign.why+" · 자기 보고서: "+info}));
+      else if(foreign)A.push(Object.assign(who,{d:"자기 내용도 있지만 "+foreign.x.c+"반 "+(foreign.x.i+1)+"번 "+foreign.x.nm+"의 "+foreign.why+"도 들어감 · "+info}));
+      else if(!own)B.push(Object.assign(who,{d:info+(o.topic?" · 탐구주제: "+o.topic:"")}));
     }
     var inp=o.s.input||{};
     if(inp.learningGrade){var gs=(inp.selAttitudes||[]).filter(function(k){return k!=="__direct__";}).map(function(k){return String(k).split("-")[0];});
-      if(gs.length&&gs.some(function(g){return g!==inp.learningGrade;}))C.push(who+" (등급 "+inp.learningGrade+" · 태도 "+gs.filter(function(v,k,a){return a.indexOf(v)===k;}).join("/")+")");}
+      if(gs.length&&gs.some(function(g){return g!==inp.learningGrade;}))C.push(Object.assign({},who,{d:"등급 "+inp.learningGrade+" · 태도 "+gs.filter(function(v,k,a){return a.indexOf(v)===k;}).join("/")}));}
   });
-  var seen={};all.forEach(function(o){if(o.core.length<4)return;var k=o.c+"|"+o.core;(seen[k]=seen[k]||[]).push(o);});
-  Object.keys(seen).forEach(function(k){var g=seen[k];if(g.length>1)D.push(g[0].c+"반 「"+g[0].book+"」: "+g.map(function(o){return (o.i+1)+"번 "+o.nm;}).join(", "));});
-  function sec(t,arr){return arr.length?"\n\n"+t+" ("+arr.length+"명)\n- "+arr.slice(0,15).join("\n- ")+(arr.length>15?"\n…(콘솔에 전체)":""):"";}
+  /* 같은 반에 탐구주제까지 똑같은 학생 = 입력이 통째로 복사됐을 수 있음 (같은 책만 같은 건 정상이라 뺌) */
+  var seen={};all.forEach(function(o){var t=norm(o.topic);if(t.length<6)return;var k=o.c+"|"+t;(seen[k]=seen[k]||[]).push(o);});
+  Object.keys(seen).forEach(function(k){var g=seen[k];if(g.length>1)D.push({c:g[0].c,i:g[0].i,t:g[0].c+"반 "+g.map(function(o){return (o.i+1)+"번 "+o.nm;}).join(", "),d:"탐구주제가 똑같음: "+g[0].topic});});
   try{console.log("[섞임 점검]",{A:A,B:B,C:C,D:D});}catch(e){}
-  if(!A.length&&!B.length&&!C.length&&!D.length){alert("✅ 섞임 점검: 이상한 학생이 없어요. ("+all.length+"명 확인)");return;}
-  alert("🔎 섞임 점검 ("+all.length+"명 확인) — 읽기만 했고 아무것도 고치지 않았어요"
-    +sec("🚨 A. 다른 학생 책이 글에 들어감 — 다시 생성 필요",A)
-    +sec("⚠️ B. 입력한 책 제목이 글에 없음 — 글 확인",B)
-    +sec("⚠️ C. 등급과 태도 등급이 다름 — 등급 다시 누르기",C)
-    +sec("ℹ️ D. 같은 반에 입력 책이 똑같은 학생 — 실제로 같은 책이면 괜찮아요",D));
+  show(all.length,A,B,C,D);
+}
+function show(n,A,B,C,D){
+  var old=document.getElementById("g-mix-modal");if(old)old.remove();
+  function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function sec(t,col,arr){if(!arr.length)return "";
+    return '<div style="margin-top:14px;"><div style="font-weight:700;color:'+col+';margin-bottom:6px;">'+t+' ('+arr.length+'명)</div>'+arr.map(function(o){
+      return '<div style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid #eee;border-radius:9px;margin-bottom:6px;"><div style="flex:1;min-width:0;"><b>'+esc(o.t)+'</b><div style="font-size:12px;color:#6b7280;margin-top:2px;">'+esc(o.d)+'</div></div>'
+        +'<button type="button" data-c="'+esc(o.c)+'" data-i="'+o.i+'" style="min-height:32px;padding:0 10px;border-radius:8px;border:1px solid #d6d0ea;background:#F4F2FA;color:#6b5fa0;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit;white-space:nowrap;">열기</button></div>';}).join("")+'</div>';}
+  var body=(A.length+B.length+C.length+D.length)?
+    sec("🚨 A. 다른 학생 보고서 내용이 글에 들어감 — 다시 생성","#dc2626",A)
+    +sec("⚠️ B. 자기 보고서(책·키워드)가 글에 거의 없음 — 글 확인","#b45309",B)
+    +sec("⚠️ C. 등급과 태도 등급이 다름 — 등급 다시 누르기","#b45309",C)
+    +sec("ℹ️ D. 같은 반에 탐구주제까지 똑같은 학생 — 입력 복사 의심","#2563eb",D)
+    :'<div style="padding:24px 0;text-align:center;font-size:15px;">✅ 이상한 학생이 없어요</div>';
+  var m=document.createElement("div");m.id="g-mix-modal";
+  m.style.cssText="position:fixed;inset:0;background:rgba(30,27,46,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit;";
+  m.innerHTML='<div style="background:#fff;border-radius:16px;max-width:640px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.25);">'
+    +'<div style="display:flex;align-items:center;padding:14px 18px;border-bottom:1px solid #eee;"><b style="font-size:15px;flex:1;">🔎 섞임 점검 · '+n+'명</b><button type="button" data-x="1" style="border:none;background:none;font-size:22px;color:#9ca3af;cursor:pointer;min-width:44px;min-height:44px;">×</button></div>'
+    +'<div style="overflow-y:auto;padding:4px 18px 18px;font-size:13px;color:#374151;line-height:1.6;"><div style="font-size:12px;color:#9ca3af;margin-top:10px;">학생별 작성 화면의 독서탐구보고서(책 제목·[탐구주제]·[주요개념키워드])와 생성된 글을 비교했어요. 읽기만 하고 아무것도 고치지 않아요. [열기]를 누르면 그 학생 작성 화면으로 가요.</div>'+body+'</div></div>';
+  m.addEventListener("click",function(e){var t=e.target;if(t===m||t.getAttribute("data-x")){m.remove();return;}
+    var c=t.getAttribute&&t.getAttribute("data-c");if(c!=null){m.remove();try{goToWrite(c,Number(t.getAttribute("data-i")));}catch(x){}}});
+  document.body.appendChild(m);
 }
 window._gMixCheck=run;
 function addBtn(){
@@ -23041,6 +23082,37 @@ function addBtn(){
   b.onclick=run;box.appendChild(b);
 }
 setInterval(function(){try{addBtn();}catch(e){}},1000);
+})();
+</script>
+<script>
+/* ══ [옛 창 저장 막기] (추가 모듈, 2026-12-11 — 아듬샘: 같은 PC에서 박다인 최하→중 되돌아감)
+   원인: 같은 컴퓨터에 생기부 앱이 두 창(탭)으로 열려 있으면, 먼저 열린 옛 창이 자기 기억 속 옛 자료를 저장하면서 새 창에서 고친 내용을 덮어씀
+        (기존 [탭 여러 개 막기]는 화면만 덮고, 옛 창의 저장은 계속됐음)
+   ① 다른 창이 새로 열리면(기존 알림) → 이 창은 저장 자체를 멈춤
+   ② 다른 창이 학생 자료(교과·담임·동아리)를 저장하면 → 이 창 기억은 옛 자료라 저장을 멈추고 새로고침 안내
+   콘솔 '[옛 창 보호]' ══ */
+(function(){
+"use strict";
+var frozen=false,me=Date.now()+"-"+Math.random().toString(36).slice(2);
+var _set=Storage.prototype.setItem,_rm=Storage.prototype.removeItem;
+Storage.prototype.setItem=function(k,v){if(frozen&&this===window.localStorage){try{console.warn("[옛 창 보호] 저장 막음: "+k);}catch(e){}return;}return _set.apply(this,arguments);};
+Storage.prototype.removeItem=function(k){if(frozen&&this===window.localStorage){try{console.warn("[옛 창 보호] 지우기 막음: "+k);}catch(e){}return;}return _rm.apply(this,arguments);};
+function data(k){k=String(k||"");return k.indexOf("saengiboo_v5_data_")===0||k.indexOf("damin_v2")===0||k.indexOf("club_v1")===0;}
+function freeze(why){
+  if(frozen)return;frozen=true;window._tabFrozen=true;
+  try{console.warn("[옛 창 보호] 이 창 저장 멈춤 · "+why);}catch(e){}
+  if(document.getElementById("tab-block")){var t=document.querySelector("#tab-block div div:nth-child(3)");if(t)t.insertAdjacentHTML("beforeend",'<br><span style="color:#dc2626;font-weight:700;">이 탭은 이제 아무것도 저장하지 않아요.</span>');return;}
+  var d=document.createElement("div");d.id="tab-block";
+  d.style.cssText="position:fixed;inset:0;background:rgba(30,27,46,.72);z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;font-family:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;";
+  d.innerHTML='<div style="background:#fff;border-radius:16px;max-width:420px;width:100%;padding:22px;text-align:center;box-shadow:0 24px 80px rgba(0,0,0,.3);">'
+    +'<div style="font-size:30px;">🗂️</div><div style="font-size:16px;font-weight:700;margin:6px 0 8px;color:#111;">다른 창에서 생기부 자료가 바뀌었어요</div>'
+    +'<div style="font-size:13px;color:#4b5563;line-height:1.7;margin-bottom:16px;">이 창이 기억하는 자료는 옛날 것이라, 최신 자료를 덮어쓰지 않게 <b style="color:#dc2626;">저장을 멈췄어요.</b><br>두 창 중 하나는 닫아 주세요.<br>이 창에서 계속 쓰려면 새로고침해서 최신 자료로 여세요.</div>'
+    +'<button type="button" style="min-height:44px;padding:10px 18px;border:none;border-radius:10px;background:#9B8EC4;color:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit;">최신 자료로 새로고침</button></div>';
+  d.querySelector("button").onclick=function(){location.reload();};
+  (document.body||document.documentElement).appendChild(d);
+}
+if(typeof BroadcastChannel==="function"){try{var ch=new BroadcastChannel("saengiboo_tabs_v1");ch.addEventListener("message",function(e){var m=e.data||{};if(m.t==="hello"&&m.id&&m.id!==me)setTimeout(function(){if(document.getElementById("tab-block"))freeze("다른 창이 새로 열림");},80); /* 이 창이 보낸 hello도 받으므로, 기존 알림이 뜬 경우(=다른 창)만 */});}catch(e){}}
+window.addEventListener("storage",function(e){try{if(e.storageArea===window.localStorage&&data(e.key))freeze("다른 창이 "+e.key+" 저장");}catch(x){}});
 })();
 </script>
 </body>
