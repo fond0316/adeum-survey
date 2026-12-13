@@ -1766,7 +1766,9 @@ function switchView(name, el){
 //  관리자 로그인/로그아웃
 // ══════════════════════════════════════════════
 const ADMIN_PW_KEY = 'adum_admin_pw';
-function getAdminPw() { return localStorage.getItem(ADMIN_PW_KEY) || '0413'; }
+const INIT_ADMIN_PW = 'recordsurvey';   // [추가] 처음 비밀번호 = 앱 이름. 처음 들어가면 바로 새 비밀번호를 정해요.
+const ADMIN_PW_HASH_KEY = 'rsf_share_admin_pwhash_v1';   // [추가] 새 비밀번호는 원문 대신 해시로만 저장
+function getAdminPw() { return localStorage.getItem(ADMIN_PW_KEY) || INIT_ADMIN_PW; }
 
 function openAdminLogin() {
   const overlay = document.getElementById('adminOverlay');
@@ -1795,6 +1797,54 @@ function doAdminLogin() {
 function adminLogout() {
   document.getElementById('adminScreen').classList.remove('open');
 }
+/* ===== [추가] 배포용 관리자 비밀번호: 처음 = 앱 이름 → 첫 로그인 때 각자 새 비밀번호 정하기 =====
+ * - 새 비밀번호를 정하면 그 기기에서는 처음 비밀번호(앱 이름)로 더 이상 못 들어가요.
+ * - 원래 로그인 함수(doAdminLogin)는 그대로 두고, 아래에서 앞단만 감싸요. */
+(function(){
+  const origLogin = doAdminLogin;
+  const origOpen = openAdminLogin;
+  const $ = id => document.getElementById(id);
+  async function pwHash(s){
+    const t = 'rsf-share:' + s;
+    if (window.crypto && crypto.subtle) {
+      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+      return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
+    }
+    let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'f' + (h >>> 0).toString(16);
+  }
+  function hasOwnPw(){ return !!localStorage.getItem(ADMIN_PW_HASH_KEY); }
+  function showNewPw(on){
+    $('adminNewPwBox').style.display = on ? 'block' : 'none';
+    $('adminPwInput').style.display = on ? 'none' : '';
+    [...document.querySelectorAll('#adminOverlay .admin-login-btns')].filter(el => !el.closest('#adminNewPwBox')).forEach(el => el.style.display = on ? 'none' : '');
+    $('adminPwHint').style.display = (!on && !hasOwnPw()) ? 'block' : 'none';
+    if (on) { $('adminPwError').textContent = ''; $('adminNewPw1').value = ''; $('adminNewPw2').value = ''; $('adminNewPwErr').textContent = ''; setTimeout(() => $('adminNewPw1').focus(), 50); }
+  }
+  function enter(){ $('adminPwInput').value = getAdminPw(); origLogin(); }
+  openAdminLogin = function(){ origOpen(); showNewPw(false); };
+  doAdminLogin = async function(){
+    const pw = $('adminPwInput').value;
+    if (hasOwnPw()) {
+      if (pw && await pwHash(pw) === localStorage.getItem(ADMIN_PW_HASH_KEY)) return enter();
+      $('adminPwInput').value = '__wrong__'; return origLogin();   // 원래 '틀렸어요' 안내 그대로
+    }
+    if (pw === getAdminPw()) { showNewPw(true); return; }        // 처음 비밀번호 → 새 비밀번호 정하기
+    return origLogin();
+  };
+  window.saveAdminNewPw = async function(){
+    const a = $('adminNewPw1').value, b = $('adminNewPw2').value, err = $('adminNewPwErr');
+    if (a.length < 4) { err.textContent = '4자 이상으로 정해 주세요.'; return; }
+    if (a === INIT_ADMIN_PW) { err.textContent = '처음 비밀번호와 다른 걸로 정해 주세요.'; return; }
+    if (a !== b) { err.textContent = '두 칸이 서로 달라요.'; return; }
+    localStorage.setItem(ADMIN_PW_HASH_KEY, await pwHash(a));
+    showNewPw(false); enter();
+  };
+  window.resetAdminOwnPw = function(){
+    if (!confirm('이 기기에 저장된 관리자 비밀번호를 지우고 처음 비밀번호(앱 이름)로 되돌릴까요?\n입력된 설문 데이터는 지워지지 않아요.')) return;
+    localStorage.removeItem(ADMIN_PW_HASH_KEY); showNewPw(false);
+  };
+})();
 function switchAdminTab(name) {
   document.querySelectorAll('.admin-nav-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.admin-section').forEach(s => s.classList.remove('active'));
@@ -2952,10 +3002,23 @@ window.addEventListener('load', () => {
     <input class="admin-pw-input" type="password" id="adminPwInput" placeholder="●●●●"
       onkeydown="if(event.key==='Enter')doAdminLogin()">
     <div class="admin-pw-error" id="adminPwError"></div>
+    <!-- [추가] 처음 비밀번호 안내 + 새 비밀번호 정하기 -->
+    <div id="adminPwHint" style="display:none;font-size:12px;color:#7B6BA8;background:rgba(196,181,253,0.15);border-radius:8px;padding:8px 10px;margin-bottom:10px;line-height:1.5;">처음 비밀번호는 앱 이름 <b>recordsurvey</b> 예요.<br>들어가면 바로 나만의 비밀번호로 바꿔요.</div>
+    <div id="adminNewPwBox" style="display:none;">
+      <p style="margin-bottom:10px;">🔐 앞으로 쓸 새 비밀번호를 정해 주세요</p>
+      <input class="admin-pw-input" type="password" id="adminNewPw1" placeholder="새 비밀번호 (4자 이상)" style="font-size:14px;letter-spacing:1px;">
+      <input class="admin-pw-input" type="password" id="adminNewPw2" placeholder="새 비밀번호 확인" style="font-size:14px;letter-spacing:1px;" onkeydown="if(event.key==='Enter')saveAdminNewPw()">
+      <div class="admin-pw-error" id="adminNewPwErr"></div>
+      <div class="admin-login-btns">
+        <button class="btn-admin-cancel" onclick="closeAdminLogin()">취소</button>
+        <button class="btn-admin-confirm" onclick="saveAdminNewPw()">저장하고 들어가기</button>
+      </div>
+    </div>
     <div class="admin-login-btns">
       <button class="btn-admin-cancel" onclick="closeAdminLogin()">취소</button>
       <button class="btn-admin-confirm" onclick="doAdminLogin()">확인</button>
     </div>
+    <div style="margin-top:10px;font-size:11px;"><a href="javascript:void(0)" onclick="resetAdminOwnPw()" style="color:#9ca3af;">비밀번호를 잊었어요 (이 기기에서 처음 비밀번호로 되돌리기)</a></div>
   </div>
 </div>
 
