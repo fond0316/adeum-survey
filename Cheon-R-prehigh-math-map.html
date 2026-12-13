@@ -282,6 +282,7 @@ body.class .cover{font-size:20px;padding:30px}
 .sys .brc{width:.5em;flex:none;overflow:visible;margin:2px 0}
 .sys .brc path{fill:none;stroke:currentColor;stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
 .sys .sl{display:inline-flex;flex-direction:column;line-height:1.4;padding-left:3px;text-align:left;white-space:nowrap}
+.credit{color:var(--tx3,#8C87A0);font-size:12px}.credit-cm{position:fixed;left:12px;bottom:8px;font-size:11px;color:#8C87A0;opacity:.75;pointer-events:none;z-index:5}
 </style>
 </head>
 <body data-color="purple">
@@ -485,7 +486,7 @@ function settings(){
  <input type="file" id="impf" accept=".json,application/json" style="display:none" onchange="importData(this.files[0])">
  <div class="sub" style="margin-top:6px">기기를 바꿀 때 파일로 저장해서 새 기기에서 불러오면 돼요.</div>
  <button class="btn" style="background:#E58A8A;margin-top:14px;width:100%" onclick="modal='reset';render()">전체 초기화</button>
- <div class="sec" style="margin-top:20px">도움말</div><div class="btns" style="margin-top:6px">${RG.me?`<button class="btn ghost" onclick="regEdit()">👤 내 등록 정보</button>`:`<button class="btn ghost" onclick="RF.err='';modal='reg';render()">👤 등록하기</button>`}<button class="btn ghost" onclick="rvOpen()">⭐ 후기·개선점</button>${RG.owner?`<button class="btn ghost" onclick="adOpen()">👑 이용 현황·관리</button>`:''}</div>
+ <div class="sec" style="margin-top:20px">도움말</div><div class="btns" style="margin-top:6px">${RG.me?`<button class="btn ghost" onclick="regEdit()">👤 내 등록 정보</button>`:`<button class="btn ghost" onclick="RF.err='';modal='reg';render()">👤 등록하기</button>`}${RG.sw.rv?`<button class="btn ghost" onclick="rvOpen()">⭐ 후기·개선점</button>`:''}${RG.owner?`<button class="btn ghost" onclick="adOpen()">👑 이용 현황·관리</button>`:''}</div>
  <div class="sub" style="margin-top:8px">문의·등록 정보 수정·삭제 요청: <a href="${MAILTO}">${MAIL}</a></div>
  <button class="mini" style="display:block;margin:10px auto 0" onclick="modal=null;render()">닫기</button></div></div>`;
  if(modal=='card')return `<div class="modal" onclick="if(event.target==this){modal=null;render()}"><div class="card" style="width:min(600px,94%);max-height:88vh;overflow:auto">${cardBody(C.find(x=>x.id==popId))}${cardFoot()}</div></div>`;
@@ -634,7 +635,7 @@ function rvSend(){if(RV.sending)return;rvSync();let it;   // 연타 막기
 /* ---- 3번째 방문 날 한 번만 후기 안내 ---- */
 const showRvBanner=()=>RG.me&&RG.sw.rv&&!RG.banner&&RG.vis.n>=3;
 function rvBanner(){return `<div class="rvban">🙌 벌써 ${RG.vis.n}번째 방문이에요! 써 보니 어땠는지 알려 줄래요? <button class="btn sm" onclick="RG.banner=true;rsave();rvOpen()">후기 남기기</button><button class="mini" onclick="RG.banner=true;rsave();render()">닫기</button></div>`}
-const footer=()=>`<div class="foot"><button class="mini" onclick="rvOpen()">⭐ 후기·개선점</button> · <a class="mini" href="${MAILTO}">✉️ 문의 ${MAIL}</a>${RG.me?` · <button class="mini" onclick="regEdit()">👤 ${esc(RG.me.uid)}</button>`:''}</div>`;
+const footer=()=>`<div class="foot">${RG.sw.rv?`<button class="mini" onclick="rvOpen()">⭐ 후기·개선점</button> · `:''}<a class="mini" href="${MAILTO}">✉️ 문의 ${MAIL}</a>${RG.me?` · <button class="mini" onclick="regEdit()">👤 ${esc(RG.me.uid)}</button>`:''} · <span class="credit">Made by Cheon_R</span></div>`;
 
 /* ---- 👑 관리자 (주소 끝에 #admin · 등록부 '관리자설치ID'에 이 기기 번호를 넣은 기기만 열려요) ---- */
 let AD=null;
@@ -659,7 +660,7 @@ function adV(){const box=b=>`<div class="modal" onclick="if(event.target==this){
  <div class="sub">구분: 학생 ${k['학생']||0} · 교사 ${k['교사']||0} · 기타 ${k['기타']||0} &nbsp;|&nbsp; 후기 ${rv.reviews||0} · 개선점 ${rv.improves||0}</div>
  <div class="sec">최근 14일 (진한 색 학생 · 연한 색 교사·기타)</div><div class="bars">${(s.days||[]).map(d=>`<div><div class="bar"><i style="height:${d.s/mx*100}%"></i><u style="height:${d.n/mx*100}%"></u></div><small>${d.d.slice(3)}</small></div>`).join('')}</div>
  <button class="btn ghost sm" style="margin-top:10px" onclick="adPng()">🖼️ 이용 현황 PNG 저장</button>
- <div class="sec">긴급 스위치</div>${sw('log','등록·접속 기록','끄면 서버가 기록을 받지 않아요. 앱 학습 기능은 그대로예요.')}${sw('rv','후기 받기','끄면 후기 버튼에 “마감”이 보이고 서버도 거절해요.')}
+ <div class="sec">긴급 스위치</div>${sw('log','등록·접속 기록','끄면 서버가 기록을 받지 않아요. 앱 학습 기능은 그대로예요.')}${sw('rv','후기 받기','끄면 후기·개선점 버튼이 숨겨지고 서버도 거절해요.')}
  <div class="sec">📣 배포 링크 · 소개 문구</div>
  <div class="btns" style="margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="shRich()">🔗 글자 링크로 복사</button><button class="btn ghost sm" onclick="shMsg('s')">📋 학생·학부모용</button><button class="btn ghost sm" onclick="shMsg('t')">📋 선생님용</button><button class="btn ghost sm" onclick="shMsg('m')">✉️ 메일용</button></div>
  <div class="sub" style="margin-top:6px">글자 링크는 메일·구글 문서·한글·워드에 붙여넣으면 주소 대신 <b>${SHARE_LABEL}</b> 글자에 링크가 걸려요. (메신저는 글자 링크를 지원하지 않아 주소가 같이 보여요) 소개 문구에는 시작 링크가 들어 있어요.</div>`)}
@@ -783,7 +784,7 @@ function render(){
  document.body.dataset.color=S.color;document.body.classList.toggle('class',classMode);const m=isM();
  const ok=C.filter(c=>S.c[c.id]?.v=='ok').length;
  const body=classMode&&qz?quizV():{map:m?mapM():mapPC(),test:testV(),bw:bwV(),diag:diagV()}[V];
- document.getElementById('app').innerHTML=`<div class="${m?'m':''}"><div class="wrap"><div class="top"><div><h1>예비고1 수학 개념 지도</h1><div class="sub">방정식과 부등식 · 중1 → 고1 · 알아요 ${ok}/${C.length}</div></div><div class="tabs">${classMode?classTool():`${m?'':tabsHTML()}${!m&&V=='map'?`<button class="btn ghost sm" style="margin-left:6px" onclick="setClass(true)">🖥️ 수업 모드</button>`:''}${RG.me?`<button class="gear" onclick="guideOpen()" title="사용 가이드">📖</button>`:''}<button class="gear" onclick="modal='set';render()" title="설정">⚙️</button>`}</div></div>${classMode?'':demo?demoBar():showRvBanner()?rvBanner():''}${body}${classMode?'':footer()}</div>${m?`<div class="bnav">${tabsHTML()}</div>`:''}${settings()}${modal=='reg'||(!modal&&needReg())?regV():modal=='rv'?rvV():modal=='admin'?adV():modal=='guide'?guideV():modal=='rs'?rsV():''}</div>`;
+ document.getElementById('app').innerHTML=`<div class="${m?'m':''}"><div class="wrap"><div class="top"><div><h1>예비고1 수학 개념 지도</h1><div class="sub">방정식과 부등식 · 중1 → 고1 · 알아요 ${ok}/${C.length}</div></div><div class="tabs">${classMode?classTool():`${m?'':tabsHTML()}${!m&&V=='map'?`<button class="btn ghost sm" style="margin-left:6px" onclick="setClass(true)">🖥️ 수업 모드</button>`:''}${RG.me?`<button class="gear" onclick="guideOpen()" title="사용 가이드">📖</button>`:''}<button class="gear" onclick="modal='set';render()" title="설정">⚙️</button>`}</div></div>${classMode?'':demo?demoBar():showRvBanner()?rvBanner():''}${body}${classMode?'<div class="credit-cm">Made by Cheon_R</div>':footer()}</div>${m?`<div class="bnav">${tabsHTML()}</div>`:''}${settings()}${modal=='reg'||(!modal&&needReg())?regV():modal=='rv'?rvV():modal=='admin'?adV():modal=='guide'?guideV():modal=='rs'?rsV():''}</div>`;
  if(V=='map'&&!m)requestAnimationFrame(drawLines);
  if(V=='bw'&&!bwOpen)requestAnimationFrame(setupPads);
  requestAnimationFrame(fitF);
