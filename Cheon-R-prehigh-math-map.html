@@ -485,7 +485,7 @@ function settings(){
  <input type="file" id="impf" accept=".json,application/json" style="display:none" onchange="importData(this.files[0])">
  <div class="sub" style="margin-top:6px">기기를 바꿀 때 파일로 저장해서 새 기기에서 불러오면 돼요.</div>
  <button class="btn" style="background:#E58A8A;margin-top:14px;width:100%" onclick="modal='reset';render()">전체 초기화</button>
- <div class="sec" style="margin-top:20px">도움말</div><div class="btns" style="margin-top:6px">${RG.me?`<button class="btn ghost" onclick="regEdit()">👤 내 등록 정보</button>`:`<button class="btn ghost" onclick="RF.err='';modal='reg';render()">👤 등록하기</button>`}<button class="btn ghost" onclick="rvOpen()">⭐ 후기·개선점</button></div>
+ <div class="sec" style="margin-top:20px">도움말</div><div class="btns" style="margin-top:6px">${RG.me?`<button class="btn ghost" onclick="regEdit()">👤 내 등록 정보</button>`:`<button class="btn ghost" onclick="RF.err='';modal='reg';render()">👤 등록하기</button>`}<button class="btn ghost" onclick="rvOpen()">⭐ 후기·개선점</button>${RG.owner?`<button class="btn ghost" onclick="adOpen()">👑 이용 현황·관리</button>`:''}</div>
  <div class="sub" style="margin-top:8px">문의·등록 정보 수정·삭제 요청: <a href="${MAILTO}">${MAIL}</a></div>
  <button class="mini" style="display:block;margin:10px auto 0" onclick="modal=null;render()">닫기</button></div></div>`;
  if(modal=='card')return `<div class="modal" onclick="if(event.target==this){modal=null;render()}"><div class="card" style="width:min(600px,94%);max-height:88vh;overflow:auto">${cardBody(C.find(x=>x.id==popId))}${cardFoot()}</div></div>`;
@@ -566,7 +566,7 @@ function regPayload(){const m=RG.me;return{id:RG.id,kind:m.kind,uid:m.uid,region
 /* 하루 1번만 방문 수를 세요 (새로고침·탭 이동은 안 셈) */
 function countVisit(){if(RG.vis.d!==ymd()){RG.vis.d=ymd();RG.vis.n=(RG.vis.n||0)+1;rsave()}}
 let regOff=false;
-const needReg=()=>!RG.me&&!demo&&!regOff;   // 등록 전이면 등록 창부터 (체험 중엔 안 띄워요)
+const needReg=()=>!RG.me&&!demo&&!regOff&&!RG.owner;   // 등록 전이면 등록 창부터 (체험 중엔 안 띄워요)
 
 /* ---- 등록 화면 ---- */
 let RF={kind:'학생',uid:'',region:'',level:'',purpose:'',agree:false,err:''};
@@ -639,7 +639,7 @@ const footer=()=>`<div class="foot"><button class="mini" onclick="rvOpen()">⭐ 
 /* ---- 👑 관리자 (주소 끝에 #admin · 등록부 '관리자설치ID'에 이 기기 번호를 넣은 기기만 열려요) ---- */
 let AD=null;
 async function adOpen(){modal='admin';AD={loading:true};render();
- try{const r=await net('phOwner',{id:RG.id},12000);AD=r.ok===false?{err:r.error||'불러오지 못했어요'}:r}catch(e){AD={err:'등록부에 연결하지 못했어요. 잠시 후 다시 열어 주세요.'}}render()}
+ try{const r=await net('phOwner',{id:RG.id},12000);AD=r.ok===false?{err:r.error||'불러오지 못했어요'}:r;if(!!RG.owner!==(r.ok!==false)){RG.owner=r.ok!==false;rsave()}}catch(e){AD={err:'등록부에 연결하지 못했어요. 잠시 후 다시 열어 주세요.'}}render()}
 async function adSw(which,on){try{const r=await net('phSwitch',{id:RG.id,which,on:on?1:0},8000);if(r.ok===false)throw 0;AD.sw[which]=on;toast(on?'켰어요':'껐어요')}catch(e){toast('바꾸지 못했어요. 다시 눌러 주세요')}render()}
 /* 이용 현황 PNG 저장 (관리자 화면) */
 function adPng(){if(!AD||!AD.stats)return;const s=AD.stats,k=AD.kinds||{},rv=AD.review||{},W=720,Hh=430,cv=document.createElement('canvas');cv.width=W*2;cv.height=Hh*2;const x=cv.getContext('2d');x.scale(2,2);
@@ -659,7 +659,21 @@ function adV(){const box=b=>`<div class="modal" onclick="if(event.target==this){
  <div class="sub">구분: 학생 ${k['학생']||0} · 교사 ${k['교사']||0} · 기타 ${k['기타']||0} &nbsp;|&nbsp; 후기 ${rv.reviews||0} · 개선점 ${rv.improves||0}</div>
  <div class="sec">최근 14일 (진한 색 학생 · 연한 색 교사·기타)</div><div class="bars">${(s.days||[]).map(d=>`<div><div class="bar"><i style="height:${d.s/mx*100}%"></i><u style="height:${d.n/mx*100}%"></u></div><small>${d.d.slice(3)}</small></div>`).join('')}</div>
  <button class="btn ghost sm" style="margin-top:10px" onclick="adPng()">🖼️ 이용 현황 PNG 저장</button>
- <div class="sec">긴급 스위치</div>${sw('log','등록·접속 기록','끄면 서버가 기록을 받지 않아요. 앱 학습 기능은 그대로예요.')}${sw('rv','후기 받기','끄면 후기 버튼에 “마감”이 보이고 서버도 거절해요.')}`)}
+ <div class="sec">긴급 스위치</div>${sw('log','등록·접속 기록','끄면 서버가 기록을 받지 않아요. 앱 학습 기능은 그대로예요.')}${sw('rv','후기 받기','끄면 후기 버튼에 “마감”이 보이고 서버도 거절해요.')}
+ <div class="sec">📣 배포 링크 · 소개 문구</div>
+ <div class="btns" style="margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" onclick="shRich()">🔗 글자 링크로 복사</button><button class="btn ghost sm" onclick="shMsg('s')">📋 학생·학부모용</button><button class="btn ghost sm" onclick="shMsg('t')">📋 선생님용</button><button class="btn ghost sm" onclick="shMsg('m')">✉️ 메일용</button></div>
+ <div class="sub" style="margin-top:6px">글자 링크는 메일·구글 문서·한글·워드에 붙여넣으면 주소 대신 <b>${SHARE_LABEL}</b> 글자에 링크가 걸려요. (메신저는 글자 링크를 지원하지 않아 주소가 같이 보여요) 소개 문구에는 시작 링크가 들어 있어요.</div>`)}
+/* 📣 배포용 링크·소개 문구 (관리자 화면에서만 보여요) */
+const SHARE_URL='https://fond0316.github.io/adeum-survey/Cheon-R-prehigh-math-map.html',SHARE_LABEL=APP_NAME+'_made by Cheon R';
+async function shRich(){try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([`<a href="${SHARE_URL}">${esc(SHARE_LABEL)}</a>`],{type:'text/html'}),'text/plain':new Blob([SHARE_LABEL+' '+SHARE_URL],{type:'text/plain'})})]);toast('글자 링크를 복사했어요 🔗')}
+ catch(e){navigator.clipboard?.writeText(SHARE_URL).then(()=>toast('이 브라우저는 글자 링크 복사를 지원하지 않아 주소를 복사했어요'),()=>toast('복사가 안 됐어요'))}}
+function shText(k){
+ const feat=`✔ 계통도: 중1~중3 개념이 고1 공통수학1 어디로 이어지는지 한눈에\n✔ 점검 테스트: 개념마다 기본 문제로 확인\n✔ 백지 쓰기: 개념을 내 말로 정리\n✔ 내 진단: 고1 전에 다시 볼 개념만 모아 보기·인쇄`;
+ if(k=='s')return `🗺️ 예비고1 수학 개념 지도 안내\n\n중학교 수학 개념이 고1 공통수학1의 어디로 이어지는지 보고, 내가 정말 아는지 스스로 점검하는 학습 도구예요.\n\n${feat}\n\n지금은 '방정식과 부등식' 단원이 들어 있고, 단원은 계속 늘어나요.\n학습 기록은 이 기기에만 저장되고, 이름·학번은 받지 않아요.\n\n▶ 바로 시작: ${SHARE_URL}\nMade by Cheon_R`;
+ const tc=`예비고1 수학 개념 지도는 중학교 수학 개념이 고1 공통수학1의 어디로 이어지는지 계통도로 보여 주고, 학생이 스스로 점검하게 돕는 도구예요.\n\n${feat}\n✔ 수업 모드: 큰 화면 카드 가리기, 판서 펜·형광펜, 오늘의 퀴즈\n\n▶ 시작하기: ${SHARE_URL}\n설치나 시트 연결 없이 링크만 열면 바로 써요. 학생 학습 기록은 학생 기기에만 저장되고, 이름·학번은 받지 않아요.\n지금은 '방정식과 부등식' 단원이 들어 있고, 단원은 계속 늘어나요.\n\n문의: ${MAIL}\nMade by Cheon_R`;
+ if(k=='t')return `📋 예비고1 수학 개념 지도 소개\n\n${tc}`;
+ return `[제목] 예비고1 수학 개념 지도(중학→고1 수학 계통도·점검) 소개드려요\n\n안녕하세요, 선생님.\n\n${tc}`}
+function shMsg(k){navigator.clipboard?.writeText(shText(k)).then(()=>toast('소개 문구를 복사했어요 📋'),()=>toast('복사가 안 됐어요'))}
 
 /* ---- 🎮 체험하기 (등록 전 · 중1·중2 개념만 · 기록은 저장 안 함) ---- */
 let realS=null;
