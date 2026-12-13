@@ -7091,14 +7091,18 @@ function eulReul(word){
 function extractReadingTopic(content){
   if(!content) return '';
   var m = String(content).match(/\[탐구주제\]\s*([\s\S]*?)(?:\n\s*\n\s*\[|$)/);
-  return m ? m[1].trim() : String(content).trim().slice(0,60);
+  if(m) return m[1].replace(/\s+/g,' ').trim();
+  /* [탐구주제] 칸이 없으면: 보고서 본문을 잘라 주제로 쓰지 않음 (2026-12-14 — '[관련단원] 수열 [교과내용정리] 이 책에서…'가 주제로 들어가던 문제). [ ] 머리글 없는 짧은 한 줄만 주제로 */
+  var first=String(content).trim().split(/\n/)[0].trim();
+  return (first && first.indexOf('[')<0 && first.length<=60) ? first : '';
 }
 // 현재 학생의 독서탐구보고서 활동(bookTitle 입력된 것)을 찾아 고정 문장 문자열을 만듦
 function buildReadingFixedSentence(){
   var readingAct = (classActs.acts||[]).find(function(a){ return a.type==='reading' && a.on && a.bookTitle && a.bookTitle.trim(); });
   if(!readingAct) return null;
   var book = readingAct.bookTitle.trim();
-  var topic = extractReadingTopic(readingAct.content) || '탐구 내용';
+  var topic = extractReadingTopic(readingAct.content) || '';
+  if(!topic) return "'"+book+"'"+eulReul(book)+" 읽고 독서탐구보고서를 작성함."; /* 탐구주제 없으면 주제 부분 없이 (2026-12-14) */
   return "'"+book+"'"+eulReul(book)+" 읽고 '"+topic+"'"+eulReul(topic)+" 주제로 독서탐구보고서를 작성함.";
 }
 // AI 응답 안의 독서탐구보고서 자리에 위 고정 문장을 강제로 끼워넣음 (AI가 형식을 어떻게 쓰든 상관없이 결과를 고정)
