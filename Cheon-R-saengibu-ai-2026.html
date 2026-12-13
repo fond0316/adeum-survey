@@ -8241,7 +8241,8 @@ function uploadReportExcel(event){
             if(v>0&&v<=40) num=v-1;
           }
         }
-        if(num<0){
+        num=(typeof window._gPickStu==="function")?window._gPickStu(getClsData(activeClass),rawName,num,(COL.num>=0?r[COL.num]:""),activeClass):num; /* 반·번호·이름 확인, 안 맞으면 아듬샘에게 물어봄 (2026-12-14) */
+        if(num===-1){ /* -2 = 확인 결과 넣지 않음 */
           var cd2=getClsData(cls);
           var found2=cd2.list.findIndex(function(s){return s.name&&s.name.trim()===rawName;});
           if(found2>=0) num=found2;
@@ -8364,7 +8365,8 @@ function uploadFollowupExcel(event){
           var v=parseInt(String(r[COL.num]||'').trim());
           if(!isNaN(v)){if(v>100)v=v%100;if(v>0&&v<=40)num=v-1;}
         }
-        if(num<0){
+        num=(typeof window._gPickStu==="function")?window._gPickStu(getClsData(activeClass),rawName,num,(COL.num>=0?r[COL.num]:""),activeClass):num; /* 반·번호·이름 확인, 안 맞으면 아듬샘에게 물어봄 (2026-12-14) */
+        if(num===-1){ /* -2 = 확인 결과 넣지 않음 */
           var found2=cd.list.findIndex(function(s){return s.name&&s.name.trim()===rawName;});
           if(found2>=0)num=found2;
         }
@@ -8464,7 +8466,8 @@ function uploadStarterExcel(event){
             if(v>0&&v<=40) num=v-1;
           }
         }
-        if(num<0){
+        num=(typeof window._gPickStu==="function")?window._gPickStu(getClsData(activeClass),rawName,num,(COL.num>=0?r[COL.num]:""),activeClass):num; /* 반·번호·이름 확인, 안 맞으면 아듬샘에게 물어봄 (2026-12-14) */
+        if(num===-1){ /* -2 = 확인 결과 넣지 않음 */
           var cd2=getClsData(activeClass);
           var found2=cd2.list.findIndex(function(s){return s.name&&s.name.trim()===rawName;});
           if(found2>=0) num=found2;
@@ -8576,7 +8579,8 @@ function uploadProblemExcel(event){
             if(v>0&&v<=40) num=v-1;
           }
         }
-        if(num<0){
+        num=(typeof window._gPickStu==="function")?window._gPickStu(getClsData(activeClass),rawName,num,(COL.num>=0?r[COL.num]:""),activeClass):num; /* 반·번호·이름 확인, 안 맞으면 아듬샘에게 물어봄 (2026-12-14) */
+        if(num===-1){ /* -2 = 확인 결과 넣지 않음 */
           var found2=cd.list.findIndex(function(s){return s.name&&s.name.trim()===rawName;});
           if(found2>=0) num=found2;
         }
@@ -8721,6 +8725,7 @@ function uploadRoster(event){
 
         const cd=getClsData(cls);
         if(num>=0&&num<40&&rawName){
+          if(typeof window._gRename==="function"&&!window._gRename(cd.list[num],rawName,cls+" "+(num+1)+"번"))return; /* 다른 이름이 있던 칸은 물어봄 (2026-12-14) */
           cd.list[num].name=rawName;updated++;
         }
       });
@@ -8797,7 +8802,8 @@ function uploadCustomExcel(actId,event){
             if(vv>0&&vv<=40)num=vv-1;
           }
         }
-        if(num<0){
+        num=(typeof window._gPickStu==="function")?window._gPickStu(getClsData(activeClass),rawName,num,(COL.num>=0?r[COL.num]:""),activeClass):num; /* 반·번호·이름 확인, 안 맞으면 아듬샘에게 물어봄 (2026-12-14) */
+        if(num===-1){ /* -2 = 확인 결과 넣지 않음 */
           const found2=cd.list.findIndex(function(s){return s.name&&s.name.trim()===rawName;});
           if(found2>=0)num=found2;
         }
@@ -11383,7 +11389,7 @@ function dUploadRoster(event){
         var num=-1;
         if(colNum>=0){num=Number(r[colNum])-1;}
         else{for(var ci=0;ci<r.length;ci++){if(ci===colName)continue;var v=Number(r[ci]);if(v>0&&v<=40){num=v-1;break;}}}
-        if(num>=0&&num<40&&rawName&&dStudents[num]){dStudents[num].name=rawName;updated++;}
+        if(num>=0&&num<40&&rawName&&dStudents[num]){if(typeof window._gRename==="function"&&!window._gRename(dStudents[num],rawName,"담임 "+(num+1)+"번"))return; /* 다른 이름이 있던 칸은 물어봄 (2026-12-14) */dStudents[num].name=rawName;updated++;}
       });
       dSaveStudents();dRenderStuList();dRenderHeader();
       alert("명렬표 업로드 완료! "+updated+"명 반영됐어요.");
@@ -11531,7 +11537,8 @@ function dUploadOneRoleExcel(event){
             if(vv>0&&vv<=40)num=vv-1;
           }
         }
-        if(num<0&&rawName){ num=dStudents.findIndex(function(s){return s.name&&s.name.trim()===rawName;}); }
+        if(rawName&&typeof window._gPickStu==="function")num=window._gPickStu({list:dStudents,count:dStudents.length},rawName,num,null,"담임"); /* 번호·이름 확인 (2026-12-14) */
+        if(num===-1&&rawName){ num=dStudents.findIndex(function(s){return s.name&&s.name.trim()===rawName;}); }
         if(num>=0&&num<dStudents.length){
           dStudents[num][dOrKey("r")]=role;
           if(!dStudents[num].name&&rawName)dStudents[num].name=rawName;
@@ -12748,7 +12755,8 @@ function cUploadBatchExcel(event){
             if(vv>0&&vv<=40)num=vv-1;
           }
         }
-        if(num<0){
+        if(typeof window._gPickStu==="function")num=window._gPickStu({list:club.students,count:club.count},rawName,num,null,"동아리 "+(club.name||"")); /* 번호·이름 확인 (2026-12-14) */
+        if(num===-1){
           var found2=club.students.findIndex(function(s,idx){return idx<club.count&&s.name&&s.name.trim()===rawName;});
           if(found2>=0)num=found2;
         }
@@ -13350,7 +13358,7 @@ function cUploadRoster(event){
         var num=-1;
         if(colNum>=0){num=Number(r[colNum])-1;}
         else{for(var ci=0;ci<r.length;ci++){if(ci===colName)continue;var v=Number(r[ci]);if(v>0&&v<=40){num=v-1;break;}}}
-        if(num>=0&&num<40){cClubs[cSelClub].students[num].name=rawName;updated++;}
+        if(num>=0&&num<40){if(typeof window._gRename==="function"&&!window._gRename(cClubs[cSelClub].students[num],rawName,"동아리 "+(num+1)+"번"))return; /* 다른 이름이 있던 칸은 물어봄 (2026-12-14) */cClubs[cSelClub].students[num].name=rawName;updated++;}
       });
       cSaveData(); cRenderSidebar();
       alert("명렬표 업로드 완료! "+updated+"명 반영됐어요.");
@@ -23113,6 +23121,74 @@ function freeze(why){
 }
 if(typeof BroadcastChannel==="function"){try{var ch=new BroadcastChannel("saengiboo_tabs_v1");ch.addEventListener("message",function(e){var m=e.data||{};if(m.t==="hello"&&m.id&&m.id!==me)setTimeout(function(){if(document.getElementById("tab-block"))freeze("다른 창이 새로 열림");},80); /* 이 창이 보낸 hello도 받으므로, 기존 알림이 뜬 경우(=다른 창)만 */});}catch(e){}}
 window.addEventListener("storage",function(e){try{if(e.storageArea===window.localStorage&&data(e.key))freeze("다른 창이 "+e.key+" 저장");}catch(x){}});
+})();
+</script>
+<script>
+/* ══ [엑셀 올리기 학생 맞추기] (추가 모듈, 2026-12-14 — 아듬샘: 박효담·윤승유에 '강지민' 보고서가 들어감 · 반·번호·이름 다 맞을 때만, 안 맞으면 아듬샘이 확인하고 고름)
+   원인: 교과 엑셀 업로드(독서·후속·발표 등)가 '번호(학번 끝 2자리)'를 이름보다 먼저 믿어서, 파일 번호와 앱 명렬 번호가 다르거나
+        다른 반이 열린 상태로 올리면 이름이 다른 학생 칸에 덮어씀
+   적용: 교과(독서·후속·스타터·문제·직접 만든 활동) · 담임 1인1역 · 동아리 일괄 / 명렬표(교과·담임·동아리)는 다른 이름이 있던 칸을 바꿀 때 물어봄
+   나이스 양식 명렬표·나이스 채우기·동아리 활동지는 원래 반·번호·이름을 맞추고 확인창이 있어서 그대로 ══ */
+(function(){
+"use strict";
+function nn(x){return String(x||"").replace(/\s+/g,"");}
+var miss=[],t=null;
+/* 알림창(alert) 대신 닫을 때까지 남는 안내 상자 — [한 번에 올리기]가 alert를 가로채 결과로 쓰므로 alert를 쓰지 않음 */
+function toast(msg){
+  try{console.warn("[학생 맞추기] "+msg);}catch(e){}
+  var d=document.getElementById("g-pick-toast");
+  if(!d){d=document.createElement("div");d.id="g-pick-toast";d.style.cssText="position:fixed;right:16px;bottom:16px;z-index:99998;max-width:420px;max-height:60vh;overflow:auto;background:#fff7ed;border:1.5px solid #fdba74;border-radius:12px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.18);font-size:12.5px;line-height:1.6;color:#7c2d12;white-space:pre-wrap;font-family:inherit;";document.body.appendChild(d);}
+  else d.innerHTML="";
+  var x=document.createElement("button");x.type="button";x.textContent="닫기";x.style.cssText="float:right;margin:0 0 6px 8px;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid #fdba74;background:#fff;color:#9a3412;font-weight:700;cursor:pointer;font-family:inherit;";x.onclick=function(){d.remove();};
+  d.appendChild(x);d.appendChild(document.createTextNode(msg));
+}
+var clsAns=null,clsTimer=null; /* 한 번 올리기(한 파일) 안에서는 반 질문을 한 번만 */
+function stuHasData(st){if(!st)return false;if(st.result||(st.history&&st.history.length))return true;var i=st.input;if(i&&(i.learningGrade||(i.selStds||[]).length||String(i.activity||"").trim()))return true;if(st.results&&Object.keys(st.results).some(function(k){return st.results[k];}))return true;if(st.role||st.episode)return true;return false;}
+/* 반·번호·이름 맞추기. 다 맞으면 그 칸 / 안 맞으면 아듬샘이 확인하고 고름 / 넣지 않으면 -2 */
+window._gPickStu=function(cd,rawName,num,rawNumCell,where){
+  try{
+    var L=cd.list,lim=Math.max(cd.count||0,0)||L.length,k=nn(rawName);
+    var same=[];L.forEach(function(s,i){if(i<Math.max(lim,L.length)&&s&&s.name&&nn(s.name)===k)same.push(i);});
+    /* 반: 학번(예 10317 → 3반)이 있으면 지금 열린 반과 비교 */
+    var v=parseInt(String(rawNumCell==null?"":rawNumCell).trim()),fileBan=(!isNaN(v)&&v>100)?Math.floor(v/100)%100:0;
+    var openBan=parseInt(String(where||"").split("-").pop());
+    if(fileBan&&openBan&&fileBan!==openBan){
+      if(clsAns===null){clsAns=confirm("⚠️ 파일 반과 지금 열린 반이 달라요\n\n파일: "+fileBan+"반 (예: "+rawName+", 학번 "+v+")\n지금 열린 반: "+where+"\n\n[확인] 그래도 이 반("+where+")에 넣기 — 이름이 맞는 학생에게만\n[취소] 이 파일의 다른 반 줄은 넣지 않기");
+        clearTimeout(clsTimer);clsTimer=setTimeout(function(){clsAns=null;},0);}
+      if(!clsAns){note(rawName+" (파일 "+fileBan+"반) → 열린 반 "+where+"과 달라서 안 넣음");return -2;}
+      if(same.length===1)return same[0];
+      note(rawName+" → "+where+"에 같은 이름이 없어서 안 넣음");return -2;
+    }
+    if(num>=0&&num<L.length){
+      var slot=L[num],sn=slot&&String(slot.name||"").trim();
+      if(sn&&nn(sn)===k)return num;                      /* 번호·이름 다 맞음 */
+      if(!sn&&!same.length)return num;                   /* 빈 칸(명렬표 전) — 번호로 */
+      /* 안 맞음 → 아듬샘이 고름 */
+      var head="⚠️ 파일 학생과 앱 칸이 안 맞아요 ("+(where||"")+")\n\n파일: "+(num+1)+"번 "+rawName+"\n앱 "+(num+1)+"번 칸: "+(sn||"(이름 없음)");
+      if(same.length===1){
+        if(confirm(head+"\n앱에서 '"+rawName+"'은(는) "+(same[0]+1)+"번이에요.\n\n[확인] "+(same[0]+1)+"번 "+rawName+"에게 넣기\n[취소] 넣지 않기"))return same[0];
+        note(rawName+" (파일 "+(num+1)+"번) → 안 넣음 (앱 "+(num+1)+"번은 "+(sn||"빈 칸")+", "+rawName+"은 "+(same[0]+1)+"번)");return -2;
+      }
+      if(confirm(head+(same.length>1?"\n앱에 '"+rawName+"'이(가) "+same.length+"명 있어요.":"\n앱에 '"+rawName+"'이(가) 없어요.")+"\n\n[확인] 그래도 "+(num+1)+"번 "+(sn||"칸")+"에 넣기\n[취소] 넣지 않기"))return num;
+      note(rawName+" (파일 "+(num+1)+"번) → 안 넣음 (앱 "+(num+1)+"번은 "+(sn||"빈 칸")+")");return -2;
+    }
+    /* 번호 없는 파일: 이름으로 */
+    if(same.length===1)return same[0];
+    if(same.length>1){note(rawName+" → 같은 이름이 "+same.length+"명이라 안 넣음 (번호 칸을 넣어 주세요)");return -2;}
+    note(rawName+" → 앱에 없는 이름이라 안 넣음");return -2;
+  }catch(e){return num;}
+};
+/* 명렬표: 다른 이름이 있던 칸을 바꿀 때 (그 칸의 자료가 새 이름 학생 것이 됨) */
+window._gRename=function(slot,newName,where){
+  try{
+    var old=slot&&String(slot.name||"").trim();
+    if(!old||nn(old)===nn(newName))return true;
+    var data=stuHasData(slot);
+    if(confirm("⚠️ 명렬표 이름이 달라요 ("+where+")\n\n지금 앱: "+old+(data?"  (입력·세특 자료 있음)":"")+"\n파일: "+newName+"\n\n[확인] '"+newName+"'(으)로 바꾸기"+(data?" — 이 칸의 자료는 그대로 남아 '"+newName+"' 것이 돼요":"")+"\n[취소] '"+old+"' 그대로 두기"))return true;
+    note(where+": '"+old+"' 그대로 둠 (파일 '"+newName+"')");return false;
+  }catch(e){return true;}
+};
+function note(m){miss.push(m);clearTimeout(t);t=setTimeout(function(){var x=miss.slice();miss=[];toast("📋 파일에서 넣지 않은 줄 ("+x.length+"개)\n\n"+x.slice(0,40).join("\n")+(x.length>40?"\n…":""));},400);}
 })();
 </script>
 </body>
