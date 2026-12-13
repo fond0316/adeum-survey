@@ -311,6 +311,7 @@
 | 28 | 개념지도 (예비고1 개념지도) | `Cheon-R-prehigh-math-map.html` (시안·변환 스크립트는 프로젝트 폴더 `prehigh-math/`) | 예비고1 수학 개념 지도 (중학 개념 → 고1 공통수학1 계통도·점검) |
 | 29 | 오개념OX (예비고1 오개념 OX) | `Cheon-R-prehigh-math-ox.html` (원본·빌드는 프로젝트 폴더 `prehigh-math/ox-drill/정식판/`) | 예비고1 수학 · 오개념 OX (개념지도 2단계) |
 | 30 | 연산드릴 (예비고1 연산 드릴) | `Cheon-R-prehigh-math-drill.html` (원본·빌드는 프로젝트 폴더 `prehigh-math/ox-drill/정식판/`) | 예비고1 수학 · 연산 드릴 & 학습지 (개념지도 2단계) |
+| 31 | 타임캡슐 (방탈출 게임) | `Cheon-R-timecapsule-escape.html` (+`-GAS.gs`, 원본·시안은 프로젝트 폴더 `class-escape/`) | 사라진 타임캡슐 (칠판-태블릿 연결 3D 방탈출) |
 
 ---
 
