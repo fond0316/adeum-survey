@@ -15,6 +15,8 @@
  *   6) 학년부 기획 상장 메이커(상장메이커) — app 값: awards · 후기 탭 '후기_상장메이커' · 일별 탭 '일별_상장메이커' (엑셀·학생 정보는 오지 않아요 · 사용자 탭 끝에 구분·지역·학교급·사용목적(여러 개면 쉼표로)·소개자 칸)
  *   5) KCSAT 감독 호출 보드 — app 값: kcsat · 후기 탭 '후기_KCSAT' · 일별 탭 '일별_KCSAT' · 사용 규모 탭 '사용규모_KCSAT' (호출 건수·대기실 수 '숫자'만 · 사용자 탭 끝에 구분·지역·학교급·사용목적·소개자 칸)
  *   7) 섬탈출원정대      — app 값: island · 후기 탭 '후기_섬탈출' · 학생 후기 탭 '학생후기_섬탈출' · 일별 탭 '일별_섬탈출' (선생님만 등록: 구분 교사/기타 · 학생은 이름·학번 없이 별점·칩·한줄만 · 앱이 보내는 칸 이름이 달라서 아래 '섬탈출원정대' 전용 함수로 받아요)
+ *   9) 예비고1 수학 오개념 OX — app 값: prehigh-ox · 후기 탭 '후기_오개념OX' · 일별 탭 '일별_오개념OX' (등록은 개념 지도 것을 같이 써요: 개념 지도에 등록된 'ph-…' 기기만 접속·후기를 받아요 · 사용자 탭은 건드리지 않아요)
+ *  10) 예비고1 수학 연산 드릴 — app 값: prehigh-drill · 후기 탭 '후기_연산드릴' · 일별 탭 '일별_연산드릴' (오개념 OX와 같은 방식)
  *   8) 예비고1 수학 개념 지도 — app 값: prehigh · 후기 탭 '후기_개념지도' · 일별 탭 '일별_개념지도' (학생·교사·기타 모두 등록: 아이디(별명)·구분·지역·학교급·사용목적 · 시트 연결 없는 앱이라 기기 ID 'ph-…'로 바로 등록 · 접속 폭주 대비로 아래 '개념지도' 전용 함수가 짧은 잠금·캐시로 받아요)
  *
  * ■ 새 앱을 추가할 때 체크리스트
@@ -56,6 +58,8 @@
  *               후기받기_kcsat → KCSAT 감독 호출 보드 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
  *               후기받기_island → 섬탈출원정대 앱의 후기 받기 ON / OFF (칸이 없으면 ON · 끄면 선생님·학생 후기와 개선점 모두 거절)
  *               후기받기_prehigh → 예비고1 수학 개념 지도 앱의 후기 받기 ON / OFF (칸이 없으면 ON · 끄면 후기·개선점 모두 거절)
+ *               후기받기_prehigh-ox / 후기받기_prehigh-drill → 오개념 OX · 연산 드릴 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
+ *               (접속기록_prehigh 긴급 스위치는 개념 지도·오개념 OX·연산 드릴 세 앱에 같이 적용돼요)
  *               접속기록_prehigh → 예비고1 수학 개념 지도 앱의 등록·접속 기록 ON / OFF (긴급 스위치 · 끄면 서버가 기록하지 않고, 앱은 그대로 쓸 수 있어요)
  *
  * [여러 앱 공용 등록부 — 앱이름 열]
@@ -185,6 +189,19 @@ var PH_USE = {   // 소개자료 허락 (앱 화면 USE_OPTS 와 같아야 해�
   student: { opts: ['이름 없이 써도 돼요', '쓰지 말아주세요'], def: '이름 없이 써도 돼요' }
 };
 APPS.prehigh = { name: '예비고1 수학 개념 지도', review: REVIEW_PREHIGH, head: mkHead_(REVIEW_PREHIGH), daily: '일별_개념지도', confKey: '후기받기_prehigh', seenKey: '후기확인_prehigh' };
+/* ----- 예비고1 오개념 OX(prehigh-ox) · 연산 드릴(prehigh-drill) · 칩 문구·순서는 각 앱 화면의 RV_GOOD / RV_BAD 와 같아야 해요 ----- */
+var REVIEW_PHOX = {
+  name: '후기_오개념OX', app: '예비고1 수학 오개념 OX',
+  chips: ['헷갈리던 개념이 정리돼요', '해설이 이해하기 쉬워요', '개념 지도와 이어져서 좋아요', '틀린 개념만 골라 볼 수 있어요', '폰·태블릿에서 쓰기 편해요'],
+  lows: REVIEW_PREHIGH.lows, kinds: REVIEW_PREHIGH.kinds
+};
+var REVIEW_PHDR = {
+  name: '후기_연산드릴', app: '예비고1 수학 연산 드릴',
+  chips: ['숫자가 바뀌어서 계속 연습할 수 있어요', '풀이가 바로 나와서 좋아요', '학습지 인쇄가 편해요', '개념 지도와 이어져서 좋아요', '폰·태블릿에서 쓰기 편해요'],
+  lows: REVIEW_PREHIGH.lows, kinds: REVIEW_PREHIGH.kinds
+};
+APPS['prehigh-ox'] = { name: '예비고1 수학 오개념 OX', review: REVIEW_PHOX, head: mkHead_(REVIEW_PHOX), daily: '일별_오개념OX', confKey: '후기받기_prehigh-ox', seenKey: '후기확인_prehigh-ox' };
+APPS['prehigh-drill'] = { name: '예비고1 수학 연산 드릴', review: REVIEW_PHDR, head: mkHead_(REVIEW_PHDR), daily: '일별_연산드릴', confKey: '후기받기_prehigh-drill', seenKey: '후기확인_prehigh-drill' };
 /** 요청의 app 값 → 'board' | 'consult' | 'grade' (없거나 모르는 값이면 board = 예전 클래스보드 앱과 똑같이 동작) */
 function appKey_(p) { var k = String((p && p.app) || '').trim(); return APPS[k] ? k : 'board'; }
 /** '사용자' 탭의 앱이름 칸 → 앱 키 (비어 있으면 board) */
@@ -222,6 +239,7 @@ function doGet(e) {
     setup_();
     if (appKey_(p) === 'island' && ISL_ACT.hasOwnProperty(p.action)) out = ISL_ACT[p.action](p);   // 섬탈출원정대 전용 (다른 앱 요청은 아래 그대로)
     else if (appKey_(p) === 'prehigh' && PH_ACT.hasOwnProperty(p.action)) out = PH_ACT[p.action](p);   // 예비고1 수학 개념 지도 전용 (ownerReviews 등 나머지는 아래 공용 그대로)
+    else if ((appKey_(p) === 'prehigh-ox' || appKey_(p) === 'prehigh-drill') && PS_ACT.hasOwnProperty(p.action)) out = PS_ACT[p.action](p);   // 예비고1 오개념 OX · 연산 드릴 전용 (개념 지도 등록을 같이 써요)
     else if (p.action === 'check') out = check_(p);
     else if (p.action === 'register') out = (appKey_(p) === 'kcsat') ? registerKcsat_(p) : (appKey_(p) === 'awards') ? registerAwards_(p) : (appKey_(p) === 'activity') ? registerActivity_(p) : register_(p);
     else if (p.action === 'ownerList') out = (appKey_(p) === 'kcsat') ? ownerListKcsat_(p) : (appKey_(p) === 'awards') ? ownerListAwards_(p) : ownerList_(p);
@@ -254,8 +272,8 @@ function doGet(e) {
     .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
-var BACKUP_TAG = '2026-12-13-prehigh';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
-var SETUP_VER = 11;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
+var BACKUP_TAG = '2026-12-13-prehigh-ox-drill';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
+var SETUP_VER = 12;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
 /** 요청마다 탭·머리글을 확인하면 느려서, 한 번 확인한 뒤에는 6시간 동안 건너뛰어요 */
 function setup_() {
   var cache = cache_(), key = 'setup:' + SETUP_VER + ':' + BACKUP_TAG;
@@ -306,6 +324,11 @@ function setupSheets_() {
   ensureSheet_(ss, APPS.prehigh.daily, DAILY.head);
   if (conf_(APPS.prehigh.confKey) === '') setConf_(APPS.prehigh.confKey, 'ON');
   if (conf_('접속기록_prehigh') === '') setConf_('접속기록_prehigh', 'ON');
+  ['prehigh-ox', 'prehigh-drill'].forEach(function (k) {
+    ensureSheet_(ss, APPS[k].review.name, APPS[k].head);
+    ensureSheet_(ss, APPS[k].daily, DAILY.head);
+    if (conf_(APPS[k].confKey) === '') setConf_(APPS[k].confKey, 'ON');
+  });
   ensureSheet_(ss, SREVIEW.name, SREVIEW_HEAD);
   ensureSheet_(ss, STU.name, STU.head);
   ensureSheet_(ss, STUDEV.name, STUDEV.head);
@@ -1468,6 +1491,23 @@ function islOwner_(p) {
  *  register : 등록(처음·수정) · visit : 하루 1번 접속 · review / improve : 후기·개선점 · phOwner / phSwitch : 👑 이용현황·스위치
  *  기존 공용 함수(register_·logVisit_·review_)는 그대로 두고, 여기서만 따로 받아요. */
 var PH_ACT = { register: phRegister_, visit: phVisit_, review: phReview_, improve: phImprove_, phOwner: phOwner_, phSwitch: phSwitch_ };
+PH_ACT.phLogin = phLogin_;   // 👑 관리자 모드 비밀번호 로그인 (2026-12-13 추가)
+/** 👑 관리자 모드 로그인: 설정 탭 '관리자비번_prehigh' 칸과 맞으면 이 기기 번호를 관리자설치ID에 이어 적고 이용 현황을 돌려줘요.
+ *  비밀번호는 시트에만 있고 앱·저장소에는 없어요. 틀리면 기기마다 10분에 5번까지. 칸이 비어 있으면 아무도 못 들어와요. */
+var PH_PW = '관리자비번_prehigh';
+function phLogin_(p) {
+  var id = phId_(p.id); if (!id) throw new Error('기기 번호가 올바르지 않아요.');
+  if (isOwnerId_(id)) return phOwner_({ id: id });
+  var cache = cache_(), ck = 'phpw:' + id, n = cache ? Number(cache.get(ck) || 0) : 0;
+  if (n >= 5) throw new Error('비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 해 주세요.');
+  var pw = conf_(PH_PW);
+  if (!pw) throw new Error("등록부 설정 탭의 '" + PH_PW + "' 칸에 비밀번호를 먼저 적어 주세요.");
+  if (String(p.pw || '') !== pw) { if (cache) cache.put(ck, String(n + 1), 600); throw new Error('비밀번호가 맞지 않아요.'); }
+  var lock = phLock_(); if (!lock) return { busy: true };
+  try { if (!isOwnerId_(id)) setConf_('관리자설치ID', ownerIds_().concat([id]).join(',')); } finally { lock.releaseLock(); }
+  if (cache) cache.remove(ck);
+  return phOwner_({ id: id });
+}
 var PH_LOG = '접속기록_prehigh';
 function phConf_(key) {   // 설정 값을 60초 동안 캐시 (요청마다 설정 탭을 읽지 않게)
   var cache = cache_(), ck = 'phc:' + key, v = cache ? cache.get(ck) : null;
@@ -1587,6 +1627,113 @@ function phSwitch_(p) {
   if (!key) throw new Error('잘못된 요청이에요.');
   setConf_(key, p.on === '1' ? 'ON' : 'OFF');
   var cache = cache_(); if (cache) cache.remove('phc:' + key);
+  return { ok: true };
+}
+
+/* ---------- ⭕ 예비고1 오개념 OX(prehigh-ox) · ✏️ 연산 드릴(prehigh-drill) 전용 ----------
+ * 등록은 개념 지도(prehigh)에서 한 번만 해요. 두 앱은 같은 기기 번호(ph-…)로 접속·후기만 보내요.
+ *  - 사용자 탭은 읽기만 해요 (마지막접속일·접속일수는 개념 지도 몫이라 건드리지 않아요 → 개념 지도 집계가 그대로예요).
+ *  - 접속: 앱마다 일별 탭(학생은 학생 열, 교사·기타는 교사 열) +1 · 접속일지 한 줄. 기기는 하루 1번만 보내고, 서버도 캐시로 한 번 더 막아요.
+ *  - 잠금 3초 · 못 잡으면 { busy: true } (앱이 기기에 모았다가 나중에 다시) · 긴급 스위치는 개념 지도와 같은 '접속기록_prehigh'.
+ *  visit : 하루 1번 접속 · review / improve : 후기·개선점 · psOwner / psSwitch : 👑 앱별 이용현황·후기 받기 스위치 */
+var PS_ACT = { visit: psVisit_, review: psReview_, improve: psImprove_, psOwner: psOwner_, psSwitch: psSwitch_ };
+function psKey_(p) { var k = appKey_(p); return (k === 'prehigh-ox' || k === 'prehigh-drill') ? k : ''; }
+function psSw_(key) { return { log: phConf_(PH_LOG), rv: phConf_(APPS[key].confKey) }; }
+/** 개념 지도에 등록된 기기만 (다른 앱 기기 번호는 받지 않아요) → 사용자 탭 한 줄 값, 없으면 null */
+function psUser_(id) {
+  var row = id ? findRow_(id) : -1;
+  if (row < 0) return null;
+  var r = usersSheet_().getRange(row, 1, 1, USERS.headers.length).getValues()[0];
+  return appOfCell_(r[COL.app - 1]) === 'prehigh' ? r : null;
+}
+function psVisit_(p) {
+  var key = psKey_(p), sw = psSw_(key), id = phId_(p.id);
+  if (!sw.log || !id) return { ok: true, off: !sw.log, sw: sw };
+  var today = phToday_(), cache = cache_(), ck = 'psv:' + key + ':' + id + ':' + today;
+  if (cache && cache.get(ck)) return { ok: true, sw: sw };   // 오늘 이미 기록함
+  var r = psUser_(id);
+  if (!r) return { ok: true, unknown: true, sw: sw };   // 개념 지도 등록이 아직 서버에 안 들어간 기기 → 나중에 다시
+  var lock = phLock_();
+  if (!lock) return { ok: false, busy: true };
+  try {
+    if (cache && cache.get(ck)) return { ok: true, sw: sw };   // 같은 순간에 들어온 요청이 먼저 기록했으면 건너뜀
+    bumpDaily_(today, String(r[COL.kind - 1]) === '학생' ? 3 : 2, key);
+    var lg = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(LOG.name);
+    lg.appendRow([today, APPS[key].name, id, String(r[COL.name - 1]), String(r[COL.school - 1])]);
+    lg.getRange(lg.getLastRow(), 1).setNumberFormat('@').setValue(today);
+    if (cache) cache.put(ck, '1', 21600);
+  } finally { lock.releaseLock(); }
+  return { ok: true, sw: sw };
+}
+/** 후기·개선점 한 줄 (구분·이름·학교는 등록부에 있는 값을 써요 · 개념 지도 phRow_ 와 같은 방식) */
+function psRow_(p, rate, chips, other, lows, one, kind, imp) {
+  var key = psKey_(p), spec = APPS[key].review;
+  if (!phConf_(APPS[key].confKey)) throw new Error('후기 받기가 마감되었어요. 참여해 주셔서 감사합니다 🙏');
+  var id = phId_(p.id), r = psUser_(id);
+  if (!r && !isOwnerId_(id)) return { ok: false, unknown: true };
+  var cache = cache_(), ck = 'psr:' + key + ':' + id + ':' + phToday_(), n = cache ? Number(cache.get(ck) || 0) : 0;
+  if (n >= 5) throw new Error('오늘은 충분히 보내 주셨어요. 고마워요 🙏');
+  var who = r ? (String(r[COL.kind - 1]) || '기타') : '관리자', U = PH_USE[who === '학생' ? 'student' : 'teacher'];
+  var use = U.opts.indexOf(String(p.use || '')) >= 0 ? String(p.use) : U.def;
+  var low = rate >= 1 && rate <= 3;
+  var vals = [now_(), spec.app, r ? String(r[COL.name - 1]) : '관리자', who, r ? String(r[COL.school - 1]) : '', '', rate || ''];
+  spec.chips.forEach(function (c) { vals.push(chips.indexOf(c) >= 0 ? 'O' : ''); });
+  vals.push(other);
+  spec.lows.forEach(function (c) { vals.push(low && lows.indexOf(c) >= 0 ? 'O' : ''); });
+  vals = vals.concat([low ? cut_(p.lo, 30) : '', one, kind, imp, use, id]);
+  var lock = phLock_();
+  if (!lock) return { ok: false, busy: true };
+  try { SpreadsheetApp.getActiveSpreadsheet().getSheetByName(spec.name).appendRow(vals); }
+  finally { lock.releaseLock(); }
+  if (cache) cache.put(ck, String(n + 1), 21600);
+  return { ok: true };
+}
+function psReview_(p) {
+  var rate = Math.round(Number(p.stars) || 0);
+  if (rate < 1 || rate > 5) throw new Error('별점을 먼저 눌러 주세요.');
+  return psRow_(p, rate, islList_(p.good), cut_(p.other, 30), islList_(p.bad), cut_(p.line, 100), '', '');
+}
+function psImprove_(p) {
+  var key = psKey_(p), kind = APPS[key].review.kinds.indexOf(String(p.kind || '')) >= 0 ? String(p.kind) : '', imp = cut_(p.text, 300);
+  if (!kind || !imp) throw new Error('종류를 고르고 내용을 적어 주세요.');
+  return psRow_(p, 0, [], '', [], '', kind, imp);
+}
+
+/** 👑 아듬샘 전용: 이 앱(오개념 OX / 연산 드릴)의 이용현황 · 사용자 탭엔 이 앱 줄이 없어서 일별 탭·접속일지로 세요 */
+function psOwner_(p) {
+  owner_(p);
+  var key = psKey_(p), app = APPS[key], ss = SpreadsheetApp.getActiveSpreadsheet(), today = phToday_();
+  var byT = {}, byS = {}, visits = 0, stuVisits = 0, dl = ss.getSheetByName(app.daily), last = dl ? dl.getLastRow() : 0;
+  if (last >= 2) dl.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) {
+    var d = dayStr_(r[0]), t = Number(r[1]) || 0, s2 = Number(r[2]) || 0;
+    byT[d] = (byT[d] || 0) + t; byS[d] = (byS[d] || 0) + s2; visits += t + s2; stuVisits += s2;
+  });
+  var lg = ss.getSheetByName(LOG.name), ll = lg ? lg.getLastRow() : 0, ids = {}, users = 0;
+  if (ll >= 2) lg.getRange(2, 2, ll - 1, 2).getValues().forEach(function (r) {
+    if (String(r[0]) === app.name) { var id = String(r[1]); if (!ids[id]) { ids[id] = 1; users++; } }
+  });
+  var days = [];
+  for (var i = 13; i >= 0; i--) {
+    var d2 = Utilities.formatDate(new Date(Date.now() - i * 86400000), TZ, 'yyyy-MM-dd');
+    days.push({ d: d2.substring(5), n: byT[d2] || 0, s: byS[d2] || 0 });
+  }
+  var rvSh = ss.getSheetByName(app.review.name), reviews = 0, improves = 0, impCol = app.head.indexOf('개선점') + 1;
+  if (rvSh && rvSh.getLastRow() >= 2) {
+    var n = rvSh.getLastRow() - 1;
+    rvSh.getRange(2, impCol, n, 1).getValues().forEach(function (r) { if (String(r[0]).trim()) improves++; });
+    reviews = n - improves;   // 후기 = 별점 남긴 줄, 개선점 = 개선점만 적은 줄
+  }
+  return { ok: true, app: app.name,
+    stats: { today: (byT[today] || 0) + (byS[today] || 0), stuToday: byS[today] || 0, users: users, visits: visits, stuVisits: stuVisits, days: days },
+    review: { on: reviewOn_(key), reviews: reviews, improves: improves }, sw: { log: conf_(PH_LOG).toUpperCase() !== 'OFF', rv: reviewOn_(key) } };
+}
+/** 👑 후기 받기 ON/OFF (이 앱 것만) · 접속 기록 긴급 스위치는 세 앱 공용이라 개념 지도 관리자 화면에서만 바꿔요 */
+function psSwitch_(p) {
+  owner_(p);
+  var key = psKey_(p);
+  if (p.which !== 'rv') throw new Error('잘못된 요청이에요.');
+  setConf_(APPS[key].confKey, p.on === '1' ? 'ON' : 'OFF');
+  var cache = cache_(); if (cache) cache.remove('phc:' + APPS[key].confKey);
   return { ok: true };
 }
 
