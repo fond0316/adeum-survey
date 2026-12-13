@@ -14,6 +14,7 @@
  *   4) ACTIVITY CHECK    — app 값: activity · 후기 탭 '후기_활동점검' · 일별 탭 '일별_활동점검' (학생 자체점검 · 학생 접속 수는 '학급 코드 + 1'로, 학생 후기는 이름·학번 없이 동의 후 받아요 · 학생 탭 '학생접속_활동점검' · 등록 때 구분(교사/학생/기타)·지역·학교급·사용목적 칸도 받아요 · 한줄후기 300자)
  *   6) 학년부 기획 상장 메이커(상장메이커) — app 값: awards · 후기 탭 '후기_상장메이커' · 일별 탭 '일별_상장메이커' (엑셀·학생 정보는 오지 않아요 · 사용자 탭 끝에 구분·지역·학교급·사용목적(여러 개면 쉼표로)·소개자 칸)
  *   5) KCSAT 감독 호출 보드 — app 값: kcsat · 후기 탭 '후기_KCSAT' · 일별 탭 '일별_KCSAT' · 사용 규모 탭 '사용규모_KCSAT' (호출 건수·대기실 수 '숫자'만 · 사용자 탭 끝에 구분·지역·학교급·사용목적·소개자 칸)
+ *   7) 섬탈출원정대      — app 값: island · 후기 탭 '후기_섬탈출' · 학생 후기 탭 '학생후기_섬탈출' · 일별 탭 '일별_섬탈출' (선생님만 등록: 구분 교사/기타 · 학생은 이름·학번 없이 별점·칩·한줄만 · 앱이 보내는 칸 이름이 달라서 아래 '섬탈출원정대' 전용 함수로 받아요)
  *
  * ■ 새 앱을 추가할 때 체크리스트
  *   ① 아래 APPS에 앱 항목 추가 (이름·후기 칩·후기 탭·일별 탭·후기받기 설정 칸)
@@ -52,6 +53,7 @@
  *               후기받기_grade → 등급계산기 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
  *               후기받기_activity → ACTIVITY CHECK 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
  *               후기받기_kcsat → KCSAT 감독 호출 보드 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
+ *               후기받기_island → 섬탈출원정대 앱의 후기 받기 ON / OFF (칸이 없으면 ON · 끄면 선생님·학생 후기와 개선점 모두 거절)
  *
  * [여러 앱 공용 등록부 — 앱이름 열]
  *  - '사용자' 탭 맨 끝 '앱이름' 칸: CLASS BOARD / 학부모상담예약. 예전에 등록한 줄(칸이 비어 있음)은 CLASS BOARD로 봐요.
@@ -138,6 +140,29 @@ var APPS = {
   kcsat:   { name: 'KCSAT 감독 호출 보드', review: REVIEW_KCSAT, head: mkHead_(REVIEW_KCSAT), daily: '일별_KCSAT', confKey: '후기받기_kcsat', seenKey: '후기확인_kcsat' },
   awards:  { name: '학년부 기획 상장 메이커', review: REVIEW_AWARDS, head: mkHead_(REVIEW_AWARDS), daily: '일별_상장메이커', confKey: '후기받기_awards', seenKey: '후기확인_awards' }
 };
+/* ----- 섬탈출원정대(island) · 칩 문구·순서는 앱 화면의 GOOD / BAD 와 같아야 해요 ----- */
+var REVIEW_ISLAND = {
+  name: '후기_섬탈출', app: '섬탈출원정대',
+  chips: ['수업이 재미있어졌어요', '학생 참여가 늘었어요', '설치가 쉬웠어요', '문항 만들기가 편해요', '현황판이 도움 돼요'],
+  lows: ['설치가 어려워요', '문항 입력이 불편해요', '느려요', '기능이 부족해요', '설명이 부족해요'],
+  kinds: ['기능 요청', '오류', '디자인', '기타']
+};
+var SREVIEW_ISLAND = {   // 학생 후기 (이름·학번 없이 · 선생님 설치ID로 어느 반인지만 구분)
+  name: '학생후기_섬탈출', app: '섬탈출원정대',
+  chips: ['재미있었어요', '친구와 협력했어요', '난이도가 적당했어요', '힌트가 도움 됐어요', '섬 화면이 예뻐요'],
+  lows: ['시간이 부족했어요', '문제가 어려웠어요', '느리고 답답했어요', '조원 도움이 부족했어요', '조작이 불편했어요'],
+  kinds: ['기능 요청', '오류', '디자인', '기타']
+};
+var SREVIEW_ISLAND_HEAD = ['일시', '앱', '학교', '학급', '별점'].concat(SREVIEW_ISLAND.chips).concat(['기타(직접입력)'])
+  .concat(SREVIEW_ISLAND.lows.map(function (t) { return '아쉬움:' + t; }))
+  .concat(['아쉬움 기타(직접입력)', '한줄후기', '개선종류', '개선점', '소개자료사용', '설치ID']);
+var ISL_KINDS = ['교사', '기타'];   // 등록은 선생님만 해요 (학생은 등록 없이 선생님 링크로 들어와요)
+var ISL_PURPOSES = { '교사': ['형성평가', '복습·게임 수업', '연수·공개수업', '학급 활동', '기타'], '기타': ['연수·행사', '체험해보기', '기타'] };   // 앱 화면의 REG_PURPOSE 와 같아야 해요
+var ISL_USE = {   // 소개자료 허락 (앱 화면 USE_OPTS 와 같아야 해요) · 값이 없거나 모르는 값이면 화면 기본값과 같은 값으로 저장
+  teacher: { opts: ['아이디 공개해도 돼요', '아이디 없이 써도 돼요', '쓰지 말아주세요'], def: '아이디 없이 써도 돼요' },
+  student: { opts: ['이름 없이 써도 돼요', '쓰지 말아주세요'], def: '이름 없이 써도 돼요' }
+};
+APPS.island = { name: '섬탈출원정대', review: REVIEW_ISLAND, head: mkHead_(REVIEW_ISLAND), daily: '일별_섬탈출', confKey: '후기받기_island', seenKey: '후기확인_island' };
 /** 요청의 app 값 → 'board' | 'consult' | 'grade' (없거나 모르는 값이면 board = 예전 클래스보드 앱과 똑같이 동작) */
 function appKey_(p) { var k = String((p && p.app) || '').trim(); return APPS[k] ? k : 'board'; }
 /** '사용자' 탭의 앱이름 칸 → 앱 키 (비어 있으면 board) */
@@ -173,7 +198,8 @@ function doGet(e) {
   var out;
   try {
     setup_();
-    if (p.action === 'check') out = check_(p);
+    if (appKey_(p) === 'island' && ISL_ACT.hasOwnProperty(p.action)) out = ISL_ACT[p.action](p);   // 섬탈출원정대 전용 (다른 앱 요청은 아래 그대로)
+    else if (p.action === 'check') out = check_(p);
     else if (p.action === 'register') out = (appKey_(p) === 'kcsat') ? registerKcsat_(p) : (appKey_(p) === 'awards') ? registerAwards_(p) : (appKey_(p) === 'activity') ? registerActivity_(p) : register_(p);
     else if (p.action === 'ownerList') out = (appKey_(p) === 'kcsat') ? ownerListKcsat_(p) : (appKey_(p) === 'awards') ? ownerListAwards_(p) : ownerList_(p);
     else if (p.action === 'backupInfo') out = backupInfo_();
@@ -205,8 +231,8 @@ function doGet(e) {
     .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
-var BACKUP_TAG = '2026-12-04-awards';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
-var SETUP_VER = 9;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
+var BACKUP_TAG = '2026-12-13-island';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
+var SETUP_VER = 10;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
 /** 요청마다 탭·머리글을 확인하면 느려서, 한 번 확인한 뒤에는 6시간 동안 건너뛰어요 */
 function setup_() {
   var cache = cache_(), key = 'setup:' + SETUP_VER + ':' + BACKUP_TAG;
@@ -249,6 +275,10 @@ function setupSheets_() {
   ensureSheet_(ss, REVIEW_AWARDS.name, APPS.awards.head);
   ensureSheet_(ss, APPS.awards.daily, DAILY.head);
   if (conf_(APPS.awards.confKey) === '') setConf_(APPS.awards.confKey, 'ON');
+  ensureSheet_(ss, REVIEW_ISLAND.name, APPS.island.head);
+  ensureSheet_(ss, SREVIEW_ISLAND.name, SREVIEW_ISLAND_HEAD);
+  ensureSheet_(ss, APPS.island.daily, DAILY.head);
+  if (conf_(APPS.island.confKey) === '') setConf_(APPS.island.confKey, 'ON');
   ensureSheet_(ss, SREVIEW.name, SREVIEW_HEAD);
   ensureSheet_(ss, STU.name, STU.head);
   ensureSheet_(ss, STUDEV.name, STUDEV.head);
@@ -1323,6 +1353,83 @@ function ownerListAwards_(p) {
     if (u.from) refCount[u.from] = (refCount[u.from] || 0) + 1;
   });
   res.users.forEach(function (u) { u.refs = refCount[String(u.id).replace(/[^A-Za-z0-9]/g, '').substring(0, 8)] || 0; });
+  return res;
+}
+
+/* ---------- 🏝️ 섬탈출원정대(island) 전용 ----------
+ * 섬탈출 앱은 등록부로 보내는 칸 이름이 다른 앱과 달라요 (pre·uid·role·iid·stars·good…).
+ * 기존 함수(register_·check_·status_·ownerList_·ownerReview_)는 그대로 두고, 여기서 칸 이름만 바꿔서 넘겨요.
+ *  register : 선생님 등록 (pre- 임시 ID) · link : 시트 연결 뒤 pre- → 설치ID 합치기 · visit : 하루 1번 접속 기록
+ *  review / improve : 후기·개선점 (role=teacher|student) · islRvOn : 지금 후기를 받는지 · islOwner : 👑 이용현황·후기 건수 */
+var ISL_ACT = { register: islRegister_, link: islLink_, visit: islVisit_, review: islReview_, improve: islImprove_, islRvOn: islRvOn_, islOwner: islOwner_ };
+function islKnown_(id) { id = String(id || '').trim(); return !!id && (findRow_(id) > 0 || isOwnerId_(id)); }
+function islRegister_(p) {
+  var kind = kcPick_(p.role, ISL_KINDS), region = kcPick_(p.region, KC_REGIONS), level = kcPick_(p.level, KC_LEVELS);
+  var purpose = kind ? kcPick_(p.purpose, ISL_PURPOSES[kind]) : '';
+  if (!kind) throw new Error('구분을 선택해 주세요.');
+  if (!purpose) throw new Error('사용 목적을 선택해 주세요.');
+  if (kind === '교사' && (!region || !level)) throw new Error('지역과 학교급을 선택해 주세요.');
+  var id = String(p.pre || '').trim().substring(0, 80);
+  if (id.indexOf('pre-') !== 0) throw new Error('등록 번호가 올바르지 않아요.');
+  var res = register_({ app: 'island', id: id, name: p.uid, school: (region || level) ? ((region + ' ' + level).replace(/^\s+|\s+$/g, '')) : '(기타)', cls: '', agree: String(p.consent || '') === '1' ? '1' : '' });
+  var row = findRow_(id);
+  if (row > 0) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try { usersSheet_().getRange(row, COL.kind, 1, 4).setValues([[kind, region, level, purpose]]); }
+    finally { lock.releaseLock(); }
+  }
+  return res;
+}
+function islLink_(p) {
+  var id = String(p.iid || '').trim();
+  if (!id || id.indexOf('pre-') === 0) return { ok: false, error: '설치 ID가 없어요.' };
+  return check_({ app: 'island', id: id, old: p.pre });   // pre- 줄을 설치ID로 바꿔 끼우고, 오늘 접속도 기록
+}
+function islVisit_(p) {
+  var id = String(p.iid || '').trim();
+  if (!id || id.indexOf('pre-') === 0 || !islKnown_(id)) return { ok: true };   // 등록 안 된 곳은 조용히 무시
+  return { ok: true, status: status_(id) };   // 하루 1번만 사용자 탭·일별_섬탈출·접속일지에 기록
+}
+function islRvOn_(p) { return { ok: true, on: reviewOn_('island') && islKnown_(p.iid) }; }
+function islRow_(p, rate, chips, other, lows, one, kind, imp) {
+  if (!reviewOn_('island')) throw new Error('후기 받기가 마감되었어요. 참여해 주셔서 감사합니다 🙏');
+  var id = String(p.iid || '').trim(), stu = String(p.role || '') === 'student', row = findRow_(id);
+  if (!islKnown_(id)) throw new Error(stu ? '이 반은 아직 후기를 받을 수 없어요.' : '등록된 선생님만 후기를 남길 수 있어요.');
+  var r = row > 0 ? usersSheet_().getRange(row, 1, 1, USERS.headers.length).getValues()[0] : null;
+  var name = r ? String(r[COL.name - 1]) : '관리자', school = r ? String(r[COL.school - 1]) : '', cls = r ? String(r[COL.cls - 1]) : '';
+  var spec = stu ? SREVIEW_ISLAND : REVIEW_ISLAND, U = ISL_USE[stu ? 'student' : 'teacher'];
+  var use = U.opts.indexOf(String(p.use || '')) >= 0 ? String(p.use) : U.def;
+  var low = rate >= 1 && rate <= 3;   // 아쉬운 점은 별점 3점 이하일 때만
+  var vals = stu ? [now_(), spec.app, school, cls, rate || ''] : [now_(), spec.app, name, r ? (String(r[COL.kind - 1]) || '교사') : '교사', school, cls, rate || ''];
+  spec.chips.forEach(function (c) { vals.push(chips.indexOf(c) >= 0 ? 'O' : ''); });
+  vals.push(other);
+  spec.lows.forEach(function (c) { vals.push(low && lows.indexOf(c) >= 0 ? 'O' : ''); });
+  vals = vals.concat(['', one, kind, imp, use, id]);
+  var lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try { SpreadsheetApp.getActiveSpreadsheet().getSheetByName(spec.name).appendRow(vals); }
+  finally { lock.releaseLock(); }
+  return { ok: true };
+}
+function islList_(v) { try { var a = JSON.parse(String(v || '[]')); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } }
+function islReview_(p) {
+  var rate = Math.round(Number(p.stars) || 0);
+  if (rate < 1 || rate > 5) throw new Error('별점을 먼저 눌러 주세요.');
+  return islRow_(p, rate, islList_(p.good), cut_(p.other, 30), islList_(p.bad), cut_(p.line, 100), '', '');
+}
+function islImprove_(p) {
+  var kind = REVIEW_ISLAND.kinds.indexOf(String(p.kind || '')) >= 0 ? String(p.kind) : '', imp = cut_(p.text, 300);
+  if (!kind || !imp) throw new Error('종류를 고르고 내용을 적어 주세요.');
+  return islRow_(p, 0, [], '', [], '', kind, imp);
+}
+/** 👑 아듬샘 전용: 기존 ownerList_(이용현황·선생님 후기 건수) + 학생 후기·개선점 건수 */
+function islOwner_(p) {
+  var res = ownerList_({ app: 'island', id: p.id }), sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SREVIEW_ISLAND.name);
+  var n = sh && sh.getLastRow() >= 2 ? sh.getLastRow() - 1 : 0, imp = 0, ic = SREVIEW_ISLAND_HEAD.indexOf('개선점') + 1;
+  if (n) sh.getRange(2, ic, n, 1).getValues().forEach(function (r) { if (String(r[0]).trim()) imp++; });
+  res.review.sreviews = n - imp; res.review.simproves = imp;
+  var ti = res.review.improves; res.review.reviews = res.review.reviews - ti;   // 후기 = 별점 남긴 줄, 개선점 = 개선점만 적은 줄
   return res;
 }
 
