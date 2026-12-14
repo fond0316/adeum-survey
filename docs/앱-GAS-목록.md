@@ -10,9 +10,9 @@
 | 앱 | HTML | 짝 시트 (= GAS 위치) | 저장소 .gs | 스크립트 ID | 배포 ID | HTML 속 웹앱 주소 | 확신도 | 비고 |
 |---|---|---|---|---|---|---|---|---|
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | Cheon-R-field-trip-mission-2026(1-4) | ✅ (`gas/field-trip-mission/`) | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | @7 `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` | 없음 (?gas=) | 확정 | clasp 등록 완료 |
-| 사용자 등록부 (공용) | 여러 앱이 공유 | Cheon_R_Cheon-R-registry-GAS_배포용 어플 사용자 등록부(2026) | ⚠️ 옛 이름 `Cheon-R-class-board-registry-GAS.gs`만 있음 | | | `AKfycbzrgeAl…` | 높음 | 확인 필요: 원본 `Cheon-R-registry-GAS.gs`가 이 시트에 붙은 스크립트인지 |
+| 사용자 등록부 (공용) | 여러 앱이 공유 | Cheon_R_Cheon-R-registry-GAS_배포용 어플 사용자 등록부(2026) | ✅ (루트 `Cheon-R-registry-GAS.gs` + `gas/registry/`) | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | @23 `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` | `AKfycbzrgeAl…` | 확정 | clasp 등록 완료 (`docs/clasp-인수인계.md` 기준). 옛 이름 `Cheon-R-class-board-registry-GAS.gs`는 폐기 파일(지울지는 아듬샘 결정) |
 | CLASS BOARD | `Cheon-R-class-board.html`, `-admin.html` | Cheon_R_CLASS BOARD 2026(1-4) | ✅ | | | 등록부 주소만 | 높음 | |
-| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | Cheon-R-activity-check-생기부점검 활동기록어플 | ✅ (`gas/activity-check/`) | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | @21 `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` | 등록부 주소만 | 확정 | clasp 등록 완료 · 생기부연동 파일은 아듬샘 시트 전용으로 메인 프로젝트에 같이 있음 |
+| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | Cheon-R-activity-check-생기부점검 활동기록어플 | ✅ (`gas/activity-check/`) | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | @22 `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` | 등록부 주소만 | 확정 | clasp 등록 완료 · 배포 번호는 `gas.md`·`clasp-인수인계.md` 기준 @22로 맞춤(12-14, 실제 최신 번호는 다음 작업 때 `clasp deployments`로 확인) · 생기부연동 파일은 아듬샘 시트 전용으로 메인 프로젝트에 같이 있음 |
 | 학년부보드 | `Cheon-R-grade-board.html` | (아듬샘 학년부보드 시트) | ✅ (`gas/grade-board/`, 루트 .gs 없음) | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | @1 `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` | 없음 (?gas=) | 확정 | 2026-12-04 아듬샘이 주소 알려줌 · clasp clone만 함 (push·배포 안 함) |
 | 수행평가 서명부 | `Cheon-R-student-score-signbook.html` | Cheon-R-student-score-signbook | ✅ (루트 `.gs` + `gas/student-score-signbook/`) | `1PNAYICx1nrD4CPpTyEUZ2Xug9LjC7YOOoc9nYxhcxtqvbhgBCFgx-WHB` | @1 `AKfycbyb_zKdBHWbBU8RC04Ckn-k6V-vKLnMFtVAlo9tgPi1F9bx9APnV1NAC5nxCc7Ak6sV6A` | 없음 (?gas=) | 확정 | 2026-12-08 Claude가 clasp로 시트·스크립트 새로 만들고 첫 배포 |
 | 학부모상담예약 | `Cheon-R-consult-booking-2026.html` | Cheon-R-consult-booking-학부모상담-2026 | ✅ | | | 등록부 주소만 | 높음 | |
@@ -30,6 +30,12 @@
 | 생기부 AI | `Cheon-R-saengibu-ai-2026.html` (+share) | 이름이 맞는 시트 없음 | ❌ | | | `AKfycbxCB1e5…` | 모름 | 확인 필요: 짝 시트·계정 |
 | 상장메이커 (학년부 기획 상장 메이커) | `Cheon-R-grade-office-awards.html` | 짝 시트 없음 (자체 GAS 없음 · 엑셀은 기기 안에서만 처리) | ❌ 필요 없음 | | | 등록부 주소만 (app=`awards`) | 높음 | 확인 필요: 공용 등록부 GAS의 APPS에 `awards`가 들어 있는지 |
 | 성적 계산기 | `Cheon-R-exam-grade-calculator.html` | 짝 시트 없음 | ❌ | | | 등록부 주소만 | 모름 | 자체 GAS가 없을 수도 있음 |
+| 생기부 AI 기기 동기화 | `Cheon-R-saengibu-ai-2026.html` | 모름 | ✅ (루트 `Cheon-R-saengibu-sync-GAS.gs`) | | | | 보통 | 12-14 추가. 생기부 AI의 `AKfycbxCB1e5…`가 이 GAS인지 확인 필요 · 생기부어플은 전용 방 담당 |
+| 사라진 타임캡슐 | `Cheon-R-timecapsule-escape.html` | 선생님별 새 시트 (B구조, `?gas=`) | ✅ (루트 `Cheon-R-timecapsule-escape-GAS.gs`) | | | 없음 (?gas=) | 높음 | 12-14 추가. 배포용이라 아듬샘 본인 시트가 있으면 clasp 등록 대상 |
+| 예비고1 개념지도 · 오개념OX · 연산드릴 | `Cheon-R-prehigh-math-map.html`, `-ox.html`, `-drill.html` | 짝 시트 없음 (등록부 GAS의 `prehigh` 기능 사용) | ❌ 필요 없음 | | | 등록부 주소만 (app=`prehigh-math`/`prehigh`) | 높음 | 12-14 추가 |
+| 담임상담 AI | `Cheon-R-homeroom-counsel-ai.html` | 짝 시트 없음 | ❌ | | | 없음 | 보통 | 12-14 추가. 자체 GAS 없는 것으로 보임 |
+| 생기부 점검기 | `Cheon-R-saengibu-checker.html` | 짝 시트 없음 | ❌ | | | 없음 | 보통 | 12-14 추가. CLAUDE.md 별칭 표에 아직 없음 |
+| 취미허브·하이록스·릴스편집기·삿포로여행·삿포로쇼핑 | 각 HTML | 짝 시트 없음 | ❌ | | | 없음 | 높음 | 12-14 추가. GAS 주소가 HTML에 없음 |
 
 ## 참고: 단독 스크립트 (`clasp list`에 나오는 것)
 | GAS 프로젝트 | 스크립트 ID | 배포 | 비고 |
