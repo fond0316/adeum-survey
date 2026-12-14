@@ -103,3 +103,6 @@
 | 29 | 오개념OX (예비고1 오개념 OX) | `Cheon-R-prehigh-math-ox.html` (원본·빌드는 프로젝트 폴더 `prehigh-math/ox-drill/정식판/`) | 예비고1 수학 · 오개념 OX (개념지도 2단계) |
 | 30 | 연산드릴 (예비고1 연산 드릴) | `Cheon-R-prehigh-math-drill.html` (원본·빌드는 프로젝트 폴더 `prehigh-math/ox-drill/정식판/`) | 예비고1 수학 · 연산 드릴 & 학습지 (개념지도 2단계) |
 | 31 | 타임캡슐 (방탈출 게임) | `Cheon-R-timecapsule-escape.html` (+`-GAS.gs`, 원본·시안은 프로젝트 폴더 `class-escape/`) | 사라진 타임캡슐 (칠판-태블릿 연결 3D 방탈출) |
+| 32 | 고1개념지도 (고1 개념지도) | `Cheon-R-h1-math-map.html` (원본·빌드는 프로젝트 폴더 `h1-math/정식판/`) | 고1 수학 개념 지도 (중학 뿌리 → 고1 공통수학1·2 → 고2 대수·미적분Ⅰ·확통) |
+| 33 | 고1오개념OX (고1 오개념 OX) | `Cheon-R-h1-math-ox.html` (원본·빌드는 프로젝트 폴더 `h1-math/ox-drill/정식판/`) | 고1 수학 · 오개념 OX (고1 개념지도 2단계) |
+| 34 | 고1연산드릴 (고1 연산 드릴) | `Cheon-R-h1-math-drill.html` (원본·빌드는 프로젝트 폴더 `h1-math/ox-drill/정식판/`) | 고1 수학 · 연산 드릴 & 학습지 (고1 개념지도 2단계) |
