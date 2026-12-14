@@ -20018,6 +20018,7 @@ async function twoStep(f,url,opt,x){
   }
   var out=finish(list.join(" "));
   try{if(typeof window._gAttFirst==="function")out=window._gAttFirst(out,g);}catch(e){} /* 최상·상·중: 첫 문장 = 아듬샘 태도 대표 문구 (2026-12-10) */
+  try{if(typeof window._gAttRefine==="function"){var _ar=await window._gAttRefine(out,g,function(m,o2){return call(f,url,key,x.model,m,o2);});if(_ar&&_ar.t){out=_ar.t;if(_ar.d)addUsage(usage,_ar.d);}}}catch(e){} /* 대표 문구를 분량에 맞게 뜻 살려 다듬기 · 같은 문구 학생끼리 다른 표현 (2026-12-14) */
   function keepTok(nt){return !reading||out.indexOf(TOKEN)<0||nt.indexOf(TOKEN)>=0;}
   /* 등급 금지어가 남으면 그 부분만 */
   if(banCount(out,g)>0){
@@ -23193,6 +23194,127 @@ window._gRename=function(slot,newName,where){
   }catch(e){return true;}
 };
 function note(m){miss.push(m);clearTimeout(t);t=setTimeout(function(){var x=miss.slice();miss=[];toast("📋 파일에서 넣지 않은 줄 ("+x.length+"개)\n\n"+x.slice(0,40).join("\n")+(x.length>40?"\n…":""));},400);}
+})();
+</script>
+<script>
+/* ══ [최상·상 마지막 문장 = 교사 종합의견] + [공통수학1+2 합치기 첫·마지막 문장 잠금] (추가 모듈, 2026-12-14 — 아듬샘: 최상·상은 첫 문장 인성, 마지막 문장 교사 종합의견·기대)
+   ① 교과 최상·상 (공통수학1 제외 — 1은 뒤에 2가 붙어서 활동으로 끝남): 마지막 문장이 '강점 + 기대' 마무리가 아니면
+      mini에게 마지막 문장 하나만 쓰게 함 (앞 글에서 드러난 가장 큰 강점을 짚고 앞으로의 기대). 분량 여유 있으면 덧붙이고, 없으면 마지막 문장을 바꿈
+      끝말: 최상 '~이 더욱 기대됨'·'~할 잠재력이 매우 큼' / ⭐최최상 '~할 것이라 확신함' / 상 '~할 것으로 기대됨'·'~할 잠재력이 큼'
+   ② 공통수학1+2 합치기 [AI로 맞추기]: 문단 전체를 다시 써도 첫 문장(태도 대표 문구)·마지막 문장(교사 종합의견)은 원래 글 그대로 되돌림
+   콘솔: '[교과 mini] 종합의견 마무리 …' / '[합치기] 첫·마지막 문장 잠금 …' ══ */
+(function(){
+"use strict";
+var TOKEN="[[독서탐구고정문장]]";
+var OKEND=/(기대됨|기대가 큼|기대를 갖게 함|잠재력이 (매우 )?큼|확신함|확고한 믿음을 줌)\.$/;
+var GENERIC=/앞으로의 학습에서도|큰 힘이 될 것|많은 도움이 될 것/;
+function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function bytes(t){var x=String(t).replace(/\*\*/g,"");try{if(x.indexOf(TOKEN)>=0&&typeof buildReadingFixedSentence==="function")x=x.split(TOKEN).join(buildReadingFixedSentence()||"");}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+async function closing(ask,text,info,g){
+  var ss=split(text);if(ss.length<3)return text;
+  var last=ss[ss.length-1];
+  if(OKEND.test(last.replace(/\*\*/g,""))&&!GENERIC.test(last))return text;
+  var star=!!window._topStarNow&&g==="최상";
+  var endRule=star?"'~할 것이라 확신함.' 또는 '~라는 확고한 믿음을 줌.'":g==="최상"?"'~이 더욱 기대됨.' 또는 '~할 잠재력이 매우 큼.' ('확신함'은 쓰지 않음)":"'~할 것으로 기대됨.' 또는 '~할 잠재력이 큼.' ('확신함'·'탁월'은 쓰지 않음)";
+  var body=ss.join(" ").replace(/\*\*/g,"");
+  try{
+    var sys="당신은 고등학교 수학 교사입니다. 생활기록부 수학 과목세부능력 및 특이사항의 마지막 문장(교사의 종합의견) 하나만 씁니다.\n"
+      +"- [앞 글]에서 실제로 드러난 이 학생의 가장 큰 강점 하나를 구체적으로 짚고(예: 개념을 끝까지 파고드는 탐구력, 오류를 스스로 고치는 메타인지, 설명으로 동료를 이끄는 소통력), 그 강점이 앞으로 어떤 수학적 성장으로 이어질지 교사의 기대를 담은 한 문장 (50~90자)\n"
+      +"- 끝말: "+endRule+"\n"
+      +"- 앞 글 문장을 되풀이하지 말 것, 앞 글에 없는 활동·사실 금지, '앞으로의 학습에서도 큰 힘이 될 것'처럼 누구에게나 붙는 문장 금지\n"
+      +"- 주어·이름 생략, 굵게(**)·따옴표 없음, 종결은 ~함·~임·~음\n"
+      +"\n## 출력 (JSON 하나만)\n{\"새문장\": \"한 문장\"}";
+    var d=await ask([{role:"system",content:sys},{role:"user",content:"[앞 글]\n"+body}],{temperature:0.4,response_format:{type:"json_object"}});
+    var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){}
+    var nv=String(J["새문장"]||"").trim().replace(/\*\*/g,"").replace(/^['"]|['"]$/g,"");if(nv&&!/[.]$/.test(nv))nv+=".";
+    if(!nv||!OKEND.test(nv)||GENERIC.test(nv)||split(nv).length!==1||nv.length<25||nv.length>150)return text;
+    if(!star&&/확신|확고한 믿음/.test(nv))return text;
+    if(typeof info.ok==="function"&&!info.ok(nv))return text;
+    if(body.indexOf(nv.slice(0,15))>=0)return text;
+    var G=typeof window._gByteGoal==="function"?window._gByteGoal():0,mx=G?Math.round(G*1.1):0;
+    var add=ss.concat([nv]).join(" ");
+    if(!mx||bytes(add)<=mx){try{console.log("[교과 mini] 종합의견 마무리 덧붙임 ("+g+(star?"⭐":"")+"): "+nv);}catch(e){}return add;}
+    if(last.indexOf(TOKEN)>=0)return text;
+    var rep=ss.slice(0,-1).concat([nv]).join(" ");
+    try{console.log("[교과 mini] 종합의견 마무리로 마지막 문장 바꿈 ("+g+(star?"⭐":"")+"): "+nv);}catch(e){}
+    return rep;
+  }catch(e){return text;}
+}
+window._gClosing=closing;
+var _lf=window._miniLastFix;
+window._miniLastFix=async function(ask,text,info){
+  var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+  try{
+    var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
+    var m=/등급 \[(최상|상)\]/.exec(String(i.extra||""));if(!m)return r;
+    var sub="";try{sub=curName;}catch(e){}
+    if(sub==="공통수학1")return r;
+    return await closing(ask,r,i,m[1]);
+  }catch(e){return r;}
+};
+/* ② 합치기 AI 조절: 첫·마지막 문장 잠금 */
+var _ca=window.callAPI;
+if(typeof _ca==="function")window.callAPI=async function(prompt,sys){
+  var out=await _ca.apply(this,arguments);
+  try{
+    if(typeof sys!=="string"||sys.indexOf("입력은 공통수학1 세특과 공통수학2 세특을 이어붙인 글")<0)return out;
+    var m=/\]\n([\s\S]*?)\n\n\[목표\]/.exec(String(prompt||""));if(!m)return out;
+    var src=split(m[1].replace(/\*\*/g,"")),o=split(String(out||"").replace(/\*\*/g,""));
+    if(src.length<3||o.length<3)return out;
+    var f0=src[0],l0=src[src.length-1],ch=0;
+    if(o[0]!==f0){o[0]=f0;ch++;}
+    if(o[o.length-1]!==l0){if(o.indexOf(l0)>=0)o.splice(o.indexOf(l0),1);o[o.length-1]=l0;ch++;}
+    if(ch)try{console.log("[합치기] 첫·마지막 문장 잠금 · "+ch+"곳 원래대로");}catch(e){}
+    return o.join(" ");
+  }catch(e){return out;}
+};
+})();
+</script>
+<script>
+/* ══ [태도 대표 문구 다듬기] (추가 모듈, 2026-12-14 — 아듬샘: 앞 절만 잘라서 어색한 문장 없게 / 같은 문구 쓰는 학생이 둘 이상이면 똑같지 않게)
+   - 목표가 900B 미만이라 대표 문구를 통째로 못 넣을 때(_gAttFirst '앞 절' 방식): 앞 절만 자르지 않고 mini가 문구의 뜻(핵심 태도)을 살려 한 문장(약 45~70자)으로 다듬음
+   - 같은 반에서 같은 문구를 받은 학생들의 첫 문장을 보여 주고, 그것과 다른 낱말·구조로 쓰게 함 (비슷하면 버림)
+   - 확인: 한 문장 · 생기부 종결(~함·~임·~음·~됨) · 길이 · 다른 학생과 겹치지 않음. 안 되면 원래(앞 절) 그대로
+   - 콘솔: '[교과 mini] 태도 대표 문구 다듬음 …' ══ */
+(function(){
+"use strict";
+function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function plain(t){return String(t||"").replace(/\*\*/g,"");}
+function phraseOf(key){try{var p=String(key).split("-"),g=(ATTITUDE_GRADES||[]).find(function(x){return x.label===p[0];});return g&&g.items[Number(p[1])]||"";}catch(e){return "";}}
+function bi(t){var x=plain(t).replace(/[\s.,·]/g,""),o={};for(var i=0;i<x.length-1;i++)o[x.substr(i,2)]=1;return o;}
+function sim(a,b){var A=bi(a),B=bi(b),n=0,u=0,k;for(k in A){u++;if(B[k])n++;}for(k in B)if(!A[k])u++;return u?n/u:0;}
+window._gAttRefine=async function(out,g,ask){
+  if(["최상","상","중"].indexOf(g)<0)return null;
+  if(typeof curName==="string"&&curName==="공통수학2")return null;
+  var goal=typeof window._gByteGoal==="function"?window._gByteGoal():0;if(goal>=900)return null; /* 통째로 넣는 경우는 그대로 */
+  var cd=getClsData(activeClass),s=cd.list[selStu];if(!s||!s.attUsed)return null;
+  var ph=phraseOf(s.attUsed);if(!ph)return null;
+  var ss=split(out);if(!ss.length||ss[0].indexOf("[[")>=0)return null;
+  var others=[];cd.list.slice(0,cd.count).forEach(function(o,i){if(i===selStu||!o||o.attUsed!==s.attUsed)return;var f=o.attText||(o.result?split(plain(o.result))[0]:"");if(f)others.push(f);});
+  var sys="생활기록부 수학 과목세부능력 글의 첫 문장(학습 태도)을 씁니다. [대표 문구]는 교사가 써 둔 태도 문장인데 너무 길어서, 뜻을 살려 한 문장으로 줄여 다듬습니다.\n"
+    +"- [대표 문구]의 핵심 태도 2가지 이상을 담아 자연스러운 한 문장 (공백 빼고 45~70자)\n"
+    +"- 앞부분만 잘라 쓰지 말고, 뒷부분의 뜻도 살려 하나로 엮을 것\n"
+    +"- 새 내용·새 활동 금지, 수학 개념 이름 금지, 주어·이름 생략, 굵게(**)·따옴표 없음\n"
+    +"- 종결: 명사형 '~함.', '~임.', '~음.', '~됨.', '~남.' 등 (예: '돋보임.', '인상적임.', '관찰됨.', '드러남.')\n"
+    +(others.length?"- [이미 다른 학생에게 쓴 문장]과 같은 낱말 순서·구조를 피하고 다른 표현으로 쓸 것\n":"")
+    +"\n## 출력 (JSON 하나만)\n{\"문장\": \"한 문장\"}";
+  var user="[대표 문구]\n"+ph+(others.length?"\n\n[이미 다른 학생에게 쓴 문장]\n"+others.slice(0,6).map(function(x){return "- "+x;}).join("\n"):"");
+  for(var t=0;t<2;t++){
+    try{
+      var d=await ask([{role:"system",content:sys},{role:"user",content:user}],{temperature:0.5+t*0.2,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){}
+      var nv=plain(String(J["문장"]||"")).trim().replace(/^['"]|['"]$/g,"");if(nv&&!/[.]$/.test(nv))nv+=".";
+      var len=nv.replace(/\s/g,"").length;
+      var lc=nv.charCodeAt(nv.length-2);var mEnd=lc>=0xAC00&&lc<=0xD7A3&&(lc-0xAC00)%28===16; /* 끝 글자 받침 ㅁ (함·임·음·됨·남·짐…) */
+      if(!nv||split(nv).length!==1||len<35||len>85||!mEnd)continue;
+      if(others.some(function(o){return sim(o,nv)>=0.55;}))continue;
+      ss[0]=nv;s.attText=nv;
+      try{console.log("[교과 mini] 태도 대표 문구 다듬음 · "+s.attUsed+(others.length?" (같은 문구 "+others.length+"명과 다르게)":"")+": "+nv);}catch(e){}
+      return {t:ss.join(" "),d:d};
+    }catch(e){}
+  }
+  return null;
+};
 })();
 </script>
 </body>
