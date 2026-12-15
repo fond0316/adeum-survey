@@ -19996,6 +19996,7 @@ async function twoStep(f,url,opt,x){
   P["역량"]=fixComps(P["역량"],gSel);
   var mat=matText(P,reading);
   var xm=t.match(/\[추가발표\]\s*([^\n]*)/);if(xm)mat+="\n추가발표: 있음 — "+xm[1].trim();else mat+="\n추가발표: 없음";
+  try{if(typeof window._gPresMat==="function")mat+=window._gPresMat();}catch(e){} /* 스타터·문제발표 꼭 넣기 (2026-12-15) */
   /* ② 작성 */
   var base=subjFix(CU.write?String(CU.write).replace(/\{최소글자\}/g,mn).replace(/\{최대글자\}/g,mx):writeSys(mn,mx));
   /* 활동 자료가 없는 학생(수업활동 없음 + 활동내용 미입력): 활동을 지어내지 않고 태도 + 성취기준 학습 내용으로 형식에 맞게만 */
@@ -23370,6 +23371,59 @@ function topicDedup(text){
   });
   return {t:out.join(" "),n:n};
 }
+/* ── 2026-12-15 보완: 탐구주제 되풀이 문장 (가장 긴 같은 구절로 판단) ── */
+function lcs(a,b){var best=0;for(var i=0;i<a.length;i++)for(var j=0;j<b.length;j++){var k=0;while(i+k<a.length&&j+k<b.length&&a[i+k]===b[j+k])k++;if(k>best)best=k;}return best;}
+function ns(x){return plain(x).replace(/[\s'"‘’“”.,·]/g,"");}
+function topicEcho(text){
+  var tp=ns(topicNow().split("\n")[0]);if(tp.length<8)return {t:text,n:0};
+  var ss=[],out=[],n=0,need=Math.max(8,Math.floor(tp.length*0.4));
+  split(text).forEach(function(x){var k=x.indexOf(TOKEN);if(k>=0&&x.slice(k+TOKEN.length).trim()){ss.push(x.slice(0,k+TOKEN.length));ss.push(x.slice(k+TOKEN.length).trim());}else ss.push(x);}); /* 토큰 뒤에 바로 이어진 문장도 따로 봄 */
+  ss.forEach(function(x){
+    if(x.indexOf(TOKEN)>=0){out.push(x);return;}
+    var parts=x.split(/,\s+/);
+    if(parts.length>1){var keep=parts.filter(function(c,k){if(k<parts.length-1&&lcs(ns(c),tp)>=need){n++;return false;}return true;});
+      if(keep.length<parts.length){out.push(keep.join(", "));return;}}
+    var L=lcs(ns(x),tp);
+    if(L>=need&&ns(x).length-L<=26&&ss.length-n>3){n++;return;} /* 주제 구절 + 짧은 말(예: '~을 이해하고 싶어서 탐구를 시작함')뿐이면 문장째 뺌 */
+    out.push(x);
+  });
+  return {t:out.join(" "),n:n};
+}
+/* ── 2026-12-15 보완: 스타터발표·문제발표 꼭 담기 ── */
+function actOn(type){try{return (classActs.acts||[]).find(function(a){return a&&a.type===type&&a.on&&String(a.content||"").trim();})||null;}catch(e){return null;}}
+function starterUnit(a){
+  var c=String(a.content||"").replace(/\r/g,"\n"),m=c.match(/\[발표 단원[^\]]*\]\s*([^\n]*)/),x=(m?m[1]:c.split("\n")[0]).trim();
+  x=x.replace(/^(단원명\s*[:：]\s*|\d+\s*단원\s*[:：]?\s*|제가\s*발표한\s*단원은\s*|발표\s*단원\s*[:：]\s*)/,"");
+  x=x.split(/[,.\n(]|을 발표|를 발표| 단원|입니다|부분|에 대해|에 대한/)[0].replace(/\s+/g," ").trim();
+  return x.length>=2&&x.length<=18?x:"";
+}
+window._gPresMat=function(){
+  var o="",st=actOn("starter"),pr=actOn("problem");
+  if(st){var u=starterUnit(st);o+="\n스타터발표: 있음 — "+(u?"'"+u+"' 단원 주제를":"단원 주제를")+" 조사해 학급 앞에서 발표함. [발표] 재료 중 이 발표를 따로 한 문장으로 꼭 쓰고, "+(u?"'"+u+"'을(를) 주제로 ":"")+"발표했다는 것이 드러나게 (분량이 모자라도 빼지 않음)";}
+  else o+="\n스타터발표: 없음";
+  if(pr){var nm=String(pr.content||"").match(/총\s*(\d+)\s*회/);o+="\n문제발표: 있음 — 고난도 문항을 풀고 풀이 과정을 학급 앞에서 발표함"+(nm?" ("+nm[1]+"회)":"")+". 이 발표를 한 문장으로 꼭 쓰고 '고난도 문항'이라는 말을 꼭 넣을 것 (분량이 모자라도 빼지 않음)";}
+  else o+="\n문제발표: 없음";
+  return o;
+};
+function ensurePres(text){
+  var ss=split(text),add=[],log=[];if(ss.length<2)return {t:text,n:0};
+  var pr=actOn("problem"),st=actOn("starter");
+  if(pr&&!/고난도/.test(plain(text))){
+    var pi=-1;ss.forEach(function(x,i){if(pi<0&&x.indexOf(TOKEN)<0&&/발표/.test(x)&&/문항|문제|풀이/.test(x)&&!/추가 발표/.test(x))pi=i;});
+    if(pi>=0&&/문항/.test(ss[pi])){ss[pi]=ss[pi].replace(/(\*\*)?문항/,function(m){return "고난도 "+m;}).replace("고난도 **문항","**고난도 문항");log.push("문제발표('고난도' 넣음)");}
+    else if(pi>=0&&/문제/.test(ss[pi])){ss[pi]=ss[pi].replace("문제","고난도 문제");log.push("문제발표('고난도' 넣음)");}
+    else{add.push("고난도 문항을 풀고 풀이 과정을 학급 앞에서 발표함.");log.push("문제발표");}}
+  if(st){var u=starterUnit(st),U=u?ns(u):"";
+    if(U){var hit=-1,both=false;ss.forEach(function(x,i){if(ns(x).indexOf(U)>=0){if(hit<0)hit=i;if(/발표/.test(x))both=true;}});
+      if(!both&&hit>=0&&ss[hit].indexOf(TOKEN)<0&&!/^발표/.test(ss[hit])){ss[hit]="발표 활동에서 "+ss[hit];log.push("스타터발표(앞에 '발표 활동에서')");}
+      else if(hit<0){add.push("'"+u+"'"+eul(u)+" 주제로 조사한 내용을 학급 앞에서 발표함.");log.push("스타터발표");}}
+    else if(!ss.some(function(x){return /발표/.test(x)&&!/고난도|추가 발표/.test(x);})){add.push("단원 주제를 조사한 내용을 학급 앞에서 발표함.");log.push("스타터발표");}}
+  if(!add.length&&!log.length)return {t:text,n:0};
+  var last=ss.pop();var ti=-1;ss.forEach(function(x,i){if(x.indexOf(TOKEN)>=0)ti=i;});
+  var at=ss.length;ss.splice(at,0,...add);ss.push(last);
+  try{console.log("[교과 mini] 발표 꼭 담기 · "+log.join(", "));}catch(e){}
+  return {t:ss.join(" "),n:log.length};
+}
 var LR=/^(.{4,40}?)(을|를) 학습함\.$/;
 function mergeLearn(text){
   var ss=split(text),out=[],n=0;
@@ -23388,10 +23442,10 @@ window._miniLastFix=async function(ask,text,info){
   var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
   try{
     if(String((info||{}).what||"").indexOf("과목세부능력")<0)return r;
-    var a=topicDedup(r),b=mergeLearn(a.t),c=unboldGeneric(b.t);
+    var a=topicDedup(r),a2=topicEcho(a.t);a={t:a2.t,n:a.n+a2.n};var b=mergeLearn(a.t),c=unboldGeneric(b.t),e=ensurePres(c.t);c={t:e.t,n:c.n+e.n};
     if(a.n||b.n||c.n){
       if(String(r).split("[[").length!==c.t.split("[[").length)return r;
-      if(c.t.replace(/\s/g,"").length<String(r).replace(/\s/g,"").length*0.9){c=unboldGeneric(r);if(!c.n)return r;} /* 10% 넘게 줄면 굵게 풀기만 */
+      if(c.t.replace(/\s/g,"").length<String(r).replace(/\s/g,"").length*0.78){c=unboldGeneric(r);c=ensurePres(c.t);if(c.t===r)return r;} /* 22% 넘게 줄면 굵게 풀기·발표 담기만 */
       try{console.log("[교과 mini] 기본 틀 정리 · 주제 반복 구절 "+a.n+" · '학습함' 묶음 "+b.n+" · 굵게 풀기 "+c.n);}catch(e){}
       return c.t;
     }
@@ -23399,7 +23453,7 @@ window._miniLastFix=async function(ask,text,info){
   return r;
 };
 window._gPolishOff=true; /* 다듬기 3단계(어휘 올리기·상·중 반복 말 고치기·mini 맞춤법) 끄기 — 아듬샘 선택 2026-12-15. 다시 켜려면 false */
-window._gBaseTidy=function(t){var a=topicDedup(t),b=mergeLearn(a.t),c=unboldGeneric(b.t);return c.t;};
+window._gBaseTidy=function(t){var a=topicDedup(t),a2=topicEcho(a.t),b=mergeLearn(a2.t),c=unboldGeneric(b.t);return ensurePres(c.t).t;};
 })();
 </script>
 <script>
