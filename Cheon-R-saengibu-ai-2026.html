@@ -21378,7 +21378,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   var _lf=window._miniLastFix;
   window._miniLastFix=async function(ask,text,info){
     var i=info||{},m=/등급 \[(최상|상|중)\]/.exec(String(i.extra||""));
-    if(m&&String(i.what||"").indexOf("과목세부능력")>=0){try{text=await fixRepeat(ask,text,i,m[1]);}catch(e){}}
+    if(m&&String(i.what||"").indexOf("과목세부능력")>=0&&!window._gPolishOff){try{text=await fixRepeat(ask,text,i,m[1]);}catch(e){}}
     return typeof _lf==="function"?_lf.call(this,ask,text,info):text;
   };
 })();
@@ -21490,7 +21490,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
   var _lf=window._miniLastFix;
   window._miniLastFix=async function(ask,text,info){
     var i=info||{},m=/등급 \[(최상|상|중)\]/.exec(String(i.extra||""));
-    if(m&&String(i.what||"").indexOf("과목세부능력")>=0){try{text=await enrich(ask,text,i,m[1]);}catch(e){}}
+    if(m&&String(i.what||"").indexOf("과목세부능력")>=0&&!window._gPolishOff){try{text=await enrich(ask,text,i,m[1]);}catch(e){}}
     return typeof _lf==="function"?_lf.call(this,ask,text,info):text;
   };
 })();
@@ -21856,7 +21856,7 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
     var i=info||{};if(String(i.what||"").indexOf("과목세부능력")<0)return r;
     try{
       try{if(typeof window._miniJudgeFix==="function"){var jt=await window._miniJudgeFix(ask,r,{what:"수학 과목세부능력 및 특이사항",ends:i.ends,ok:i.ok,extra:i.extra});if(jt&&jt.split(TOKEN).length===r.split(TOKEN).length&&badEnds(jt)<=badEnds(r))r=jt;}}catch(e){} /* ① 생기부 기본 점검 (mini, 맨 끝 한 번) */
-      var st=style(r),a=dict(st.t),b=await ai(ask,a.t,i),all=a.log.concat(b.log);
+      var st=style(r),a=dict(st.t),b=window._gPolishOff?{t:a.t,log:[]}:await ai(ask,a.t,i),all=a.log.concat(b.log);
       if(st.log.length)console.log("[교과 mini] 문체 · "+st.log.join(" · "));
       if(b.t.split(TOKEN).length!==r.split(TOKEN).length)return a.t;
       console.log("[교과 mini] 맞춤법 · "+(all.length?all.join(", ")+" 고침":"고칠 것 없음"));
@@ -23315,6 +23315,79 @@ window._gAttRefine=async function(out,g,ask){
   }
   return null;
 };
+})();
+</script>
+<script>
+/* ══ [교과 기본 틀 정리] (추가 모듈, 2026-12-15 — 아듬샘: 탐구주제 문장 반복·어색한 문구 / 점검기로 다듬으니 여기선 기본 틀만) — 모든 단계 맨 마지막, 코드만(mini 호출 없음)
+   ① 탐구주제 반복: 독서 첫 문장이 이미 말한 탐구주제를 다른 문장이 또 말하면(글자 겹침 50% 이상인 구절) 그 구절만 뺌
+      예) "…'루트2와 같은 무리수의 의미 탐구'를 주제로…작성함. 보고서에서 루트2와 같은 무리수의 의미를 탐구하며, 선정한 도서를…" → "…작성함. 선정한 도서를…"
+   ② '~을 학습함.' 짧은 문장이 연달아 나오면 한 문장으로 묶음: "부등식의 종류와 특징을 학습함. 무리수와 복소수의 개념을 학습함." → "부등식의 종류와 특징, 무리수와 복소수의 개념을 학습함."
+   ③ 뜻 없는 굵게 풀기: **수학 학습**, **개념** 같은 일반 낱말의 굵게는 뺌
+   콘솔: '[교과 mini] 기본 틀 정리 …' ══ */
+(function(){
+"use strict";
+var TOKEN="[[독서탐구고정문장]]";
+function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function plain(t){return String(t||"").replace(/\*\*/g,"");}
+function bg(x){x=plain(x).replace(/[\s'"‘’“”.,·]/g,"");var o={},n=0;for(var i=0;i<x.length-1;i++){var k=x.substr(i,2);if(!o[k]){o[k]=1;n++;}}return {o:o,n:n};}
+function inter(a,b){var h=0;for(var k in a.o)if(b.o[k])h++;return h;}
+function topicNow(){try{var a=(classActs.acts||[]).find(function(a){return a.type==="reading"&&a.on&&a.bookTitle&&a.bookTitle.trim();});return a?(extractReadingTopic(a.content)||""):"";}catch(e){return "";}}
+function hasPatchim(ch){var c=ch.charCodeAt(0);return c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28!==0;}
+function eul(w){var x=plain(w).replace(/[\s)\]'"’”]+$/,"");var ch=x.slice(-1);return ch&&/[가-힣]/.test(ch)?(hasPatchim(ch)?"을":"를"):"을";}
+function topicDedup(text){
+  var tp=topicNow().split("\n")[0].trim();if(plain(tp).replace(/\s/g,"").length<8)return {t:text,n:0};
+  var T=bg(tp),ss0=split(text),ss=[],n=0;
+  ss0.forEach(function(x){var k=x.indexOf(TOKEN);if(k>=0&&x.slice(k+TOKEN.length).trim()){ss.push(x.slice(0,k+TOKEN.length));ss.push(x.slice(k+TOKEN.length).trim());}else ss.push(x);}); /* 토큰 뒤에 바로 이어진 문장도 따로 봄 */
+  var tokIdx=-1;ss.forEach(function(x,i){if(tokIdx<0&&(x.indexOf(TOKEN)>=0||(/독서탐구보고서를 작성함/.test(x)&&x.indexOf(plain(tp).slice(0,6))>=0)))tokIdx=i;});
+  if(tokIdx<0)return {t:text,n:0};
+  var out=[];
+  ss.forEach(function(x,i){
+    if(i===tokIdx||x.indexOf(TOKEN)>=0){out.push(x);return;}
+    var parts=x.split(/,\s+/);
+    if(parts.length>1){
+      var keep=[];parts.forEach(function(c,k){
+        var C=bg(c),h=inter(T,C);
+        var cov=Math.max(T.n?h/T.n:0,C.n?h/C.n:0);
+        if(k<parts.length-1&&cov>=0.5&&h>=6){n++;return;}
+        keep.push(c);});
+      if(keep.length&&keep.length<parts.length){var y=keep.join(", ").replace(/^(또한|이를 통해|이 과정에서)\s*/,"").trim();if(plain(y).replace(/\s/g,"").length>=15){out.push(y);return;}}
+      out.push(x);return;
+    }
+    var X=bg(x),hx=inter(T,X);
+    if(X.n&&hx/X.n>=0.7&&ss.length-n>3){n++;return;} /* 문장 전체가 주제 되풀이면 뺌 */
+    out.push(x);
+  });
+  return {t:out.join(" "),n:n};
+}
+var LR=/^(.{4,40}?)(을|를) 학습함\.$/;
+function mergeLearn(text){
+  var ss=split(text),out=[],n=0;
+  for(var i=0;i<ss.length;i++){
+    var a=ss[i],b=ss[i+1];
+    var ma=a&&a.indexOf("[[")<0&&LR.exec(a),mb=b&&b.indexOf("[[")<0&&LR.exec(b);
+    if(ma&&mb){out.push(ma[1]+", "+mb[1]+eul(mb[1])+" 학습함.");i++;n++;continue;}
+    out.push(a);
+  }
+  return {t:out.join(" "),n:n};
+}
+var GEN=/^(수학|학습|개념|수학 학습|수학적 개념|수학 개념|기본 개념|문제|문제 해결|문제해결|탐구|수업|원리|풀이|과정|활동)$/;
+function unboldGeneric(text){var n=0;var t=String(text).replace(/\*\*([^*]{1,20})\*\*/g,function(all,w){if(GEN.test(w.trim())){n++;return w;}return all;});return {t:t,n:n};}
+var _lf=window._miniLastFix;
+window._miniLastFix=async function(ask,text,info){
+  var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+  try{
+    if(String((info||{}).what||"").indexOf("과목세부능력")<0)return r;
+    var a=topicDedup(r),b=mergeLearn(a.t),c=unboldGeneric(b.t);
+    if(a.n||b.n||c.n){
+      if(String(r).split("[[").length!==c.t.split("[[").length)return r;
+      try{console.log("[교과 mini] 기본 틀 정리 · 주제 반복 구절 "+a.n+" · '학습함' 묶음 "+b.n+" · 굵게 풀기 "+c.n);}catch(e){}
+      return c.t;
+    }
+  }catch(e){}
+  return r;
+};
+window._gPolishOff=true; /* 다듬기 3단계(어휘 올리기·상·중 반복 말 고치기·mini 맞춤법) 끄기 — 아듬샘 선택 2026-12-15. 다시 켜려면 false */
+window._gBaseTidy=function(t){var a=topicDedup(t),b=mergeLearn(a.t),c=unboldGeneric(b.t);return c.t;};
 })();
 </script>
 </body>
