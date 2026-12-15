@@ -23639,5 +23639,183 @@ if(typeof _rb==="function")window.renderBulkResultPanel=function(){var r=_rb.app
 setInterval(function(){try{if(typeof bulkMode!=="undefined"&&bulkMode&&drawn!==activeClass)redraw();}catch(e){}},700);
 })();
 </script>
+<script>
+/* ══ [학기 칸 옮기기: 2학기 칸의 공통수학1 → 1학기 칸] (추가 모듈, 2026-12-15 — 아듬샘 결정 '옮겨 (공통수학1만)')
+   - 설정이 2학기로 된 채 1학기 공통수학1 세특을 만들어 결과가 saengiboo_v5_data_{년도}_2학기 / _1학기 두 칸에 갈라짐 → 1학기 칸으로 모음
+   - ⚙️ 설정 → '📅 학년도·학기 설정' 아래 상자 → [미리 보기] → 반별 옮김·같음·겹침 표 + 겹친 학생은 학생마다 어느 쪽을 남길지 고름
+   - 고르는 기본값: 한쪽만 확정(chkLock)이면 그쪽, 둘 다 확정이면 확정 시각이 늦은 쪽, 그 밖에는 2학기 칸(작업하던 칸) — 생성 이력엔 날짜가 없어 시각 비교가 안 됨
+   - [백업 받고 옮기기]: 두 칸 원본을 JSON 파일로 먼저 내려받고(같은 창에선 되돌리기도 가능) → 1학기 칸에 합침 → 2학기 칸의 공통수학1은 비움 (공통수학2·다른 과목은 그대로)
+   - 학생 묶음(결과·입력·이력·chkLock 등)을 통째로 옮김 · 옮긴 뒤 기기 동기화 올리기
+   - 키 구조·다른 기능은 그대로 (추가만) ══ */
+(function(){
+"use strict";
+var SUBJ="공통수학1",undo=null,plan=null;
+function $(id){return document.getElementById(id);}
+function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function year(){try{return (adumGetSettings().year)||new Date().getFullYear();}catch(e){return new Date().getFullYear();}}
+function keys(){var y=year();return {k1:"saengiboo_v5_data_"+y+"_1학기",k2:"saengiboo_v5_data_"+y+"_2학기"};}
+function read(k){try{var r=localStorage.getItem(k);return r?JSON.parse(r):null;}catch(e){return null;}}
+function plainT(t){return String(t||"").replace(/\*\*/g,"").replace(/\s+/g," ").trim();}
+function hasRes(s){return !!(s&&String(s.result||"").trim());}
+function hasAny(s){if(!s)return false;if(hasRes(s)||(s.history&&s.history.length)||s.chkLock)return true;var i=s.input;return !!(i&&((i.learningGrade)||(i.selStds&&i.selStds.length)||(i.activity&&String(i.activity).trim())||(i.classActs&&i.classActs.acts&&i.classActs.acts.some(function(a){return a&&a.on;}))));}
+function lockAt(s){return s&&s.chkLock&&+s.chkLock.at||0;}
+function bytes(t){var b=0;t=plainT(t);for(var i=0;i<t.length;i++)b+=t.charCodeAt(i)>127?3:1;return b;}
+var SKIP={noname:1,noname1:1,namediff:1,dup:1,dup2:1};
+function nmOf(x){return String((x&&x.name)||"").replace(/\s/g,"");}
+/* 학생 한 자리 판정 — 같은 반·같은 번호여도 이름이 다르거나, 이름이 1학기 칸의 다른 번호에 있으면 옮기지 않음 (다른 학생 자리로 넘어가거나 겹치지 않게) */
+function classify(s1,s2,i,L1,L2){
+  if(!hasAny(s2))return "empty";
+  var n1=nmOf(s1),n2=nmOf(s2);
+  if(!n2)return "noname";
+  if(n1&&n1!==n2)return "namediff";
+  if(!n1&&hasAny(s1))return "noname1";
+  for(var j=0;j<L1.length;j++){if(j!==i&&nmOf(L1[j])===n2)return "dup";}
+  if(L2)for(var j2=0;j2<L2.length;j2++){if(j2!==i&&nmOf(L2[j2])===n2&&hasAny(L2[j2]))return "dup2";}
+  if(!hasRes(s2))return hasAny(s1)?"keep":"move";
+  if(!hasRes(s1))return "move";
+  if(plainT(s1.result)===plainT(s2.result))return "same";
+  return "conf";
+}
+function analyze(){
+  try{if(typeof saveCurrentInput==="function"&&!(typeof bulkMode!=="undefined"&&bulkMode))saveCurrentInput();}catch(e){}
+  try{if(typeof saveClassData==="function")saveClassData();}catch(e){}
+  var K=keys(),D1=read(K.k1)||{},D2=read(K.k2);
+  if(!D2||!D2[SUBJ])return {K:K,none:true};
+  var S2=D2[SUBJ],S1=D1[SUBJ]||{},rows=[],conf=[],skips=[];
+  Object.keys(S2).sort().forEach(function(c){var e2=S2[c];if(!e2||!Array.isArray(e2.list))return;var e1=S1[c],L1=e1&&Array.isArray(e1.list)?e1.list:[];
+    var r={cls:c,move:0,same:0,keep:0,conf:0,empty:0,skip:0};
+    e2.list.forEach(function(s2,i){var s1=L1[i],k=classify(s1,s2,i,L1,e2.list);
+      if(k==="empty"){r.empty++;return;}
+      if(SKIP[k]){r.skip++;skips.push({cls:c,i:i,why:k,n2:s2.name||"",n1:(s1&&s1.name)||"",j:k==="dup"?L1.findIndex(function(x,j){return j!==i&&nmOf(x)===nmOf(s2);}):-1});return;}
+      if(k!=="conf"){r[k]++;return;}
+      var a1=lockAt(s1),a2=lockAt(s2),pick=(a1||a2)?(a1>a2?1:2):2;
+      conf.push({cls:c,i:i,name:s2.name||s1.name||"",t1:s1.result,t2:s2.result,l1:!!s1.chkLock,l2:!!s2.chkLock,pick:pick});r.conf++;});
+    rows.push(r);});
+  return {K:K,D1:D1,D2:D2,rows:rows,conf:conf,skips:skips};
+}
+function render(){
+  var b=$("g-mv-body");if(!b)return;
+  if(!plan||plan.none){b.innerHTML='<div style="font-size:12px;color:#6b7280;padding:8px 0;">'+(plan&&plan.none?'2학기 칸에 공통수학1 자료가 없어요. 옮길 게 없어요 ✅':'')+'</div>';return;}
+  var tot={move:0,same:0,keep:0,conf:0};plan.rows.forEach(function(r){tot.move+=r.move;tot.same+=r.same;tot.keep+=r.keep;tot.conf+=r.conf;});
+  var h='<table style="border-collapse:collapse;font-size:12px;margin:6px 0;background:white;"><tr style="background:#eef2ff;">'+['반','옮김','같은 글(그대로)','1학기 칸 유지','겹침(고르기)','안 옮김(확인 필요)'].map(function(x){return '<th style="padding:5px 8px;">'+x+'</th>';}).join("")+'</tr>'+
+    plan.rows.map(function(r){return '<tr><td style="padding:5px 8px;font-weight:700;">'+esc(r.cls)+'</td><td style="padding:5px 8px;text-align:center;">'+r.move+'</td><td style="padding:5px 8px;text-align:center;">'+r.same+'</td><td style="padding:5px 8px;text-align:center;">'+r.keep+'</td><td style="padding:5px 8px;text-align:center;color:'+(r.conf?'#b45309':'#9ca3af')+';font-weight:'+(r.conf?'700':'400')+';">'+r.conf+'</td><td style="padding:5px 8px;text-align:center;color:'+(r.skip?'#dc2626':'#9ca3af')+';font-weight:'+(r.skip?'700':'400')+';">'+r.skip+'</td></tr>';}).join("")+'</table>';
+  if(plan.skips.length){var W={noname:"2학기 칸에 이름이 없어 누구 글인지 확인할 수 없음",noname1:"1학기 칸 같은 번호에 이름 없는 자료가 있어 누구 것인지 확인할 수 없음",namediff:"같은 번호인데 이름이 다름",dup:"이 이름이 1학기 칸의 다른 번호에 있음",dup2:"2학기 칸에 같은 이름이 두 번 있음"};
+    h+='<div style="font-size:12px;font-weight:700;color:#dc2626;margin:8px 0 4px;">🛑 안 옮기는 학생 '+plan.skips.length+'명 — 다른 학생 자리로 넘어가거나 겹칠 수 있어서 2학기 칸에 그대로 둬요</div><div style="font-size:11px;color:#374151;line-height:1.7;max-height:20vh;overflow:auto;border:1px solid #fee2e2;border-radius:8px;padding:6px 8px;background:#fff7f7;">'+
+      plan.skips.map(function(x){return esc(x.cls)+' '+(x.i+1)+'번 '+esc(x.n2||'(이름 없음)')+' — '+W[x.why]+(x.why==="namediff"?' (1학기 칸: '+esc(x.n1)+')':'')+(x.why==="dup"?' (1학기 칸 '+(x.j+1)+'번)':'');}).join('<br>')+'</div><div style="font-size:11px;color:#6b7280;margin-top:3px;">명렬표(번호·이름)를 두 학기 칸에서 같게 맞춘 뒤 다시 [미리 보기]를 누르면 옮겨져요.</div>';}
+  h+='<div style="font-size:11px;color:#6b7280;margin-bottom:6px;">옮김 = 2학기 칸에만 글이 있음 · 1학기 칸 유지 = 2학기 칸엔 글 없이 입력만 있고 1학기 칸에 이미 자료가 있음 · 공통수학2·다른 과목은 건드리지 않아요</div>';
+  if(plan.conf.length){
+    h+='<div style="font-size:12px;font-weight:700;color:#b45309;margin:8px 0 4px;">⚠️ 두 칸 모두 글이 있고 서로 다른 학생 '+plan.conf.length+'명 — 남길 쪽을 골라 주세요 <span style="font-weight:400;color:#6b7280;">(생성 이력에 날짜가 없어 어느 쪽이 최근인지 몰라요. 기본: 확정된 쪽, 없으면 2학기 칸)</span></div>'+
+      '<div style="display:flex;gap:6px;margin-bottom:6px;"><button type="button" onclick="_gMvAll(1)" style="min-height:32px;padding:4px 10px;border:1px solid #e5e7eb;border-radius:8px;background:white;font-size:11px;cursor:pointer;">모두 1학기 칸 것</button><button type="button" onclick="_gMvAll(2)" style="min-height:32px;padding:4px 10px;border:1px solid #e5e7eb;border-radius:8px;background:white;font-size:11px;cursor:pointer;">모두 2학기 칸 것</button></div>'+
+      '<div style="max-height:46vh;overflow:auto;border:1px solid #f3f4f6;border-radius:8px;">'+plan.conf.map(function(x,k){
+        function side(n,t,l){var on=x.pick===n;return '<label style="flex:1;min-width:0;display:block;padding:8px;border:1.5px solid '+(on?'#6366f1':'#e5e7eb')+';border-radius:8px;background:'+(on?'#eef2ff':'white')+';cursor:pointer;"><input type="radio" name="g-mv-'+k+'" '+(on?'checked ':'')+'onchange="_gMvPick('+k+','+n+')" style="accent-color:#6366f1;"> <b>'+n+'학기 칸</b>'+(l?' <span style="color:#7c3aed;">🔒확정</span>':'')+' <span style="color:#9ca3af;">'+bytes(t)+'B</span><div style="font-size:11px;color:#374151;line-height:1.5;margin-top:4px;max-height:96px;overflow:auto;">'+esc(plainT(t))+'</div></label>';}
+        return '<div style="padding:8px;border-bottom:1px solid #f3f4f6;"><div style="font-size:12px;font-weight:700;margin-bottom:4px;">'+esc(x.cls)+' '+(x.i+1)+'번 '+esc(x.name)+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;">'+side(1,x.t1,x.l1)+side(2,x.t2,x.l2)+'</div></div>';}).join("")+'</div>';
+  }
+  h+='<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px;"><button type="button" onclick="_gMvGo()" style="min-height:44px;padding:8px 16px;border:none;border-radius:10px;background:#4f46e5;color:white;font-size:13px;font-weight:700;cursor:pointer;">💾 백업 받고 옮기기</button></div>';
+  b.innerHTML=h;
+}
+window._gMvPick=function(k,n){if(plan&&plan.conf[k]){plan.conf[k].pick=n;render();}};
+window._gMvAll=function(n){if(plan)plan.conf.forEach(function(x){x.pick=n;});render();};
+window._gMvPreview=function(){plan=analyze();render();};
+function stamp(){var d=new Date();function p(n){return String(n).padStart(2,"0");}return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"_"+p(d.getHours())+p(d.getMinutes());}
+function dl(obj,name){var blob=new Blob([JSON.stringify(obj)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);}
+function writeKeys(m){var ok=true;Object.keys(m).forEach(function(k){var v=m[k];if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);if(localStorage.getItem(k)!==v)ok=false;});return ok;}
+function after(msg){
+  try{classData=loadClassData();}catch(e){}
+  try{var st=getClsData(activeClass).list[selStu];if(st&&typeof restoreInput==="function"&&!(typeof bulkMode!=="undefined"&&bulkMode))restoreInput(st);}catch(e){}
+  try{renderClassTabs();renderStudentList();renderHeader();}catch(e){}
+  var syncP=null,son=false;try{son=typeof window._syncState==="function"&&window._syncState().on;}catch(e){}
+  try{if(son&&typeof window._syncUploadNow==="function")syncP=window._syncUploadNow();}catch(e){}
+  if(!son)msg+="\n\n☁️ 기기 동기화가 꺼져 있어요. 점검기에서 보려면 ☁️ 칩에서 동기화를 켜 주세요.";
+  Promise.resolve(syncP).then(function(ok){alert(msg+(syncP?(ok===false?"\n\n☁️ 동기화 올리기가 끝나지 않았어요. ☁️ 칩에서 다시 올려 주세요.":"\n\n☁️ 기기 동기화로 올렸어요. 점검기는 시트만 다시 불러오면 돼요."):""));},function(){alert(msg);});
+}
+window._gMvGo=function(){
+  if(!plan||plan.none)return;
+  var fresh=analyze();if(!fresh.D2||JSON.stringify(fresh.rows)!==JSON.stringify(plan.rows)){alert("그 사이 자료가 바뀌었어요. [미리 보기]를 다시 눌러 주세요.");plan=fresh;render();return;}
+  var K=plan.K,raw1=localStorage.getItem(K.k1),raw2=localStorage.getItem(K.k2);
+  if(!confirm("2학기 칸의 공통수학1을 1학기 칸으로 옮겨요.\n\n먼저 두 칸 원본 백업 파일을 내려받고 옮겨요.\n공통수학2·다른 과목은 그대로예요.\n\n진행할까요?"))return;
+  undo={k1:K.k1,k2:K.k2,raw1:raw1,raw2:raw2};
+  dl({type:"saengiboo_term_move_backup",at:new Date().toISOString(),keys:undo},"생기부_학기옮기기_백업_"+stamp()+".json");
+  var D1=plan.D1||{},D2=plan.D2,S2=D2[SUBJ],S1=D1[SUBJ]=D1[SUBJ]||{},moved=0,picked1=0,picked2=0;
+  var pk={};plan.conf.forEach(function(x){pk[x.cls+"|"+x.i]=x.pick;});
+  var left=0,keepN=0;
+  Object.keys(S2).forEach(function(c){var e2=S2[c];if(!e2||!Array.isArray(e2.list))return;
+    var e1=S1[c];if(!e1||!Array.isArray(e1.list)){e1=S1[c]={count:e2.count||30,list:Array.from({length:Math.max(40,e2.list.length)},function(){return {name:"",result:"",done:false,history:[]};})};}
+    e1.count=Math.max(e1.count||0,e2.count||0)||30;
+    var L1=e1.list.slice(); /* 판정은 옮기기 전 1학기 칸 기준 (미리 보기와 같게) */
+    var L2=e2.list.slice();
+    e2.list.forEach(function(s2,i){var s1=L1[i],k=classify(s1,s2,i,L1,L2);
+      if(k==="empty")return;
+      if(SKIP[k]){left++;return;} /* 2학기 칸에 그대로 남김 */
+      if(k==="keep"){keepN++;return;} /* 2학기 칸엔 글 없이 입력만, 1학기 칸에 자료 있음 → 둘 다 그대로 */
+      while(e1.list.length<=i)e1.list.push({name:"",result:"",done:false,history:[]});
+      if(k==="move"){e1.list[i]=s2;moved++;}
+      else if(k==="same"){if(!s1.chkLock&&s2.chkLock)s1.chkLock=s2.chkLock;}
+      else if(k==="conf"){if(pk[c+"|"+i]===2){e1.list[i]=s2;picked2++;}else picked1++;}
+      e2.list[i]={name:s2.name||"",result:"",done:false,history:[]}; /* 처리한 자리는 2학기 칸에서 비움 */
+    });
+  });
+  if(!left&&!keepN)delete D2[SUBJ];
+  var ok=writeKeys((function(){var m={};m[K.k1]=JSON.stringify(D1);m[K.k2]=JSON.stringify(D2);return m;})());
+  if(!ok){writeKeys((function(){var m={};m[K.k1]=raw1;m[K.k2]=raw2;return m;})());alert("저장이 막혀서 원래대로 되돌렸어요. (이 창이 '옛 창'으로 잠겼거나 저장 공간이 부족할 수 있어요)\n다른 창을 모두 닫고 이 창을 새로고침한 뒤 다시 해 주세요.");return;}
+  plan=null;var b=$("g-mv-body");if(b)b.innerHTML='<div style="font-size:12px;color:#047857;padding:6px 0;">✅ 옮겼어요. <button type="button" onclick="_gMvUndo()" style="margin-left:6px;min-height:32px;padding:4px 10px;border:1px solid #fca5a5;border-radius:8px;background:white;color:#b91c1c;font-size:11px;cursor:pointer;">↩ 되돌리기 (이 창에서만)</button></div>';
+  after("✅ 공통수학1을 1학기 칸으로 옮겼어요.\n\n· 옮긴 학생 "+moved+"명\n· 겹친 학생: 1학기 칸 것 남김 "+picked1+"명 · 2학기 칸 것 남김 "+picked2+"명\n· "+(left?"안 옮긴 학생 "+left+"명은 2학기 칸에 그대로 남겨 뒀어요 (이름·번호 확인 필요)":keepN?"글은 다 옮겼고, 입력만 있던 "+keepN+"명 자리는 2학기 칸에 남겨 뒀어요":"2학기 칸의 공통수학1은 비웠어요")+" (공통수학2는 그대로)\n\n백업 파일: 생기부_학기옮기기_백업_….json (내려받기 폴더)\n\n공통수학1을 이어서 작업하려면 ⚙️ 학년도·학기를 '1학기'로 바꿔 주세요.");
+};
+function restore(u,how){if(!u)return;if(!confirm(how+"\n\n두 칸("+u.k1.replace("saengiboo_v5_data_","")+" · "+u.k2.replace("saengiboo_v5_data_","")+")을 옮기기 전 상태로 되돌릴까요?"))return;
+  var m={};m[u.k1]=u.raw1;m[u.k2]=u.raw2;if(!writeKeys(m)){alert("저장이 막혔어요. 다른 창을 닫고 다시 해 주세요.");return;}after("↩ 옮기기 전으로 되돌렸어요.");}
+window._gMvUndo=function(){restore(undo,"이 창에서 한 옮기기를 되돌려요.");};
+window._gMvFile=function(inp){var f=inp.files&&inp.files[0];inp.value="";if(!f)return;var r=new FileReader();r.onload=function(){try{var o=JSON.parse(r.result);if(!o||o.type!=="saengiboo_term_move_backup"||!o.keys||!/^saengiboo_v5_data_/.test(o.keys.k1||"")||!/^saengiboo_v5_data_/.test(o.keys.k2||"")){alert("학기 옮기기 백업 파일이 아니에요.");return;}restore(o.keys,"백업 파일("+f.name+")로 되돌려요.");}catch(e){alert("파일을 못 읽었어요.");}};r.readAsText(f);};
+function mount(){
+  if($("g-mv-box"))return;var sv=$("settings-view");if(!sv)return;var first=sv.querySelector(".stat-card");if(!first)return;
+  var d=document.createElement("div");d.id="g-mv-box";d.className="stat-card";d.style.cssText="border-color:#c7d2fe;background:#f5f7ff;";
+  d.innerHTML='<div style="font-size:13px;font-weight:700;color:#4f46e5;margin-bottom:6px;">🔀 학기 칸 옮기기 <span style="font-size:11px;font-weight:400;color:#9ca3af;">(한 번만 쓰는 정리 도구)</span></div>'+
+    '<div style="font-size:12px;color:#374151;line-height:1.6;">설정이 2학기인 채로 만든 <b>공통수학1</b> 세특을 <b>1학기 칸</b>으로 모아요. 공통수학2·다른 과목은 그대로예요.</div>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;"><button type="button" onclick="_gMvPreview()" style="min-height:40px;padding:6px 14px;border:1px solid #6366f1;border-radius:8px;background:white;color:#4f46e5;font-size:12px;font-weight:700;cursor:pointer;">🔍 미리 보기</button>'+
+    '<label style="min-height:40px;display:inline-flex;align-items:center;padding:6px 12px;border:1px dashed #c7d2fe;border-radius:8px;font-size:11px;color:#6b7280;cursor:pointer;">📂 백업 파일로 되돌리기<input type="file" accept=".json" style="display:none;" onchange="_gMvFile(this)"></label></div>'+
+    '<div id="g-mv-body"></div>';
+  first.parentNode.insertBefore(d,first.nextSibling);
+}
+setInterval(function(){try{mount();}catch(e){}},700);
+})();
+</script>
+<script>
+/* ══ [과목 학기 ≠ 학기 설정 경고] (추가 모듈, 2026-12-15 — 아듬샘 선택 '어긋나면 경고 + 바로 바꾸기')
+   - 공통수학1(1학기)·공통수학2(2학기)처럼 학기가 정해진 과목을 열었는데 ⚙️ 학기 설정이 다르면 교과 작성 화면 위에 노란 띠
+   - [○학기 칸으로 바꾸기] = 지금 입력 저장 → 설정 학기만 바꿔 저장(기존 saveTermSettings 그대로 사용)
+   - 지금 칸에 이 과목 글이 남아 있으면 '🔀 학기 칸 옮기기'로 먼저 모으라고 안내 (바꾸면 글이 안 보이게 되므로)
+   - 저장 방식·키는 그대로 (추가만) ══ */
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+function info(){
+  try{if(typeof curName==="undefined"||!CURRICULUM[curName])return null;var want=CURRICULUM[curName].semester;if(want!=="1학기"&&want!=="2학기")return null;
+    var st=adumGetSettings(),now=st.semester||"1학기";if(now===want)return null;
+    var cnt=0;try{var sd=classData[curName]||{};Object.keys(sd).forEach(function(c){(sd[c].list||[]).forEach(function(x){if(x&&String(x.result||"").trim())cnt++;});});}catch(e){}
+    return {want:want,now:now,cnt:cnt};}catch(e){return null;}
+}
+window._gTermFix=function(){
+  var I=info();if(!I)return;
+  if(I.cnt&&!confirm("지금 "+I.now+" 칸에 "+curName+" 글이 "+I.cnt+"명 있어요.\n"+I.want+" 칸으로 바꾸면 이 글들은 안 보여요 (지워지진 않아요).\n\n먼저 ⚙️ 설정 → 🔀 학기 칸 옮기기로 "+I.want+" 칸에 모으는 걸 추천해요.\n\n그래도 지금 "+I.want+" 칸으로 바꿀까요?"))return;
+  try{if(typeof saveCurrentInput==="function"&&!(typeof bulkMode!=="undefined"&&bulkMode))saveCurrentInput();}catch(e){}
+  try{saveClassData();}catch(e){}
+  var y=$("setting-year"),m=$("setting-semester");
+  if(!y||!m||typeof saveTermSettings!=="function"){alert("⚙️ 설정에서 학기를 '"+I.want+"'로 바꿔 주세요.");return;}
+  y.value=adumGetSettings().year||new Date().getFullYear();m.value=I.want;saveTermSettings();
+};
+window._gTermGoMove=function(){try{switchTab("settings");setTimeout(function(){var b=$("g-mv-box");if(b){b.scrollIntoView({behavior:"smooth",block:"center"});if(typeof window._gMvPreview==="function")window._gMvPreview();}},400);}catch(e){}};
+var sig="";
+function tick(){
+  var hd=$("hdr-title");if(!hd)return;var row=hd.parentElement;while(row&&row.parentElement&&!/card|stat-card/.test(row.className||"")&&row.parentElement.id!=="write-view"&&row.tagName!=="BODY"&&row.offsetWidth<400)row=row.parentElement;
+  var bar=$("g-term-bar"),I=info(),vis=!!(hd.offsetParent);
+  var ns=I&&vis?I.want+"|"+I.now+"|"+I.cnt:"";if(ns===sig&&(!!bar===!!ns))return;sig=ns;
+  if(!ns){if(bar)bar.remove();return;}
+  if(!bar){bar=document.createElement("div");bar.id="g-term-bar";bar.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:10px;font-size:12px;color:#92400e;";
+    row.parentNode.insertBefore(bar,row);}
+  bar.innerHTML='<span>⚠️ <b>'+curName+'</b>은(는) <b>'+I.want+'</b> 과목인데, 지금 ⚙️ 학기 설정이 <b>'+I.now+'</b>라서 '+I.now+' 칸에 저장돼요.'+(I.cnt?' (이 칸에 글 '+I.cnt+'명)':'')+'</span><span style="flex:1;"></span>'+
+    (I.cnt?'<button type="button" onclick="_gTermGoMove()" style="min-height:36px;padding:6px 12px;border:1px solid #6366f1;border-radius:8px;background:white;color:#4f46e5;font-size:12px;font-weight:700;cursor:pointer;">🔀 '+I.want+' 칸으로 글 옮기기</button>':'')+
+    '<button type="button" onclick="_gTermFix()" style="min-height:36px;padding:6px 12px;border:none;border-radius:8px;background:#f59e0b;color:white;font-size:12px;font-weight:700;cursor:pointer;">'+I.want+' 칸으로 바꾸기</button>';
+}
+setInterval(function(){try{tick();}catch(e){}},1000);
+})();
+</script>
 </body>
 </html>
