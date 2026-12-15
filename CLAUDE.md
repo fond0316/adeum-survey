@@ -5,6 +5,7 @@
 > - `gas.md` (.gs·gas/ · clasp 목록) · `design.md` (.html 디자인·모바일) · `app-essentials.md` (앱 필수 요소 5가지·배포 구조)
 > - `registry.md` (공용 등록부 GAS) · `launcher.md` (런처 앱 목록)
 > 절차는 스킬로: 새 앱 만들기 → `new-app` · GAS 배포 → `gas-deploy`
+> 올리기 전 점검 → `upload-check` (diff·삭제 줄 수·직원 2명·보고 한 번에) · 고친 직후 JS 문법 검사는 훅(`.claude/hooks/syntax-check.mjs`)이 자동으로
 
 <!-- 시작카드:시작 (요약 뒤 .claude/hooks/start-card.mjs가 이 칸을 다시 넣음) -->
 ## 🚦 시작 카드 (일 시작할 때 먼저 · 💡#16, 2026-12-17)
