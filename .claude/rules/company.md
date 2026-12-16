@@ -1,9 +1,9 @@
-<!-- 자동 복사본: 원본은 claude-hq/company/CLAUDE.md. 여기서 고치지 말 것 -->
+<!-- 자동 복사본: 원본은 /home/claude/claude-hq/company/CLAUDE.md. 여기서 고치지 말 것 -->
 # 🏢 콘텐츠·교육 회사 규칙 (claude-hq와 그 본부들에만 적용)
 
 > 원본: `claude-hq/company/CLAUDE.md` (비공개 깃허브). 고칠 땐 이 원본만 고치고 `sync` 스크립트로 퍼뜨린다.
 > 복사본 위치: 각 본부 저장소 `.claude/rules/company.md`. **다른 회사(예: 💰 금융회사) 저장소에는 복사하지 않는다.**
-> 아듬샘 공통 규칙(호칭·말투·승인·비밀)은 `company/CEO.md`에 있다 (= `~/.claude/CLAUDE.md`, 각 저장소 `.claude/rules/ceo.md`).
+> **메인 규정(그룹 공통)은 `.claude/rules/ceo.md` — 원본 `adeum-ideas/표준/CEO.md`(아이디어실).** 이 회사 규정은 메인 규정에 세부만 더한다. 부딪히면 메인 규정이 이긴다.
 
 ## 🏛️ 회사 구조
 - **CEO = 아듬샘.** 결정과 승인("올려")만 한다.
