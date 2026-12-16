@@ -21,7 +21,7 @@
 | 회사 | 성격 | 본사 저장소 | 본부 |
 |---|---|---|---|
 | 🏢 콘텐츠·교육 회사 | 학교 웹앱·인스타·유튜브·블로그 | `claude-hq` | 📱 코딩(adeum-survey)·📸 인스타(insta-studio)·🎬 유튜브(youtube-studio)·📷 개인인스타(adeum-insta-me)·📝 블로그(blog-studio) |
-| 💰 금융회사 | 주식·청약 등 돈·자산 관리 보조 | `adeum-finance` | 📈 펀드(adeum-fund)·🏠 청약(adeum-cheongyak) |
+| 💰 금융회사 | 주식·청약·여행 등 돈·자산 관리 보조 | `adeum-finance` | 📈 펀드(adeum-fund)·🏠 청약(adeum-cheongyak)·✈️ 여행(adeum-travel) |
 | 🧠 상담본사 | 아듬샘 개인 상담: 나 이해하기(TCI·MBTI·성향)·고민 상담·기록 (🔒 다른 회사와 절대 안 섞음) | `adeum-counsel` | (아직 없음) |
 | 💡 아이디어실 (💡 아듬 직속팀) | 회사가 아니라 **회사들 위의 CEO 단일 창구 + 메인 규정 원본** (클라우드) | `adeum-ideas` | 직원 4명: 🔍 조사원·🧭 길잡이·💡 기획원·🔎 검수원 |
 
