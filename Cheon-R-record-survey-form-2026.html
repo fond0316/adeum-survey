@@ -1725,6 +1725,7 @@ function applyRemoteQuestions(st) {
 
 // 학생 폰: 아듬샘이 저장한 기본설정(학년도·학기·수학교과 등)을 받아서 적용
 function applyRemoteBasicSettings(b) {
+  if (b) window._svBasicFromGas = true; // ★ 이번 접속에서 선생님 설정(학기·교과)을 받았음 → 수학 제출 허용
   if (!b || _adminPw) return;
   try {
     let cur = {};
@@ -1739,6 +1740,7 @@ function applyRemoteBasicSettings(b) {
     });
     if (b.math) { setV('set-math', b.math); if (typeof updateMath === 'function') updateMath(); }
     applyBasicSettings(merged);
+    svResetMathDraftIfTermChanged(); // ★ 학기·수학교과가 바뀌었으면 이전 학기 수학 답 비우기
   } catch(e) {}
 }
 
@@ -2358,8 +2360,16 @@ function submitFormSection(tabLabel) {
   const gasUrl = getGasUrl();
   if(!gasUrl){ alert('⚠️ 선생님이 구글 시트 연동을 아직 설정하지 않았어요.'); return; }
 
+  // ★ 수학: 이번 접속에서 선생님 설정(학기·교과)을 아직 못 받았으면 제출 막기 (지난 학기 시트로 잘못 들어가는 것 방지)
+  if (tabLabel === '수학' && !_adminPw && !window._svBasicFromGas) {
+    alert('⏳ 선생님 설정을 아직 불러오지 못했어요.\n인터넷 연결을 확인하고 잠시 뒤 다시 제출해 주세요.');
+    fetchNoticeSettingsFromGas();
+    return;
+  }
+
   // 탭별 submit key (자율/진로/행발은 각각 독립)
-  const submitKey = 'adum_submitted_' + grade + '_' + ban + '_' + num + '_' + name + '_' + tabLabel;
+  // ★ 수학은 학기·교과까지 구분 → 1학기에 낸 기록 때문에 2학기에 '덮어써져요' 팝업이 뜨지 않게
+  const submitKey = 'adum_submitted_' + grade + '_' + ban + '_' + num + '_' + name + '_' + tabLabel + (tabLabel === '수학' ? '_' + svMathTermTag() : '');
   const alreadySubmitted = localStorage.getItem(submitKey);
   if (alreadySubmitted) {
     showResubmitConfirm(name, () => doSubmitSection(tabLabel, name, grade, ban, num, gasUrl, submitKey));
@@ -2576,6 +2586,40 @@ function getSheetName() {
     const semester = s.semester || '1학기';
     return '아듬_생기부_' + year + '학년도_' + grade + '_' + semester;
   } catch(e) { return '설문제출'; }
+}
+
+// ★ 수학 교과 학기·교과 표시 (예: '2학기_공통수학2') — 1학기 공통수학1 ↔ 2학기 공통수학2 기록이 섞이지 않게
+function svMathTermTag() {
+  try {
+    const s = JSON.parse(localStorage.getItem('adum_basic_settings') || '{}');
+    return (s.semester || '1학기') + '_' + (s.math || '');
+  } catch(e) { return '1학기_'; }
+}
+// ★ 학기·교과가 바뀌었으면: 이 폰에 남은 이전 학기 수학 답(화면 + 임시저장)만 비움. 학급·동아리 답은 그대로.
+function svResetMathDraftIfTermChanged() {
+  const cur  = svMathTermTag();
+  const prev = localStorage.getItem('adum_draft_math_term');
+  localStorage.setItem('adum_draft_math_term', cur);
+  if (prev === null || prev === cur) return;
+  // 화면의 수학 입력칸 비우기
+  document.querySelectorAll('[id^="math_form_"]').forEach(el => {
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = false;
+    else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.value = '';
+  });
+  document.querySelectorAll('input[type="radio"][name^="math_form_"]').forEach(el => { el.checked = false; });
+  // 임시저장에서 수학 문항 답만 지우기 (다른 폼과 제목이 같은 문항은 건드리지 않음)
+  try {
+    const d = JSON.parse(localStorage.getItem('adum_form_draft') || 'null');
+    if (!d) return;
+    const mathLabels = new Set(), otherLabels = new Set();
+    Object.entries(questionLabelMap).forEach(([id, lbl]) => {
+      const set = id.indexOf('math_form_') === 0 ? mathLabels : otherLabels;
+      set.add(lbl); set.add(String(lbl).replace(/_\d+$/, ''));
+    });
+    mathLabels.forEach(lbl => { if (!otherLabels.has(lbl)) delete d[lbl]; });
+    Object.keys(d).forEach(k => { if (k.indexOf('math_form_') === 0) delete d[k]; });
+    localStorage.setItem('adum_form_draft', JSON.stringify(d));
+  } catch(e) {}
 }
 
 function getGasUrl() {
@@ -3028,12 +3072,14 @@ window.addEventListener('load', () => {
         if (allDone) localStorage.removeItem('adum_form_draft');
       } else {
         // 수학·동아리 — cat 자체가 탭명
-        if (localStorage.getItem(base + '_' + cat)) {
+        if (localStorage.getItem(base + '_' + cat + (cat === '수학' ? '_' + svMathTermTag() : ''))) {
           localStorage.removeItem('adum_form_draft');
         }
       }
     } catch(e) {}
   })();
+
+  if (localStorage.getItem('adum_draft_math_term') === null) localStorage.setItem('adum_draft_math_term', svMathTermTag()); // ★ 이 폰의 현재 학기·교과 기록
 
   loadDraft();
   initDashboard();
