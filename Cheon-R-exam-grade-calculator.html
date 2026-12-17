@@ -1694,10 +1694,19 @@
 
   // ---------- 다운로드 (공통) ----------
   function toSheetData(rows){
-    return rows.map(r=>({
+    const base = rows.map(r=>({
       '반': r.classNo, '번호': r.no, '학번': r.studentId, '이름': r.name,
       '점수': r.score, '등수': r.rank, '백분위(%)': r.percentile, '등급': r.grade
     }));
+    // 성취도: 분할점수 파일이 있으면 열 추가 (수행평가는 등급 열 대신 성취도)
+    const cuts = achCutsFor(currentTab);
+    if(!cuts) return base;
+    return base.map((o, i)=>{
+      const out = Object.assign({}, o);
+      if(currentTab === 'performance') delete out['등급'];
+      out['성취도'] = achLevel(rows[i].score, cuts);
+      return out;
+    });
   }
 
   function fileLabel(){
