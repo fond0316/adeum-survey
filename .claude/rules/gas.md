@@ -34,6 +34,9 @@ paths:
 - `.clasprc.json`(clasp 로그인 정보)은 절대 커밋 금지 (`.gitignore` 처리됨).
 - clasp 로그인 계정: 아듬샘 개인 계정
 
+## GAS 프로젝트 제목 (2026-12-17 아듬샘 ㅇㅋ · 💡#16)
+- 새 GAS 프로젝트 제목은 **앱 HTML 파일명에서 `.html`을 뺀 이름과 똑같이** 한다. 예: `Cheon-R-class-board.html` → GAS 제목 `Cheon-R-class-board`. 아듬샘께 묻지 않는다.
+
 ## clasp 등록 앱 목록
 | 앱 | HTML | GAS 폴더 | 스크립트 ID | 웹앱 배포 ID (수정 배포용) |
 |---|---|---|---|---|
