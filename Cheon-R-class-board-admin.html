@@ -7961,12 +7961,49 @@ document.addEventListener('paste', ev => {
   if (!apEd || apEd.mode === 'edit') return;
   const box = $('apEdBox'); if (!box || box.style.display === 'none' || !box.offsetParent) return;
   if (ev.target && ev.target.id === 'apPaste') return;   // 머리줄 붙여넣기 칸은 글자만
+  if (ev.target && ev.target.closest && ev.target.closest('input,textarea') && ((ev.clipboardData && ev.clipboardData.getData('text/plain')) || '').trim()) return;   // 엑셀 칸 복사처럼 글자도 같이 있으면 글자로
   const f = [...((ev.clipboardData && ev.clipboardData.files) || [])].filter(x => /^image\//.test(x.type));
   if (!f.length) return;
   ev.preventDefault();
   if (apPhList().length >= AP_PH_MAX){ msg('apPhMsg', '사진은 ' + AP_PH_MAX + '장까지예요.'); return; }
   apPhAdd(f.map((x, i) => new File([x], '캡처' + (i + 1) + '.png', { type:x.type })));
 });
+
+/* ---------- ✏️ 공지 쓰기: 캡처 Ctrl+V · 사진 끌어다 놓기 → 📷 사진 첨부 ---------- */
+(function(){
+  const sec = $('tab-write'); if (!sec || !$('photoIn')) return;
+  const visible = () => !!sec.offsetParent;
+  const imgs = list => [...(list || [])].filter(x => /^image\//.test(x.type));
+  const give = files => onPhotos({ files, set value(v){} });   // 📷 사진 선택으로 고른 것과 똑같이 올려요
+  // 붙여넣기: 그림만 있으면 사진으로, 글자도 같이 있으면(엑셀 칸 복사 등) 원래대로 글자로
+  document.addEventListener('paste', ev => {
+    if (!visible()) return;
+    const cd = ev.clipboardData; if (!cd) return;
+    const f = imgs(cd.files); if (!f.length) return;
+    if ((cd.getData('text/plain') || '').trim()) return;
+    ev.preventDefault(); ev.stopImmediatePropagation();
+    give(f.map((x, i) => new File([x], '캡처' + (i + 1) + '.png', { type:x.type })));
+  }, true);
+  // 끌어다 놓기: 공지 쓰기 화면 아무 데나 사진 파일을 놓으면 첨부
+  const row = $('photoBtn').closest('.row');
+  sec.addEventListener('dragover', ev => {
+    if (![...(ev.dataTransfer && ev.dataTransfer.types || [])].includes('Files')) return;
+    ev.preventDefault(); if (row) row.classList.add('ph-drop-on');
+  });
+  sec.addEventListener('dragleave', ev => { if (row && !sec.contains(ev.relatedTarget)) row.classList.remove('ph-drop-on'); });
+  sec.addEventListener('drop', ev => {
+    if (row) row.classList.remove('ph-drop-on');
+    const f = imgs(ev.dataTransfer && ev.dataTransfer.files); if (!f.length) return;
+    ev.preventDefault(); ev.stopPropagation();
+    give(f);
+  }, true);
+  // 안내 한 줄
+  const hint = row && row.nextElementSibling;
+  if (hint && hint.classList.contains('hint')) hint.insertAdjacentHTML('beforeend', '<br>✂️ <b>캡처</b>: 화면을 캡처하고 공지 쓰는 화면에서 <b>Ctrl+V</b> 하면 사진으로 들어가요. 사진 파일을 끌어다 놓아도 돼요.');
+  const st = document.createElement('style');
+  st.textContent = '.ph-drop-on{outline:2px dashed var(--main-d);outline-offset:4px;border-radius:12px;background:#F1EEFB}';
+  document.head.appendChild(st);
+})();
 </script>
 </body>
 </html>
