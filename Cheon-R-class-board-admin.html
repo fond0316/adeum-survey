@@ -7300,7 +7300,19 @@ window.XLC = (function(){
     });
     let out = new XMLSerializer().serializeToString(doc);
     if (!/^<\?xml/.test(out)) out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n' + out;
-    return zip(list.map(x => x.name === path ? { name: x.name, data: te.encode(out) } : x));
+    // 합계 같은 수식이 열 때 다시 계산되게
+    const wbEnt = list.find(x => x.name === 'xl/workbook.xml');
+    let wbOut = null;
+    if (wbEnt){
+      let wb = td.decode(await entryBytes(wbEnt));
+      if (/<calcPr\b/.test(wb)) wb = wb.replace(/<calcPr\b([^>]*?)(\/?)>/, (m0, a, sl) => '<calcPr' + a.replace(/\s+fullCalcOnLoad="[^"]*"/, '') + ' fullCalcOnLoad="1"' + sl + '>');
+      else {
+        const mm = wb.match(/<(?:\w+:)?(?:oleSize|customWorkbookViews|pivotCaches|smartTagPr|smartTagTypes|webPublishing|fileRecoveryPr|webPublishObjects|extLst)\b|<\/(?:\w+:)?workbook>/);
+        if (mm){ const pre = (wb.match(/<(\w+:)?workbook\b/) || [])[1] || ''; wb = wb.slice(0, mm.index) + '<' + pre + 'calcPr fullCalcOnLoad="1"/>' + wb.slice(mm.index); }
+      }
+      wbOut = te.encode(wb);
+    }
+    return zip(list.map(x => x.name === path ? { name: x.name, data: te.encode(out) } : (wbOut && x.name === 'xl/workbook.xml') ? { name: x.name, data: wbOut } : x));
   }
 
   /* --- 새 엑셀 만들기 --- */
@@ -7692,9 +7704,9 @@ function apXlHtml(){
   }
   const d = e.det, used = d.cols.filter(c => c.use);
   const sheets = e.xl && e.xl.sheets.length > 1 ? `<label class="f">시트</label><select onchange="apXlSheet(+this.value)" style="min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;background:#fff">${e.xl.sheets.map((s, i) => `<option value="${i}" ${i === e.sheetIdx ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : '';
-  const kindTxt = used.length >= 2 ? `☑️ <b>여러 칸 체크</b> ${used.length}칸 — 고른 칸에 O를 적어요`
-    : used.length === 1 ? `🙋 <b>신청 / 안 함</b> — 신청한 학생 줄의 <b>${esc(used[0].col)}열</b>에 O를 적어요`
-    : d.rosterN ? `<span class="ap-warn">⚠️ 명단이 미리 들어 있는데 O를 적을 칸이 없어요. 아래에서 칸을 하나 이상 골라 주세요.</span>`
+  const kindTxt = used.length >= 2 ? `☑️ <b>여러 칸 체크</b> ${used.length}칸 — 고른 칸에 1, 안 고른 칸에 0을 적어요 (합계가 돼요)`
+    : used.length === 1 ? `🙋 <b>신청 / 안 함</b> — 신청한 학생 줄의 <b>${esc(used[0].col)}열</b>에 신청 1, 안 함 0을 적어요`
+    : d.rosterN ? `<span class="ap-warn">⚠️ 명단이 미리 들어 있는데 1·0을 적을 칸이 없어요. 아래에서 칸을 하나 이상 골라 주세요.</span>`
     : `🙋 <b>신청 / 안 함</b> — 신청한 학생만 ${d.start}행부터 차례로 채워요`;
   return top + sheets + `
     <div class="ap-read">✅ <b>이렇게 읽었어요</b> (시트 "${esc(d.sheet)}")<br>
@@ -7757,7 +7769,7 @@ async function apSave(btn){
   if (e.how === 'xl'){
     if (e.det){
       const used = e.det.cols.filter(c => c.use);
-      if (!used.length && e.det.rosterN){ msg('apEdMsg', '명단이 들어 있는 양식이라 O를 적을 칸을 하나 이상 골라 주세요.'); return; }
+      if (!used.length && e.det.rosterN){ msg('apEdMsg', '명단이 들어 있는 양식이라 1·0을 적을 칸을 하나 이상 골라 주세요.'); return; }
       if (used.length > 12){ msg('apEdMsg', '칸은 최대 12개까지예요. 체크를 줄여 주세요.'); return; }
       kind = used.length >= 2 ? 'multi' : 'yn';
       items = kind === 'multi' ? used.map(c => c.label.trim() || c.col + '열') : [];
@@ -7838,22 +7850,24 @@ async function apDownload(btn){
         return (m.c || []).filter((c, i) => set.includes(i));
       };
       const hasCols = !!(m.y || (m.c && m.c.length));
+      const allCols = m.y ? [m.y] : (m.c || []);
+      const mark = (r, x) => { if (!x) return; const on = marks(x); allCols.forEach(c => put(r, c, on.includes(c) ? '1' : '0')); };   // 응답한 학생: 고른 칸 1, 안 고른 칸 0 (엑셀에서 합계가 돼요)
       if (!hasCols){   // 칸 없는 양식 = 신청자만 차례로
         applicants.forEach((x, i) => { const r = d.start + i; if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(i + 1)); put(r, d.sidC, x.sid); put(r, d.nameC, x.name); });
       } else {
         const respMap = {}; g.resp.forEach(x => respMap[x.sid] = x);
         let next = d.rosterN ? d.lastR + 1 : d.start, seq = 0;
         if (d.rosterN){
-          Object.keys(d.roster).forEach(sid => marks(respMap[sid]).forEach(c => put(d.roster[sid], c, 'O')));
+          Object.keys(d.roster).forEach(sid => mark(d.roster[sid], respMap[sid]));
           g.resp.filter(x => !(x.sid in d.roster) && marks(x).length).sort(apSort).forEach(x => {   // 양식에 없는 학생은 맨 아래에
-            const r = next++; put(r, d.sidC, x.sid); put(r, d.nameC, x.name); marks(x).forEach(c => put(r, c, 'O'));
+            const r = next++; put(r, d.sidC, x.sid); put(r, d.nameC, x.name); mark(r, x);
           });
         } else {
           const all = apData.students.slice(); g.resp.forEach(x => { if (!all.some(st => st.sid === x.sid)) all.push({ sid:x.sid, name:x.name }); });
           all.sort(apSort).forEach(st => {
             const r = next++; seq++;
             if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(seq));
-            put(r, d.sidC, st.sid); put(r, d.nameC, st.name); marks(respMap[st.sid]).forEach(c => put(r, c, 'O'));
+            put(r, d.sidC, st.sid); put(r, d.nameC, st.name); mark(r, respMap[st.sid]);
           });
         }
       }
@@ -7866,7 +7880,7 @@ async function apDownload(btn){
     } else {
       blob = await XLC.build([{ name:'응답', head:['학번', '이름', ...g.items, '응답 시각'], rows:apData.students.map(st => {
         const x = s.map[st.sid], set = new Set(x ? String(x.v).split(',').filter(v => v !== '').map(Number) : []);
-        return [st.sid, st.name, ...g.items.map((t, i) => set.has(i) ? 'O' : ''), x ? apStamp(x.at) : '미응답'];
+        return [st.sid, st.name, ...g.items.map((t, i) => !x ? '' : set.has(i) ? 1 : 0), x ? apStamp(x.at) : '미응답'];
       }) }]);
     }
     apSaveBlob(blob, fname);
