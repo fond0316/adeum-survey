@@ -7714,7 +7714,7 @@ function apXlHtml(){
       · 명단: ${d.rosterN ? `<b>${d.rosterN}명</b>이 미리 들어 있어요 → 학번이 같은 줄에 적어요` : '비어 있어요 → 우리 반 명단(학번 순)으로 채워요'}<br>
       · 받을 방식: ${kindTxt}</div>
     ${d.cols.length ? `<div class="ap-tw" style="max-height:none"><table class="ap-tbl"><tr><th>쓰기</th><th>열</th><th style="text-align:left">학생 화면에 보일 칸 이름</th><th>비고</th></tr>
-      ${d.cols.map((c, i) => `<tr><td><input type="checkbox" ${c.use ? 'checked' : ''} onchange="apEd.det.cols[${i}].use=this.checked;apRenderEd()"></td><td>${esc(c.col)}</td>
+      ${d.cols.map((c, i) => `<tr><td><input type="checkbox" ${c.use ? 'checked' : ''} onchange="apColUse(${i},this)"></td><td>${esc(c.col)}</td>
         <td><input type="text" maxlength="60" value="${esc(c.label)}" oninput="apEd.det.cols[${i}].label=this.value"></td><td class="n">${esc(c.why)}</td></tr>`).join('')}</table></div>
       <p class="hint" style="margin-top:6px">체크를 빼면 그 열은 응답 칸으로 안 써요. 칸 이름은 학생 화면에만 보이고, 엑셀 머리줄은 원래대로 남아요.</p>` : ''}`;
 }
@@ -7743,6 +7743,11 @@ function apXlSheet(i){
   apEd.det = d.ok ? d : null;
   apRenderEd();
   if (!d.ok) msg('apXlMsg', d.error);
+}
+function apColUse(i, el){   // 다른 표·값이 든 칸을 응답 칸으로 켤 때는 한 번 더 확인
+  const c = apEd && apEd.det && apEd.det.cols[i]; if (!c) return;
+  if (el.checked && c.why && !confirm(`${c.col}열 "${c.label}" — ${c.why}.\n\n응답 칸으로 켜면 반 전체 명단을 채우고 이 열에 1/0을 적어요. (이 열에 원래 있던 값은 덮여요)\n그래도 켤까요?`)){ el.checked = false; return; }
+  c.use = el.checked; apRenderEd();
 }
 function apXlMap(d){ const used = d.cols.filter(c => c.use); return { p:d.path, s:d.sheet, c:used.length >= 2 ? used.map(c => c.c) : [], y:used.length === 1 ? used[0].c : 0 }; }
 async function apUploadTpl(buf, box){
