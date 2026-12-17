@@ -11,7 +11,7 @@
   | 앱 | 폴더 | 스크립트 ID | 배포 ID |
   |---|---|---|---|
   | 수학여행 원정대 | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | @7 `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` |
-  | 사용자 등록부(공용) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | @23 `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
+  | 사용자 등록부(공용) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | @28 `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
   | ACTIVITY CHECK | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | @22 `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` |
   | 학년부보드 | `gas/grade-board/` | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | @1 `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` |
   | CLASS BOARD | `gas/class-board/` | `13fg8qOKdL7SKBOVDSeePoQGwzio_iGjoOyyKzkIjB_LyNeioA4ZNW1uC` | @28 `AKfycbzERKwAKTMf0pczTMmSpj2-jf905cyUQVKA6WoukJ6M5mmEdULhlPHCQ7H3NVzAcuVe` (2026-12-17 등록, v10 수정 배포) |
