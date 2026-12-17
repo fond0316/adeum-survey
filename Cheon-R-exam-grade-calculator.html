@@ -261,6 +261,7 @@
     </div>
     <input type="file" id="bulkInput" accept=".xlsx,.xls" multiple>
     <div class="bulk-sum" id="bulkSum"></div>
+    <div class="bulk-sum" id="bulkStatus" style="border-top:1px dashed var(--border);padding-top:10px;"></div>
   </div>
 
   <div class="tabbar" id="tabBar"></div>
@@ -1127,7 +1128,7 @@
       store.performance = newExamStore();
       if(keepFiles) store.performance.uploadedFiles = keepFiles;
       const m0 = parsed[0].wide.meta;
-      store.performance.examMeta = { grade: m0.grade, examName: `수행평가 ${need}개 영역 합산`, subject: m0.subject, fullMark: String(total) };
+      store.performance.examMeta = { grade: m0.grade, examName: `수행평가 ${need}개 영역 합산`, subject: m0.subject, fullMark: String(total), areas: parsed.map(p=> ({ name: p.x.cls.area || p.x.file.name, max: p.x.cls.areaMax })) };
       store.performance.fullMark = total;
       store.performance.students = rows;
       store.performance.results = computeRanks(rows);
@@ -1165,6 +1166,7 @@
       uploadWarn.innerHTML = msgs.map(function(m){ return '<div class="warn">' + m + '</div>'; }).join('');
       return;
     }
+    if(combinedStore.results.length){ combinedStore.results = []; msgs.push('ℹ️ 수행평가가 새로 계산돼서 예전 학기말 종합 결과는 지웠어요. 학기말 탭에서 다시 계산해 주세요.'); }
     resultTitle.textContent = '2️⃣ 수행평가 계산 결과 (전체 학년 통합 기준)';
     renderResults();
     renderDownloadButtons();
@@ -1172,9 +1174,38 @@
     downloadCard.style.display = 'block';
     renderTabBar();
     saveToStorage();
+    renderBulkStatus();
     uploadWarn.innerHTML = '<div class="metabanner">' + okLines.join('<br>') + '</div>' + msgs.map(function(m){ return '<div class="warn">' + m + '</div>'; }).join('');
     resultCard.scrollIntoView({behavior:'smooth'});
   }, true);
+
+  // ---------- 지금 들어가 있는 자료 현황 (한 번에 올리기 칸 아래, 항상 표시) ----------
+  function renderBulkStatus(){
+    const el = document.getElementById('bulkStatus');
+    if(!el) return;
+    const lines = [];
+    [['midterm','중간고사'],['final','기말고사'],['performance','수행평가']].forEach(function(p){
+      const st = store[p[0]], m = st.examMeta || {};
+      if(!st.results || st.results.length === 0){ lines.push('<div class="no">⬜ ' + p[1] + ': 아직 없음</div>'); return; }
+      let t = '✅ ' + p[1] + ': ' + st.results.length + '명 · ' + escHtml(achCore(m.subject) || '과목 미확인') + ' · 만점 ' + st.fullMark;
+      if(p[0] === 'performance'){
+        if(m.areas && m.areas.length){
+          t += '<br>&nbsp;&nbsp;&nbsp;영역 ' + m.areas.length + '개 합산: ' + m.areas.map(function(a){ return escHtml(a.name) + '(' + (a.max || '?') + ')'; }).join(' + ');
+        } else {
+          lines.push('<div class="no">⚠️ ' + p[1] + ': ' + st.results.length + '명 · 영역 합산 기능이 생기기 전에 계산된 결과라 <b>영역 하나만 들어가 있을 수 있어요.</b> 수행평가 일람표들을 위 칸에 다시 끌어다 놓아 주세요.</div>');
+          return;
+        }
+      }
+      lines.push('<div class="ok">' + t + '</div>');
+    });
+    lines.push(combinedStore.results && combinedStore.results.length ? '<div class="ok">✅ 학기말 종합: ' + combinedStore.results.length + '명</div>' : '<div class="no">⬜ 학기말 종합: 아직 계산 전 (학기말 탭에서 반영비율 입력 후 계산)</div>');
+    const kinds = [['midterm','중간'],['final','기말'],['performance','수행'],['combined','학기말']];
+    const have = kinds.filter(function(k){ return achCutsFor(k[0]); }).map(function(k){ return k[1]; });
+    const anyCuts = kinds.some(function(k){ return Object.keys(achCuts[k[0]] || {}).length > 0; });
+    lines.push(have.length ? '<div class="ok">✅ 성취도 분할점수: ' + have.join(' · ') + (have.length < 4 ? ' <span style="font-weight:400;">(없는 것: ' + kinds.filter(function(k){ return have.indexOf(k[1]) < 0; }).map(function(k){ return k[1]; }).join(' · ') + ')</span>' : '') + '</div>'
+      : '<div class="no">⬜ 성취도 분할점수: ' + (anyCuts ? '올렸지만 이 과목(' + escHtml(achCore((achMeta()||{}).subject) || '?') + ') 행을 못 찾았어요' : '아직 없음') + '</div>');
+    el.innerHTML = '<b>📋 지금 들어가 있는 자료</b><br>' + lines.join('');
+  }
 
   async function bulkHandle(fileList){
     const files = Array.from(fileList || []);
@@ -1253,10 +1284,13 @@
 
     if(found.performance.length > 0) bulkCalcPerformance(found.performance, msgs, okLines);
 
+    // 시험 점수가 새로 들어오면 예전 학기말 종합 결과는 맞지 않으니 비움 (다시 계산하도록)
+    if(okLines.some(function(l){ return /^✅ (중간고사|기말고사|수행평가):/.test(l); }) && combinedStore.results.length){ combinedStore.results = []; msgs.push('ℹ️ 점수가 새로 들어와서 예전 학기말 종합 결과는 지웠어요. 학기말 탭에서 다시 계산해 주세요.'); }
     renderCombineStatus();
     switchTab(savedTab);
     saveToStorage();
     const tip = okLines.length ? '<br>👉 위쪽 탭을 눌러 결과를 확인하고, <b>학기말(종합)</b> 탭에서 반영비율을 정하면 돼요.' : '';
+    renderBulkStatus();
     bulkSum.innerHTML = (fileLines.length ? `<div style="margin-bottom:8px;"><b>📂 올린 파일 ${read.length}개</b><br>` + fileLines.join('<br>') + '</div>' : '') + okLines.map(l=>`<div class="ok">${l}</div>`).join('') + msgs.map(m=>`<div class="no">${m}</div>`).join('') + tip;
   }
 
@@ -1753,6 +1787,8 @@
   loadFromStorage();
   renderTabBar();
   switchTab('midterm');
+  renderBulkStatus();
+  ['clearStorageBtn','resetBtn','calcBtn','combineBtn'].forEach(function(id){ const b = document.getElementById(id); if(b) b.addEventListener('click', function(){ setTimeout(renderBulkStatus, 50); }); });
 })();
 </script>
 <script>
