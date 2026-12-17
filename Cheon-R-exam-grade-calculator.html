@@ -261,7 +261,7 @@
     </div>
     <input type="file" id="bulkInput" accept=".xlsx,.xls" multiple>
     <div class="bulk-sum" id="bulkSum"></div>
-    <div class="bulk-sum" id="bulkStatus" style="border-top:1px dashed var(--border);padding-top:10px;"></div>
+    <div class="bulk-sum" id="bulkStatus" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#F7F5FC;font-size:14px;line-height:1.9;"></div>
   </div>
 
   <div class="tabbar" id="tabBar"></div>
@@ -1291,7 +1291,14 @@
     saveToStorage();
     const tip = okLines.length ? '<br>👉 위쪽 탭을 눌러 결과를 확인하고, <b>학기말(종합)</b> 탭에서 반영비율을 정하면 돼요.' : '';
     renderBulkStatus();
-    bulkSum.innerHTML = (fileLines.length ? `<div style="margin-bottom:8px;"><b>📂 올린 파일 ${read.length}개</b><br>` + fileLines.join('<br>') + '</div>' : '') + okLines.map(l=>`<div class="ok">${l}</div>`).join('') + msgs.map(m=>`<div class="no">${m}</div>`).join('') + tip;
+    // 경고(⚠️)만 바로 보이고, 나머지 처리 기록은 접어 둠 → 아래 현황판이 주인공
+    const warnOnly = msgs.filter(m=> m.indexOf('⚠️') === 0);
+    const infoOnly = msgs.filter(m=> m.indexOf('⚠️') !== 0);
+    const failCnt = fileLines.filter(l=> l.indexOf('❌') >= 0).length;
+    const head = `📂 방금 올린 파일 ${read.length}개 처리 완료` + (failCnt ? ` · <span style="color:#b45309;">인식 못한 파일 ${failCnt}개</span>` : '');
+    const detail = (fileLines.length ? `<div style="margin:6px 0;">` + fileLines.join('<br>') + '</div>' : '') + okLines.map(l=>`<div class="ok">${l}</div>`).join('') + infoOnly.map(m=>`<div class="no">${m}</div>`).join('');
+    bulkSum.innerHTML = warnOnly.map(m=>`<div class="no" style="font-weight:600;">${m}</div>`).join('') +
+      `<details style="font-size:12.5px;"><summary style="cursor:pointer;font-weight:600;color:var(--main-dark);">${head} <span style="font-weight:400;color:var(--sub);">▸ 자세히</span></summary>${detail}</details>`;
   }
 
   // ---------- 학기말(종합) 반영비율 ----------
@@ -1596,10 +1603,14 @@
     if(currentTab === 'combined'){
       [['midterm','중간고사'],['final','기말고사'],['performance','수행평가']].forEach(function(p){
         const st = store[p[0]];
-        if(p[0] === 'performance' && achCutsFor('performance')) return;
+        if(p[0] === 'performance' && achCutsFor('performance')){
+          if(st.results && st.results.length > 0){ const pc = achCutsFor('performance'); const pl = achLetters(pc); cols.push({ label: '수행평가 (만점 ' + st.fullMark + ')', note: '등급 없이 성취도로 봐요 · ' + pc.map(function(c, i){ return pl[i] + ' ' + c + '↑'; }).join(' · ') }); }
+          return;
+        }
         if(st.results && st.results.length > 0) cols.push({ label: p[1] + ' (만점 ' + st.fullMark + ')', results: st.results });
       });
-      cols.push({ label: '학기말 종합 (100점 환산)', results: combinedStore.results });
+      const cw = combinedStore.weights;
+      cols.push({ label: '학기말 종합 (100점 환산)', sub: '중간 ' + cw.midterm + '% + 기말 ' + cw.final + '% + 수행 ' + cw.performance + '% 반영', results: combinedStore.results });
     } else {
       const st = store[currentTab];
       cols.push({ label: TABS.find(function(t){ return t.id === currentTab; }).label + ' (만점 ' + st.fullMark + ')', results: st.results });
@@ -1607,13 +1618,14 @@
     const grades = [1,2,3,4,5];
     const head = '<tr><th style="cursor:default;">영역 <span style="font-weight:400;font-size:11px;">(점수 이상)</span></th>' + grades.map(function(g){ return '<th style="cursor:default;"><span class="badge g' + g + '">' + g + '등급</span></th>'; }).join('') + '</tr>';
     const body = cols.map(function(c){
+      if(c.note) return '<tr><td style="white-space:nowrap;"><b>' + escHtml(c.label) + '</b></td><td colspan="5" style="color:var(--sub);font-size:12px;">' + escHtml(c.note) + '</td></tr>';
       const tds = grades.map(function(g){
         const sc = (c.results || []).filter(function(r){ return r.grade === g; }).map(function(r){ return r.score; });
         if(sc.length === 0) return '<td style="color:var(--sub);">-</td>';
         const mn = Math.min.apply(null, sc), mx = Math.max.apply(null, sc);
         return '<td title="' + mn + '~' + mx + '점 · ' + sc.length + '명"><b>' + mn + '</b><br><span style="font-size:11px;color:var(--sub);">' + sc.length + '명</span></td>';
       }).join('');
-      return '<tr><td style="white-space:nowrap;"><b>' + escHtml(c.label) + '</b></td>' + tds + '</tr>';
+      return '<tr><td style="white-space:nowrap;"><b>' + escHtml(c.label) + '</b>' + (c.sub ? '<br><span style="font-size:11px;color:var(--sub);font-weight:400;">' + escHtml(c.sub) + '</span>' : '') + '</td>' + tds + '</tr>';
     }).join('');
     box.innerHTML = '<div class="tablewrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
       '<div style="font-size:11.5px;color:var(--sub);margin-top:6px;">등급컷 = 그 등급을 받은 학생 중 가장 낮은 점수예요. 동점자는 같은 등급이라 컷이 정확한 경계와 약간 다를 수 있어요.</div>';
@@ -1634,7 +1646,8 @@
       }
     });
     if(combinedStore.results && combinedStore.results.length > 0){
-      rows.push({ label: '학기말 종합', sub: '100점 환산', results: combinedStore.results });
+      const pw = combinedStore.weights;
+      rows.push({ label: '학기말 종합', sub: '중간 ' + pw.midterm + '% + 기말 ' + pw.final + '% + 수행 ' + pw.performance + '% → 100점 환산', results: combinedStore.results });
     }
     // 성취도 분할점수 표 (분할점수 파일을 올렸을 때만)
     const achRows = [['midterm','중간고사'],['final','기말고사'],['performance','수행평가'],['combined','학기말 종합']].map(function(p){
