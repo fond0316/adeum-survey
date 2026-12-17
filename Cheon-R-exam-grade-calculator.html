@@ -1408,15 +1408,15 @@
       cols.push({ label: TABS.find(function(t){ return t.id === currentTab; }).label + ' (만점 ' + st.fullMark + ')', results: st.results });
     }
     const grades = [1,2,3,4,5];
-    const head = '<tr><th style="cursor:default;">등급</th>' + cols.map(function(c){ return '<th style="cursor:default;">' + escHtml(c.label) + '</th>'; }).join('') + '</tr>';
-    const body = grades.map(function(g){
-      const tds = cols.map(function(c){
+    const head = '<tr><th style="cursor:default;">영역 <span style="font-weight:400;font-size:11px;">(점수 이상)</span></th>' + grades.map(function(g){ return '<th style="cursor:default;"><span class="badge g' + g + '">' + g + '등급</span></th>'; }).join('') + '</tr>';
+    const body = cols.map(function(c){
+      const tds = grades.map(function(g){
         const sc = (c.results || []).filter(function(r){ return r.grade === g; }).map(function(r){ return r.score; });
         if(sc.length === 0) return '<td style="color:var(--sub);">-</td>';
         const mn = Math.min.apply(null, sc), mx = Math.max.apply(null, sc);
-        return '<td><b>' + mn + '</b>점 이상<br><span style="font-size:11px;color:var(--sub);">(' + mn + '~' + mx + ' · ' + sc.length + '명)</span></td>';
+        return '<td title="' + mn + '~' + mx + '점 · ' + sc.length + '명"><b>' + mn + '</b><br><span style="font-size:11px;color:var(--sub);">' + sc.length + '명</span></td>';
       }).join('');
-      return '<tr><td><span class="badge g' + g + '">' + g + '등급</span></td>' + tds + '</tr>';
+      return '<tr><td style="white-space:nowrap;"><b>' + escHtml(c.label) + '</b></td>' + tds + '</tr>';
     }).join('');
     box.innerHTML = '<div class="tablewrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
       '<div style="font-size:11.5px;color:var(--sub);margin-top:6px;">등급컷 = 그 등급을 받은 학생 중 가장 낮은 점수예요. 동점자는 같은 등급이라 컷이 정확한 경계와 약간 다를 수 있어요.</div>';
