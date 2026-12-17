@@ -7190,17 +7190,30 @@ window.XLC = (function(){
       if (!nameC && isKey(v, NAME)) nameC = c;
       if (!seqC && isKey(v, SEQ)) seqC = c;
     }
+    // 학번 칸이 없고 '반'·'번호'가 따로 있으면 → 반·번호로 학생을 찾아요 (번호는 순번이 아니라 학생 번호)
+    let classC = 0, numC = 0, gradeC = 0;
+    if (!sidC){
+      for (let c = 1; c <= sh.maxC; c++){
+        const v = get(top, c);
+        if (!classC && isKey(v, ['반'])) classC = c;
+        if (!numC && isKey(v, ['번호', '번'])) numC = c;
+        if (!gradeC && isKey(v, ['학년'])) gradeC = c;
+      }
+      if (classC && numC){
+        if (seqC === numC){ seqC = 0; for (let c = 1; c <= sh.maxC; c++) if (c !== numC && isKey(get(top, c), SEQ.filter(k => k !== '번호'))){ seqC = c; break; } }
+      } else { classC = 0; numC = 0; gradeC = 0; }
+    }
     let bot = top;
-    [sidC, nameC, seqC].filter(Boolean).forEach(c => { const m = mergeAt(top, c); if (m) bot = Math.max(bot, m.r2); });
+    [sidC, nameC, seqC, classC, numC, gradeC].filter(Boolean).forEach(c => { const m = mergeAt(top, c); if (m) bot = Math.max(bot, m.r2); });
     // 학번·이름 칸이 병합이 아니어도, 바로 아래 줄이 '작은 머리'(글자만 있고 학번·이름 칸은 빈 줄)면 머리에 넣어요
     for (let g = 0; g < 2; g++){
       const r = bot + 1; let any = false, num = false;
       for (let c = 1; c <= sh.maxC; c++){ const v = get(r, c); if (v){ any = true; if (isNum(v)) num = true; } }
-      const keyEmpty = [sidC, nameC].filter(Boolean).every(c => !get(r, c) || mergeAt(r, c));
+      const keyEmpty = [sidC, nameC, classC, numC].filter(Boolean).every(c => !get(r, c) || mergeAt(r, c));
       if (any && !num && keyEmpty) bot = r; else break;
     }
     const start = bot + 1;
-    const keyCols = [sidC, nameC, seqC].filter(Boolean);
+    const keyCols = [sidC, nameC, seqC, classC, numC, gradeC].filter(Boolean);
     const lastC = Math.max(sh.maxC, ...keyCols);
     const label = c => {
       const parts = [];
@@ -7232,9 +7245,13 @@ window.XLC = (function(){
     });
     const roster = {};
     if (sidC) for (let r = start; r <= lastR; r++){ const v = get(r, sidC); if (isNum(v)) roster[String(Math.round(Number(v)))] = r; }
-    return { ok:true, sheet: sh.name, path: sh.path, top, bot, start, sidC, nameC, seqC, cols,
+    if (classC) for (let r = start; r <= lastR; r++){   // 반·번호 양식: 열쇠는 '반2자리+번호2자리' (학번 끝 4자리와 같아요)
+      const a = get(r, classC), b = get(r, numC);
+      if (isNum(a) && isNum(b)) roster[String(Math.round(Number(a))).padStart(2, '0') + String(Math.round(Number(b))).padStart(2, '0')] = r;
+    }
+    return { ok:true, sheet: sh.name, path: sh.path, top, bot, start, sidC, nameC, seqC, classC, numC, gradeC, cols,
       roster, rosterN: Object.keys(roster).length, lastR,
-      keyText: [sidC && '학번(' + colName(sidC) + ')', nameC && '이름(' + colName(nameC) + ')', seqC && '순번(' + colName(seqC) + ')'].filter(Boolean).join(' · ') };
+      keyText: [sidC && '학번(' + colName(sidC) + ')', gradeC && '학년(' + colName(gradeC) + ')', classC && '반(' + colName(classC) + ')', numC && '번호(' + colName(numC) + ')', nameC && '이름(' + colName(nameC) + ')', seqC && '순번(' + colName(seqC) + ')'].filter(Boolean).join(' · ') };
   }
 
   /* --- 머리줄 붙여넣기(시트에서 복사한 글자) → 칸 목록 --- */
@@ -7445,10 +7462,11 @@ updateReqBadge = function(){
   let b = nav.querySelector('button[data-t="ap"]');
   if (!b){
     b = document.createElement('button'); b.dataset.t = 'ap'; b.setAttribute('onclick', "goTab('ap')"); b.textContent = '📝 신청';
-    const after = nav.querySelector('button[data-t="dm"]') || nav.querySelector('button[data-t="write"]');
-    if (after && after.nextSibling) nav.insertBefore(b, after.nextSibling); else nav.appendChild(b);
+    nav.appendChild(b);
     b.classList.toggle('on', curTab === 'ap');
   }
+  const w = nav.querySelector('button[data-t="write"]');   // 자리: ✏️ 공지 바로 다음 (쪽지보다 앞)
+  if (w && w.nextSibling !== b) nav.insertBefore(b, w.nextSibling);
 };
 function apMount(){
   const sec = document.createElement('section'); sec.id = 'tab-ap'; sec.className = 'hide';
@@ -7711,7 +7729,7 @@ function apXlHtml(){
   return top + sheets + `
     <div class="ap-read">✅ <b>이렇게 읽었어요</b> (시트 "${esc(d.sheet)}")<br>
       · 기준 칸: ${esc(d.keyText)} · 머리 ${d.top === d.bot ? d.top + '행' : d.top + '~' + d.bot + '행'} · 응답은 ${d.start}행부터<br>
-      · 명단: ${d.rosterN ? `<b>${d.rosterN}명</b>이 미리 들어 있어요 → 학번이 같은 줄에 적어요` : (used.length ? '비어 있어요 → 우리 반 명단(학번 순)으로 채워요' : '비어 있어요 → 신청한 학생만 채워요')}<br>
+      · 명단: ${d.rosterN ? `<b>${d.rosterN}명</b>이 미리 들어 있어요 → ${d.classC ? '반·번호가' : '학번이'} 같은 줄에 적어요` : (used.length ? '비어 있어요 → 우리 반 명단(학번 순)으로 채워요' : '비어 있어요 → 신청한 학생만 채워요')}<br>
       · 받을 방식: ${kindTxt}</div>
     ${d.cols.length ? `<div class="ap-tw" style="max-height:none"><table class="ap-tbl"><tr><th>쓰기</th><th>열</th><th style="text-align:left">학생 화면에 보일 칸 이름</th><th>비고</th></tr>
       ${d.cols.map((c, i) => `<tr><td><input type="checkbox" ${c.use ? 'checked' : ''} onchange="apColUse(${i},this)"></td><td>${esc(c.col)}</td>
@@ -7848,6 +7866,11 @@ async function apDownload(btn){
       const d = XLC.detect(sh); if (!d.ok) throw new Error(d.error);
       const get = (r, c) => sh.cells.get(r + ',' + c) || '';
       const W = [], put = (r, c, v) => { if (c) W.push({ r, c, v }); };
+      const kOf = sid => d.classC ? String(sid).slice(-4) : String(sid);   // 반·번호 양식이면 학번 끝 4자리(반·번호)로 찾아요
+      const putId = (r, sid) => {
+        put(r, d.sidC, sid); sid = String(sid);
+        if (d.classC){ put(r, d.gradeC, String(Number(sid.slice(0, -4)) || '')); put(r, d.classC, String(Number(sid.slice(-4, -2)))); put(r, d.numC, String(Number(sid.slice(-2)))); }
+      };
       const marks = x => {   // 이 학생 줄에 적을 O 칸들
         if (!x) return [];
         if (m.y) return x.v === 'Y' ? [m.y] : [];
@@ -7858,21 +7881,21 @@ async function apDownload(btn){
       const allCols = m.y ? [m.y] : (m.c || []);
       const mark = (r, x) => { if (!x) return; const on = marks(x); allCols.forEach(c => put(r, c, on.includes(c) ? '1' : '0')); };   // 응답한 학생: 고른 칸 1, 안 고른 칸 0 (엑셀에서 합계가 돼요)
       if (!hasCols){   // 칸 없는 양식 = 신청자만 차례로
-        applicants.forEach((x, i) => { const r = d.start + i; if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(i + 1)); put(r, d.sidC, x.sid); put(r, d.nameC, x.name); });
+        applicants.forEach((x, i) => { const r = d.start + i; if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(i + 1)); putId(r, x.sid); put(r, d.nameC, x.name); });
       } else {
-        const respMap = {}; g.resp.forEach(x => respMap[x.sid] = x);
+        const respMap = {}; g.resp.forEach(x => respMap[kOf(x.sid)] = x);
         let next = d.rosterN ? d.lastR + 1 : d.start, seq = 0;
         if (d.rosterN){
           Object.keys(d.roster).forEach(sid => mark(d.roster[sid], respMap[sid]));
-          g.resp.filter(x => !(x.sid in d.roster) && marks(x).length).sort(apSort).forEach(x => {   // 양식에 없는 학생은 맨 아래에
-            const r = next++; put(r, d.sidC, x.sid); put(r, d.nameC, x.name); mark(r, x);
+          g.resp.filter(x => !(kOf(x.sid) in d.roster) && marks(x).length).sort(apSort).forEach(x => {   // 양식에 없는 학생은 맨 아래에
+            const r = next++; putId(r, x.sid); put(r, d.nameC, x.name); mark(r, x);
           });
         } else {
           const all = apData.students.slice(); g.resp.forEach(x => { if (!all.some(st => st.sid === x.sid)) all.push({ sid:x.sid, name:x.name }); });
           all.sort(apSort).forEach(st => {
             const r = next++; seq++;
             if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(seq));
-            put(r, d.sidC, st.sid); put(r, d.nameC, st.name); mark(r, respMap[st.sid]);
+            putId(r, st.sid); put(r, d.nameC, st.name); mark(r, respMap[kOf(st.sid)]);
           });
         }
       }
