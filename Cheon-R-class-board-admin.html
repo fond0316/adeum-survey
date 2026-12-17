@@ -7367,6 +7367,14 @@ window.XLC = (function(){
 .ap-drop-i{flex:none;width:42px;height:42px;border-radius:12px;background:#EEEAF8;display:flex;align-items:center;justify-content:center;font-size:20px}
 .ap-drop-t{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;color:var(--main-d);word-break:break-all}
 .ap-drop-t small{font-size:12px;color:#8A86A0;font-weight:400}
+.ap-phs{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px}
+.ap-ph{position:relative;width:150px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.ap-ph img,.ap-ph-ld{display:block;width:100%;height:110px;object-fit:cover;background:#F4F2FA}
+.ap-ph-ld{display:flex;align-items:center;justify-content:center;font-size:24px}
+.ap-ph-st{display:block;font-size:12px;padding:5px 8px;color:#6B6880}
+.ap-ph-st.done{color:#2E7D32}.ap-ph-st.error{color:#A32D2D}
+.ap-ph-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.92);color:#A32D2D;font-size:13px;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.ap-ph-re{position:absolute;bottom:4px;right:6px;font-size:12px;font-weight:700;color:var(--main-d);background:none;padding:2px 4px}
 .ap-q{display:flex;gap:6px;align-items:center;margin:6px 0}
 .ap-q input[type=text]{flex:1;min-height:40px}
 .ap-x{flex:none;width:36px;height:36px;border-radius:10px;background:#FCEBEB;color:#A32D2D;font-size:14px}
@@ -7642,6 +7650,7 @@ function apRenderEd(){
     ${edit ? `<p class="hint">"<b>${esc(e.title)}</b>" — 공지 제목·내용·링크는 <b>✏️ 공지</b> 탭에서 고쳐요. 여기서는 양식·마감·정원만 바꿔요.</p>` : `
     <label class="f" style="margin-top:0">제목</label><input type="text" maxlength="100" placeholder="예: 겨울방학 자기주도학습 신청" value="${esc(e.title)}" oninput="apEd.title=this.value">
     <label class="f">내용 <small>(안내 사항 · 학생 화면에 그대로 보여요)</small></label><textarea maxlength="2000" placeholder="예: 1. 일시: 12/28(월) 15:00&#10;2. 장소: 시청각실" oninput="apEd.body=this.value">${esc(e.body)}</textarea>
+    <label class="f">📷 사진 <small>(선택 · 캡처한 표·안내문 등 최대 3장 · 학생 화면 내용 아래에 보여요)</small></label><div id="apPhBox">${apPhHtml()}</div>
     <label class="f">🔗 링크 <small>(선택 · 넣으면 학생 화면에 [열기] 버튼과 QR이 같이 떠요)</small></label>
     ${e.links.map((l, i) => `<div class="ap-q"><input type="text" maxlength="40" style="flex:0 0 32%" placeholder="이름 (예: 진로부 안내)" value="${esc(l.name)}" oninput="apEd.links[${i}].name=this.value"><input type="text" maxlength="500" placeholder="https://…" value="${esc(l.url)}" oninput="apEd.links[${i}].url=this.value">${e.links.length > 1 ? `<button type="button" class="ap-x" onclick="apEd.links.splice(${i},1);apRenderEd()" aria-label="링크 삭제">✕</button>` : ''}</div>`).join('')}
     ${e.links.length < 3 ? '<button type="button" class="ap-add" onclick="apEd.links.push({name:\'\',url:\'\'});apRenderEd()">+ 링크 추가</button>' : ''}`}
@@ -7780,7 +7789,7 @@ async function apSave(btn){
       msg('apEdMsg', '신청 공지 올리는 중…', true);
       const date = ymd(new Date());
       const r = await jsonp({ action:'saveNotice', pw:PW, data:JSON.stringify({ cid:e.cid, type:'확인', date, title:e.title.trim(), body:e.body.trim(), memo:'',
-        important:false, popup:false, targets:[], attachments:links, end:apNoticeEnd(date, due) }) });
+        important:false, popup:false, targets:[], attachments:apPhAtts().concat(links), end:apNoticeEnd(date, due) }) });
       nid = r.id;
     }
     msg('apEdMsg', '양식 저장 중…', true);
@@ -7865,6 +7874,99 @@ async function apDownload(btn){
   }catch(e){ msg('apDlMsg', (e && e.message) || '엑셀을 만들지 못했어요.'); }
   btn.disabled = false;
 }
+
+/* ---------- 📷 신청 공지 사진 (캡처 붙여넣기·끌어다 놓기·눌러서 고르기) ---------- */
+const AP_PH_MAX = 3;
+function apPhList(){ if (!apEd) return []; if (!apEd.photos) apEd.photos = []; return apEd.photos; }
+function apPhHtml(){
+  const L = apPhList();
+  const items = L.map((p, i) => `<div class="ap-ph">${p.local ? `<img src="${p.local}" alt="첨부 사진 ${i + 1}">` : '<div class="ap-ph-ld">📷</div>'}
+    <span class="ap-ph-st ${p.status}">${p.status === 'done' ? '✅ 올림' : p.status === 'error' ? '⚠️ ' + esc(p.err || '실패') : '⏳ 올리는 중…'}</span>
+    <button type="button" class="ap-ph-x" onclick="apPhDel(${i})" aria-label="사진 삭제">✕</button>
+    ${p.status === 'error' && p.local ? `<button type="button" class="ap-ph-re" onclick="apPhRetry(${i})">다시</button>` : ''}</div>`).join('');
+  const zone = L.length < AP_PH_MAX ? `<label class="ap-drop" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="apPhDrop(event,this)"><input type="file" accept="image/*" multiple style="display:none" onchange="apPhAdd([...this.files]);this.value=''"><span class="ap-drop-i">📷</span><span class="ap-drop-t"><b>캡처하고 Ctrl+V로 붙여넣거나, 끌어다 놓거나, 눌러서 고르세요</b><small>사진 ${L.length}/${AP_PH_MAX}장 · 자동으로 줄여서 올려요</small></span></label>` : '';
+  return (items ? `<div class="ap-phs">${items}</div>` : '') + zone + '<div class="msg" id="apPhMsg"></div>';
+}
+function apPhRender(){ const b = $('apPhBox'); if (b) b.innerHTML = apPhHtml(); }
+function apPhDrop(ev, el){
+  ev.preventDefault(); el.classList.remove('on');
+  const f = [...((ev.dataTransfer && ev.dataTransfer.files) || [])].filter(x => /^image\//.test(x.type));
+  if (!f.length){ msg('apPhMsg', '사진(이미지) 파일만 넣을 수 있어요.'); return; }
+  apPhAdd(f);
+}
+async function apPhAdd(files){
+  if (!apEd || apEd.mode === 'edit') return;
+  const L = apPhList();
+  for (const f of files){
+    if (L.length >= AP_PH_MAX){ msg('apPhMsg', '사진은 ' + AP_PH_MAX + '장까지예요.'); break; }
+    const p = { id:newPhotoId(), local:'', status:'preparing', err:'' };
+    L.push(p); apPhRender();
+    try{ p.local = await shrink(f); apPhRender(); await apPhSend(p); }
+    catch(e){ p.status = 'error'; p.err = e.message; apPhRender(); }
+  }
+}
+async function apPhSend(p){
+  p.status = 'uploading'; p.err = ''; apPhRender();
+  try{
+    await fetch(GAS, { method:'POST', mode:'no-cors', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ action:'uploadPhoto', pw:PW, id:p.id, data:p.local.slice(23) }) });
+  }catch(e){ throw new Error('전송하지 못했어요. 인터넷 연결을 확인해 주세요.'); }
+  for (let k = 0; k < 30; k++){
+    await wait(k === 0 ? 800 : 1500);
+    const r = await jsonp({ action:'photoStatus', id:p.id });
+    if (r.ready){
+      p.status = 'done';
+      if (!apPhList().includes(p)) jsonp({ action:'photoDrop', pw:PW, id:p.id }).catch(()=>{});   // 올리는 도중 지웠으면 시트에서도 지움
+      apPhRender(); return;
+    }
+    if (r.error) throw new Error(r.error);
+  }
+  throw new Error('저장됐는지 확인하지 못했어요. [다시]를 눌러 주세요.');
+}
+async function apPhRetry(i){
+  const p = apPhList()[i]; if (!p) return;
+  try{ await apPhSend(p); }catch(e){ p.status = 'error'; p.err = e.message; apPhRender(); }
+}
+function apPhDel(i){
+  const L = apPhList(), p = L[i]; if (!p) return;
+  L.splice(i, 1);
+  if (p.status === 'done') jsonp({ action:'photoDrop', pw:PW, id:p.id }).catch(()=>{});
+  apPhRender();
+}
+function apPhAtts(){ return apPhList().filter(p => p.status === 'done').map(p => ({ kind:'photo', name:'', url:'photo:' + p.id })); }
+// 저장 전에 사진 상태·첨부 개수 확인
+const _apSavePh = apSave;
+apSave = function(btn){
+  if (apEd && apEd.mode !== 'edit'){
+    const L = apPhList();
+    if (L.some(p => p.status === 'preparing' || p.status === 'uploading')){ msg('apEdMsg', '사진을 올리는 중이에요. 잠시만 기다려 주세요.'); return; }
+    if (L.some(p => p.status === 'error')){ msg('apEdMsg', '올리지 못한 사진이 있어요. [다시]를 누르거나 ✕로 지워 주세요.'); return; }
+    const nLinks = (apEd.links || []).filter(l => String(l.url || '').trim()).length;
+    if (L.length + nLinks > 5){ msg('apEdMsg', '사진과 링크는 합쳐서 5개까지예요. (지금 ' + (L.length + nLinks) + '개)'); return; }
+  }
+  return _apSavePh(btn);
+};
+// 취소하면 방금 올린 사진은 시트에서 지움
+const _apCancelPh = apCancel;
+apCancel = function(){
+  apPhList().forEach(p => { if (p.status === 'done') jsonp({ action:'photoDrop', pw:PW, id:p.id }).catch(()=>{}); });
+  return _apCancelPh();
+};
+// 새 신청·복사로 만들기 화면을 다시 열 때도 안 쓴 사진은 지움
+const _apNewPh = apNew, _apCopyNewPh = apCopyNew;
+function apPhDropAll(){ apPhList().forEach(p => { if (p.status === 'done') jsonp({ action:'photoDrop', pw:PW, id:p.id }).catch(()=>{}); }); }
+apNew = function(){ apPhDropAll(); return _apNewPh(); };
+apCopyNew = function(nid){ apPhDropAll(); return _apCopyNewPh(nid); };
+// 캡처 붙여넣기 (Ctrl+V) — 새 신청 만들기 화면이 열려 있을 때만
+document.addEventListener('paste', ev => {
+  if (!apEd || apEd.mode === 'edit') return;
+  const box = $('apEdBox'); if (!box || box.style.display === 'none' || !box.offsetParent) return;
+  if (ev.target && ev.target.id === 'apPaste') return;   // 머리줄 붙여넣기 칸은 글자만
+  const f = [...((ev.clipboardData && ev.clipboardData.files) || [])].filter(x => /^image\//.test(x.type));
+  if (!f.length) return;
+  ev.preventDefault();
+  if (apPhList().length >= AP_PH_MAX){ msg('apPhMsg', '사진은 ' + AP_PH_MAX + '장까지예요.'); return; }
+  apPhAdd(f.map((x, i) => new File([x], '캡처' + (i + 1) + '.png', { type:x.type })));
+});
 </script>
 </body>
 </html>

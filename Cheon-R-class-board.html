@@ -4252,8 +4252,19 @@ card = function(n, inSearch){
   const f = apForms[n.id];
   if (!f) return h;
   const st = apDone(f.nid) ? '<span class="bd ap-ok">✓ 응답함</span>' : apClosed(f) ? '<span class="bd ap-end">신청 마감</span>' : (me && !BOARD && !PREVIEW) ? '<span class="bd ap-need">응답 필요</span>' : '';
+  h = apDdFix(h, f);
   return h.replace('<div class="row1">', '<div class="row1"><span class="bd ap">📝 신청</span>' + st);
 };
+/* 카드 오른쪽 D-day: 공지 날짜 말고 신청 마감 기준으로 */
+function apDdFix(h, f){
+  const due = String(f.due || ''); if (!due) return h;
+  const [d, t] = due.split(' '), k = diffDays(d);
+  const dd = apClosed(f) ? '<span class="dd late">마감</span>'
+    : k > 0 ? `<span class="dd">마감 D-${k} · ${shortDate(d)}</span>`
+    : `<span class="dd">오늘 ${esc(t || '')} 마감</span>`;
+  const re = /<span class="dd[^"]*">[^<]*<\/span>/;
+  return re.test(h) ? h.replace(re, dd) : h;
+}
 /* 자세히 보기: 응답 상자 + 링크 QR */
 let apOpenId = '';
 const _openDetAp = openDetail;
