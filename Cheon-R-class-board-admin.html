@@ -7362,6 +7362,11 @@ window.XLC = (function(){
 .ap-seg button{min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--line);background:#fff;color:var(--tx2);font-size:13.5px;font-weight:700}
 .ap-seg button.on{background:var(--main);border-color:var(--main);color:#fff}
 .ap-sub{background:#F8F7FC;border:1.5px dashed #CFC8E8;border-radius:12px;padding:12px;margin-top:10px}
+.ap-drop{display:flex;align-items:center;gap:12px;margin-top:10px;padding:16px;border:1.5px dashed #B9AEE0;border-radius:12px;background:#fff;cursor:pointer;transition:background .15s,border-color .15s}
+.ap-drop:hover,.ap-drop.on{background:#F1EEFB;border-color:var(--main-d)}
+.ap-drop-i{flex:none;width:42px;height:42px;border-radius:12px;background:#EEEAF8;display:flex;align-items:center;justify-content:center;font-size:20px}
+.ap-drop-t{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:14px;color:var(--main-d);word-break:break-all}
+.ap-drop-t small{font-size:12px;color:#8A86A0;font-weight:400}
 .ap-q{display:flex;gap:6px;align-items:center;margin:6px 0}
 .ap-q input[type=text]{flex:1;min-height:40px}
 .ap-x{flex:none;width:36px;height:36px;border-radius:10px;background:#FCEBEB;color:#A32D2D;font-size:14px}
@@ -7670,7 +7675,7 @@ function apPasteGo(){
 function apXlHtml(){
   const e = apEd;
   const top = `<p class="hint" style="margin:0">받은 엑셀 양식(.xlsx)을 고르면 <b>'학번'·'이름' 머리줄</b>을 찾아서 응답 칸을 만들어요. 내려받을 때 <b>그 파일에 그대로 채워서</b> 줘요. (구글 시트는 파일 → 다운로드 → .xlsx)</p>
-    <div class="row" style="margin-top:8px"><input type="file" id="apXlFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="apXlPick(this)" style="flex:1;min-width:200px"></div>
+    <label class="ap-drop" ondragover="event.preventDefault();this.classList.add('on')" ondragleave="this.classList.remove('on')" ondrop="apXlDrop(event,this)"><input type="file" id="apXlFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="apXlPick(this)" style="display:none"><span class="ap-drop-i">📄</span><span class="ap-drop-t">${e.fileName ? `<b>${esc(e.fileName)}</b><small>다른 파일로 바꾸려면 끌어다 놓거나 눌러서 고르세요</small>` : `<b>엑셀 파일을 여기에 끌어다 놓거나 눌러서 고르세요</b><small>.xlsx · 1MB 이하</small>`}</span></label>
     <div class="msg" id="apXlMsg"></div>`;
   if (!e.det){
     if (e.tpl || e.tplFrom) return top + `<p class="hint" style="margin-top:6px">📄 지금 연결된 양식을 그대로 써요. 바꾸려면 새 파일을 고르세요.</p>`;
@@ -7691,6 +7696,13 @@ function apXlHtml(){
       ${d.cols.map((c, i) => `<tr><td><input type="checkbox" ${c.use ? 'checked' : ''} onchange="apEd.det.cols[${i}].use=this.checked;apRenderEd()"></td><td>${esc(c.col)}</td>
         <td><input type="text" maxlength="60" value="${esc(c.label)}" oninput="apEd.det.cols[${i}].label=this.value"></td><td class="n">${esc(c.why)}</td></tr>`).join('')}</table></div>
       <p class="hint" style="margin-top:6px">체크를 빼면 그 열은 응답 칸으로 안 써요. 칸 이름은 학생 화면에만 보이고, 엑셀 머리줄은 원래대로 남아요.</p>` : ''}`;
+}
+function apXlDrop(ev, el){
+  ev.preventDefault(); el.classList.remove('on');
+  const f = ev.dataTransfer && ev.dataTransfer.files;
+  if (!f || !f.length) return;
+  if (!/\.xlsx$/i.test(f[0].name)){ msg('apXlMsg', '.xlsx 엑셀 파일만 넣을 수 있어요.'); return; }
+  apXlPick({ files:f });
 }
 async function apXlPick(inp){
   const file = inp.files && inp.files[0]; if (!file) return;
