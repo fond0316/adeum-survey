@@ -227,6 +227,11 @@
   .dx-link input{ flex:1; min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:13px; font-family:inherit; background:#fff; color:var(--tx,#333); }
   .dx-switch{ display:flex; align-items:center; gap:10px; margin:8px 0; font-size:13px; }
   .dx-switch input{ width:24px; height:24px; accent-color:var(--main); }
+  /* 한 번에 올리기 (나이스 파일 통째로) */
+  .bulk-card{ border:2px solid var(--main); }
+  .bulk-sum{ margin-top:12px; font-size:13px; line-height:1.7; }
+  .bulk-sum .ok{ color:#1a7f4b; font-weight:600; }
+  .bulk-sum .no{ color:#b45309; }
 </style>
 </head>
 <body>
@@ -245,6 +250,18 @@
     <p class="dx-note">🔒 학생 이름·점수는 이 기기 브라우저에만 저장되고 어디로도 전송되지 않아요. 공용 컴퓨터라면 사용 후 '전체 데이터 삭제'를 눌러 주세요.</p>
     <div id="dxBanner" class="dx-banner" style="display:none;"></div>
   </header>
+
+  <!-- 한 번에 올리기: 나이스 파일 여러 개를 통째로 넣으면 중간/기말/수행평가 자동 분류 -->
+  <div class="card bulk-card" id="bulkCard">
+    <h2>📂 한 번에 올리기 <span style="font-size:12px;font-weight:400;color:var(--sub);">(나이스 파일 통째로)</span></h2>
+    <p class="desc">나이스에서 받은 <b>중간고사·기말고사·수행평가</b> 엑셀을 전부 한 번에 끌어다 놓거나 클릭해서 고르세요. 파일 안의 제목을 보고 알아서 탭을 나눠 계산해요. 수행평가가 영역별로 여러 파일이면 학생별로 점수를 합산하고 만점도 자동으로 더해요.</p>
+    <div class="dropzone" id="bulkDrop">
+      <div class="big">📂 여기로 파일을 끌어다 놓으세요 (또는 클릭해서 선택)</div>
+      <span>.xlsx / .xls 여러 개를 한 번에 · 중간 + 기말 + 수행평가 섞어서 OK</span>
+    </div>
+    <input type="file" id="bulkInput" accept=".xlsx,.xls" multiple>
+    <div class="bulk-sum" id="bulkSum"></div>
+  </div>
 
   <div class="tabbar" id="tabBar"></div>
 
@@ -327,6 +344,9 @@
     <h2 id="resultTitle">2️⃣ 계산 결과 (전체 학년 통합 기준)</h2>
     <div id="examMetaBox"></div>
     <div class="stats" id="statsBox"></div>
+
+    <div class="disttitle" style="font-size:13px;font-weight:600;color:var(--main-dark);margin:4px 0 8px;">✂️ 등급컷 (각 등급의 최저점)</div>
+    <div id="cutBox" style="margin-bottom:20px;"></div>
 
     <div class="disttitle" style="font-size:13px;font-weight:600;color:var(--main-dark);margin:4px 0 8px;">📊 반별 등급 분포</div>
     <div class="tablewrap" style="max-height:300px; margin-bottom:20px;">
@@ -1031,6 +1051,165 @@
     resultCard.scrollIntoView({behavior:'smooth'});
   };
 
+
+  // ---------- 한 번에 올리기 (나이스 파일 여러 개 → 중간/기말/수행평가 자동 분류) ----------
+  const bulkDrop = document.getElementById('bulkDrop');
+  const bulkInput = document.getElementById('bulkInput');
+  const bulkSum = document.getElementById('bulkSum');
+  bulkDrop.addEventListener('click', ()=> bulkInput.click());
+  bulkDrop.addEventListener('dragover', e=>{ e.preventDefault(); bulkDrop.classList.add('drag'); });
+  bulkDrop.addEventListener('dragleave', ()=> bulkDrop.classList.remove('drag'));
+  bulkDrop.addEventListener('drop', e=>{
+    e.preventDefault(); bulkDrop.classList.remove('drag');
+    bulkHandle(e.dataTransfer.files);
+  });
+  bulkInput.addEventListener('change', e=>{ bulkHandle(e.target.files); bulkInput.value = ''; });
+
+  function bulkReadFile(file){
+    return new Promise(resolve=>{
+      const reader = new FileReader();
+      reader.onload = e=>{
+        try{ resolve({ name:file.name, workbook: XLSX.read(new Uint8Array(e.target.result), {type:'array'}) }); }
+        catch(err){ resolve({ name:file.name, error:true }); }
+      };
+      reader.onerror = ()=> resolve({ name:file.name, error:true });
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  // 시트 상단 제목줄을 보고 어느 탭인지 판단
+  function bulkClassify(grid){
+    const header = findWideHeaderCell(grid);
+    if(!header) return null;
+    const top = grid.slice(0, header.rowIdx+1).map(r=> (r||[]).map(v=> v==null?'':String(v)).join(' ')).join(' ');
+    const meta = extractMeta(grid, header.rowIdx);
+    let kind = null;
+    if(top.indexOf('수행평가') >= 0) kind = 'performance';
+    else if(top.indexOf('중간고사') >= 0) kind = 'midterm';
+    else if(top.indexOf('기말고사') >= 0) kind = 'final';
+    if(!kind) return null;
+    const area = (top.match(/영\s*역\s*[:：]\s*(.*?)\s*영역만점/) || [])[1] || '';
+    const areaMax = (top.match(/영역만점\s*[:：]\s*([\d.]+)/) || [])[1];
+    return { kind, meta, area: area.trim(), areaMax: areaMax ? parseFloat(areaMax) : null };
+  }
+
+  async function bulkHandle(fileList){
+    const files = Array.from(fileList || []);
+    if(files.length === 0) return;
+    if(typeof XLSX === 'undefined'){ alert('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'); return; }
+    bulkSum.innerHTML = '⏳ 파일을 읽는 중이에요...';
+    const read = await Promise.all(files.map(bulkReadFile));
+    const msgs = [];
+    const found = { midterm: [], final: [], performance: [] };
+
+    read.forEach(f=>{
+      if(f.error){ msgs.push(`⚠️ "${escHtml(f.name)}" 파일을 읽을 수 없어요 (엑셀 파일인지 확인해 주세요).`); return; }
+      let used = false;
+      f.workbook.SheetNames.forEach(sn=>{
+        const grid = XLSX.utils.sheet_to_json(f.workbook.Sheets[sn], { header:1, defval:null, raw:true });
+        const cls = bulkClassify(grid);
+        if(!cls) return;
+        used = true;
+        found[cls.kind].push({ file: f, sheet: sn, grid, cls });
+      });
+      if(!used) msgs.push(`⚠️ "${escHtml(f.name)}"은(는) 나이스 일람표(중간·기말·수행평가)로 인식하지 못했어요. 탭별로 직접 올려 주세요.`);
+    });
+
+    const already = ['midterm','final','performance'].filter(function(k){ return found[k].length > 0 && store[k].results.length > 0; })
+      .map(function(k){ return TABS.find(function(t){ return t.id === k; }).label; });
+    if(already.length > 0 && !confirm('이미 계산한 결과가 있어요 (' + already.join(', ') + ').\n새 파일로 덮어쓸까요?')){
+      bulkSum.innerHTML = '<div class="no">취소했어요. 기존 결과는 그대로예요.</div>';
+      return;
+    }
+    const savedTab = currentTab;
+    const okLines = [];
+
+    // 중간·기말: 해당 탭에 파일을 넣고 기존 계산 로직(parseAll → computeRanks)을 그대로 사용
+    try{
+    ['midterm','final'].forEach(k=>{
+      if(found[k].length === 0) return;
+      const seen = {};
+      const uniq = [];
+      found[k].forEach(x=>{
+        if(seen[x.file.name]) return;
+        seen[x.file.name] = true;
+        uniq.push({ name: x.file.name, workbook: x.file.workbook });
+      });
+      if(uniq.length > 1) msgs.push(`⚠️ ${TABS.find(t=>t.id===k).label} 파일이 ${uniq.length}개예요. 같은 시험이 맞는지 확인해 주세요 (전부 합쳐서 계산했어요).`);
+      const prevStore = store[k];
+      store[k] = newExamStore();
+      store[k].uploadedFiles = uniq;
+      currentTab = k;
+      uploadWarn.innerHTML = '';
+      parseAll();
+      const warn = uploadWarn.textContent.replace(/⚠️/g,'').trim();
+      if(cur().students.length === 0){
+        store[k] = prevStore;
+        msgs.push(`⚠️ ${TABS.find(t=>t.id===k).label}: 계산할 수 있는 학생을 못 찾았어요 (기존 결과는 그대로 뒀어요).`);
+        return;
+      }
+      cur().results = computeRanks(cur().students);
+      cur().sortState = { key:'studentId', asc:true };
+      if(cur().examMeta && cur().examMeta.fullMark) cur().fullMark = parseFloat(cur().examMeta.fullMark) || 100;
+      okLines.push(`✅ ${TABS.find(t=>t.id===k).label}: ${cur().results.length}명 (만점 ${cur().fullMark})`);
+      if(warn) msgs.push(`ℹ️ ${TABS.find(t=>t.id===k).label}: ${escHtml(warn)}`);
+    });
+    }catch(err){
+      msgs.push('⚠️ 계산 중 오류가 났어요: ' + escHtml(err && err.message || err));
+    }finally{
+      uploadWarn.innerHTML = '';
+      currentTab = savedTab;
+    }
+
+    // 수행평가: 영역별 파일을 학생별로 합산, 만점도 영역만점의 합
+    if(found.performance.length > 0){
+      const areas = [];
+      const seenArea = {};
+      found.performance.forEach(x=>{
+        const key = (x.cls.area || x.file.name) + '|' + x.cls.areaMax;
+        if(seenArea[key]){ msgs.push(`⚠️ 수행평가 "${escHtml(x.cls.area || x.file.name)}"가 두 번 들어와서 한 번만 썼어요.`); return; }
+        seenArea[key] = true;
+        areas.push(x);
+      });
+      const parsed = areas.map(x=> ({ x, wide: parseWideSheet(x.grid) })).filter(p=> p.wide);
+      const total = parsed.reduce((s,p)=> s + (p.x.cls.areaMax || 0), 0);
+      if(parsed.some(p=> !p.x.cls.areaMax)) msgs.push('⚠️ 수행평가 파일 중 영역만점을 못 읽은 게 있어요. 종합 탭의 수행평가 만점이 맞는지 꼭 확인해 주세요.');
+      const byId = {};
+      parsed.forEach(p=>{
+        p.wide.entries.forEach(e=>{
+          const b = byId[e.studentId] || (byId[e.studentId] = { studentId:e.studentId, classNo:e.classNo, no:e.no, name:'(이름없음)', sum:0, cnt:0, bad:false, note:'' });
+          if(e.score === null){ b.bad = true; if(e.note) b.note = e.note; } else { b.sum += e.score; b.cnt++; }
+        });
+      });
+      const need = parsed.length;
+      const rows = [], dropped = [];
+      Object.values(byId).forEach(b=>{
+        if(b.bad || b.cnt !== need) dropped.push(b); else rows.push({ studentId:b.studentId, classNo:b.classNo, no:b.no, name:b.name, score: Math.round(b.sum*100)/100 });
+      });
+      if(rows.length === 0 || !(total > 0)){
+        msgs.push('⚠️ 수행평가: 계산할 수 있는 학생이나 영역만점을 찾지 못했어요.');
+      } else {
+        store.performance = newExamStore();
+        const m0 = parsed[0].wide.meta;
+        store.performance.examMeta = { grade: m0.grade, examName: `수행평가 ${need}개 영역 합산`, subject: m0.subject, fullMark: String(total) };
+        store.performance.fullMark = total;
+        store.performance.students = rows;
+        store.performance.results = computeRanks(rows);
+        store.performance.sortState = { key:'studentId', asc:true };
+        okLines.push(`✅ 수행평가: ${rows.length}명 · 영역 ${need}개 합산 (${parsed.map(p=> (p.x.cls.areaMax||'?')).join('+')} = 만점 ${total})`);
+        if(dropped.length){
+          msgs.push(`ℹ️ 수행평가에서 제외된 학생 ${dropped.length}명: ` + dropped.map(b=> `${b.classNo}반 ${b.no}번${b.note ? '('+escHtml(b.note)+')' : ''}`).join(', '));
+        }
+      }
+    }
+
+    renderCombineStatus();
+    switchTab(savedTab);
+    saveToStorage();
+    const tip = okLines.length ? '<br>👉 위쪽 탭을 눌러 결과를 확인하고, <b>학기말(종합)</b> 탭에서 반영비율을 정하면 돼요.' : '';
+    bulkSum.innerHTML = okLines.map(l=>`<div class="ok">${l}</div>`).join('') + msgs.map(m=>`<div class="no">${m}</div>`).join('') + tip;
+  }
+
   // ---------- 학기말(종합) 반영비율 ----------
   const wMidterm = document.getElementById('wMidterm');
   const wFinal = document.getElementById('wFinal');
@@ -1175,6 +1354,7 @@
     drawTable();
     updateSortArrows();
     renderGradeDistribution(st.results);
+    renderGradeCuts();
 
     document.querySelectorAll('thead th').forEach(th=>{
       th.onclick = ()=>{
@@ -1210,6 +1390,36 @@
     rows.push(`<tr style="background:#F7F5FC;"><td><b>전체</b></td>${totalCounts.map(cnt=>`<td><b>${cnt}</b></td>`).join('')}<td><b>${results.length}</b></td><td><b>${totalAvg.toFixed(1)}</b></td></tr>`);
 
     distBody.innerHTML = rows.join('');
+  }
+
+  // ---------- 등급컷 표 (등급별 최저점·최고점·인원) : 시험 탭은 그 시험만, 종합 탭은 영역별 전부 ----------
+  function renderGradeCuts(){
+    const box = document.getElementById('cutBox');
+    if(!box) return;
+    const cols = [];
+    if(currentTab === 'combined'){
+      [['midterm','중간고사'],['final','기말고사'],['performance','수행평가']].forEach(function(p){
+        const st = store[p[0]];
+        if(st.results && st.results.length > 0) cols.push({ label: p[1] + ' (만점 ' + st.fullMark + ')', results: st.results });
+      });
+      cols.push({ label: '학기말 종합 (100점 환산)', results: combinedStore.results });
+    } else {
+      const st = store[currentTab];
+      cols.push({ label: TABS.find(function(t){ return t.id === currentTab; }).label + ' (만점 ' + st.fullMark + ')', results: st.results });
+    }
+    const grades = [1,2,3,4,5];
+    const head = '<tr><th style="cursor:default;">등급</th>' + cols.map(function(c){ return '<th style="cursor:default;">' + escHtml(c.label) + '</th>'; }).join('') + '</tr>';
+    const body = grades.map(function(g){
+      const tds = cols.map(function(c){
+        const sc = (c.results || []).filter(function(r){ return r.grade === g; }).map(function(r){ return r.score; });
+        if(sc.length === 0) return '<td style="color:var(--sub);">-</td>';
+        const mn = Math.min.apply(null, sc), mx = Math.max.apply(null, sc);
+        return '<td><b>' + mn + '</b>점 이상<br><span style="font-size:11px;color:var(--sub);">(' + mn + '~' + mx + ' · ' + sc.length + '명)</span></td>';
+      }).join('');
+      return '<tr><td><span class="badge g' + g + '">' + g + '등급</span></td>' + tds + '</tr>';
+    }).join('');
+    box.innerHTML = '<div class="tablewrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+      '<div style="font-size:11.5px;color:var(--sub);margin-top:6px;">등급컷 = 그 등급을 받은 학생 중 가장 낮은 점수예요. 동점자는 같은 등급이라 컷이 정확한 경계와 약간 다를 수 있어요.</div>';
   }
 
   function updateSortArrows(){
