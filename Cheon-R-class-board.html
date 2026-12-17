@@ -4255,6 +4255,12 @@ card = function(n, inSearch){
   h = apDdFix(h, f);
   return h.replace('<div class="row1">', '<div class="row1"><span class="bd ap">📝 신청</span>' + st);
 };
+/* 하루 목록: 받는 중인 신청 공지를 맨 위로 (긴급 공지 다음) */
+const _sortTAp = sortT;
+sortT = function(a, b){
+  const rk = n => n.type === '긴급' ? 0 : (apForms[n.id] && !apClosed(apForms[n.id])) ? 1 : 2;
+  return rk(a) - rk(b) || _sortTAp(a, b);
+};
 /* 카드 오른쪽 D-day: 공지 날짜 말고 신청 마감 기준으로 */
 function apDdFix(h, f){
   const due = String(f.due || ''); if (!due) return h;
@@ -4307,8 +4313,8 @@ function apBoxHtml(f){
   const locked = closed || (mine && !f.change) || PREVIEW || BOARD || !me;
   const head = `<div class="aph"><span>📝 신청 받기</span><small>${closed ? '마감됐어요' : '마감 ' + esc(apDueTxt(f.due))}</small></div>`;
   let note = '';
-  if (!me) note = '학번을 먼저 등록하면 신청할 수 있어요. <button class="alink" onclick="closeOv(\'detOv\');openWho()">학번 등록</button>';
-  else if (BOARD || PREVIEW) note = '교실 화면에서는 응답할 수 없어요. 각자 휴대폰에서 해 주세요.';
+  if (BOARD || PREVIEW) note = '교실 화면에서는 응답할 수 없어요. 각자 휴대폰·디벗에서 해 주세요.';
+  else if (!me) note = '학번을 먼저 등록하면 신청할 수 있어요. <button class="alink" onclick="closeOv(\'detOv\');openWho()">학번 등록</button>';
   else if (closed) note = mine ? '마감 전에 응답했어요.' : '마감돼서 더 이상 응답할 수 없어요.';
   else if (mine && !f.change) note = '이 신청은 한 번만 응답할 수 있어요. 바꾸려면 담임선생님께 말씀드려 주세요.';
   else if (mine) note = '마감 전까지 바꿀 수 있어요.';
