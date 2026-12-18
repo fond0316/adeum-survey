@@ -24167,5 +24167,54 @@ window._gYeRestore=function(inp){
 window._gYePlan=plan;
 })();
 </script>
+<script>
+/* ══ [등급 보드 '전입' 버튼] (추가 모듈, 2026-12-18 · 아듬샘 요청 "이 친구 2학기에 전입 와서 1학기는 작성 안 해야 해")
+   - 등급 보드 미정 칸의 '전출' 옆에 '전입' 버튼. 누르면 '전출'과 똑같이 이 학기 생성·집계에서 빠지고, 메모에 '전입 (이 학기는 작성 안 함)'이 붙음
+   - 학생 자료는 학기마다 따로 저장(saengiboo_v5_data_{년도}_{학기}) → 1학기(공통수학1)에서 누르면 1학기만 빠지고 2학기(공통수학2)는 그대로
+   - 아래 '전출 n명' 줄은 '전출 a명 · 전입 b명'으로 나눠 보이고, 전입 학생 이름 앞에 [전입] 표시 · ↩ 누르면 미정으로 돌아가며 이 메모도 지움
+   - 기존 _ggOut·보드 코드는 고치지 않음(감싸기·그린 뒤 덧붙이기만) ══ */
+(function(){
+"use strict";
+var MEMO="전입 (이 학기는 작성 안 함)";
+function L(){try{return getClsData(activeClass).list;}catch(e){return null;}}
+function isIn(s){return !!(s&&s.transfer&&/^전입/.test(String(s.skipMemo||"")));}
+var inFlag=false;
+(function wrap(){var o=window._ggOut;if(typeof o!=="function"){return setTimeout(wrap,500);}if(o._in)return;
+  window._ggOut=function(i,on){var l=L(),s=l&&l[i];if(!inFlag&&s&&s.skipMemo===MEMO)delete s.skipMemo;return o.apply(this,arguments);};
+  window._ggOut._in=1;})();
+window._ggIn=function(i){if(typeof bulkRunning!=="undefined"&&bulkRunning)return;var l=L(),s=l&&l[i];if(!s)return;
+  s.skipMemo=MEMO;inFlag=true;try{window._ggOut(i,true);}finally{inFlag=false;}try{saveClassData();}catch(e){}patch();};
+var BTN='font-size:10px;font-weight:700;border-radius:5px;border:1px solid #93c5fd;color:#3b82f6;background:white;cursor:pointer;padding:0 6px;min-height:24px;';
+function patch(){
+  var box=document.getElementById("g-gg-board");if(!box)return;var l=L();if(!l)return;
+  box.querySelectorAll('button[onclick^="_ggOut("]').forEach(function(b){
+    var m=/^_ggOut\((\d+),(true|false)\)/.exec(b.getAttribute("onclick")||"");if(!m)return;var i=+m[1];
+    if(m[2]==="true"){
+      if(b.nextElementSibling&&b.nextElementSibling.classList.contains("g-in-btn"))return;
+      var n=document.createElement("button");n.className="g-in-btn";n.textContent="전입";n.title="전입 — 이 학기는 작성 안 함 (다른 학기는 그대로)";n.style.cssText=BTN;
+      if(b.disabled)n.disabled=true;n.onclick=function(){window._ggIn(i);};b.insertAdjacentElement("afterend",n);
+    }else if(isIn(l[i])){
+      var wrapEl=b.parentElement;if(!wrapEl||wrapEl.querySelector(".g-in-tag"))return;
+      var t=document.createElement("span");t.className="g-in-tag";t.textContent="전입";
+      t.style.cssText="font-size:10px;font-weight:700;color:#3b82f6;border:1px solid #93c5fd;border-radius:4px;padding:0 4px;margin-right:3px;";
+      wrapEl.insertBefore(t,wrapEl.firstChild);wrapEl.style.borderColor="#93c5fd";b.title="전입 취소 — 미정으로";
+    }
+  });
+  var bs=box.querySelectorAll("b");for(var k=0;k<bs.length;k++){var h=bs[k];
+    if(/^전출 \d+명$/.test(h.textContent)&&!h.dataset.gIn){
+      var a=0,c=0;box.querySelectorAll('button[onclick^="_ggOut("]').forEach(function(b){var m=/^_ggOut\((\d+),false\)/.exec(b.getAttribute("onclick")||"");if(m){if(isIn(l[+m[1]]))c++;else a++;}});
+      if(c){h.textContent=(a?"전출 "+a+"명 · ":"")+"전입 "+c+"명";h.dataset.gIn="1";}
+      var sp=h.nextElementSibling;if(c&&sp&&sp.tagName==="SPAN")sp.textContent="이 학기는 생성하지 않아요 · 번호는 그대로";
+    }}
+}
+function start(){var box=document.getElementById("g-gg-board");if(!box)return setTimeout(start,800);
+  new MutationObserver(function(){patch();}).observe(box,{childList:true});patch();}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
+window._gInPatch=patch;
+/* 작성 화면 '작성 제외' 체크를 끄면 전입 메모도 같이 지움 (사용자가 쓴 메모는 그대로) */
+document.addEventListener("change",function(e){var t=e.target;if(!t||t.type!=="checkbox"||t.checked||!t.closest||!t.closest("#g-skip-w"))return;
+  try{var s=getClsData(activeClass).list[selStu];if(s&&s.skipMemo===MEMO){delete s.skipMemo;saveClassData();}}catch(x){}},true);
+})();
+</script>
 </body>
 </html>
