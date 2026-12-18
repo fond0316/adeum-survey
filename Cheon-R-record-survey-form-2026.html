@@ -3222,6 +3222,29 @@ function svRenderMathSetsInfo() {
   try { if (editingQuestions && Array.isArray(editingQuestions.math)) svEnsureMathSets(); } catch(e) {} // ★ 보관 세트를 늘 보이게
   const names = Object.keys((editingQuestions && editingQuestions.mathSets) || {});
   el.textContent = names.length ? '🗂️ 보관된 교과별 질문 세트: ' + names.join(' · ') + ' (지금 편집 중: ' + (editingQuestions.mathSubj || '-') + ')' : '';
+  // ★ 세트 이름을 눌러서 바로 열어 보기
+  if (names.length) {
+    el.textContent = '🗂️ 보관된 교과별 질문 세트 (눌러서 열기): ';
+    names.forEach(n => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn-sm btn-outline';
+      b.style.cssText = 'margin:2px 4px 2px 0;' + (n === editingQuestions.mathSubj ? 'border-color:var(--primary);color:var(--primary);font-weight:700;' : '');
+      b.textContent = (n === editingQuestions.mathSubj ? '✏️ ' : '📂 ') + n;
+      b.onclick = () => svViewMathSet(n);
+      el.appendChild(b);
+    });
+    const tip = document.createElement('span');
+    tip.textContent = ' 학생 화면은 기본 설정의 수학 교과명(' + (svCurMathSubj() || '-') + ') 질문으로 나가요';
+    el.appendChild(tip);
+  }
+}
+// 보관된 세트를 편집기에 열기 (학생에게 나가는 교과는 기본 설정의 수학 교과명 그대로)
+function svViewMathSet(n) {
+  svSwitchMathSet(n, true);
+  const tab = [...document.querySelectorAll('.q-section-tab')].find(t => (t.getAttribute('onclick') || '').indexOf("'math'") >= 0);
+  if (tab) { switchQSection('math', tab, 'purple'); tab.textContent = '📐 ' + n + (n !== svCurMathSubj() ? ' (보기)' : ''); }
+  showToast(n !== svCurMathSubj() ? '📂 ' + n + ' 질문을 열었어요. 고쳐서 💾 저장해도 학생 화면은 ' + (svCurMathSubj() || '지금 교과') + ' 그대로예요' : '📐 ' + n + ' 질문을 열었어요');
 }
 document.addEventListener('change', e => {
   if (e.target && e.target.id === 'set-math') svSwitchMathSet(svCurMathSubj());
@@ -3233,6 +3256,7 @@ saveAllSettings = function() {
     const subj = svCurMathSubj();
     svStashMath();
     if (subj && subj !== editingQuestions.mathSubj) svSwitchMathSet(subj, true);
+    if (typeof updateMath === 'function') updateMath(); // 탭 이름도 지금 교과로
     svStashMath();
   } catch(e) {}
   return _svOrigSaveAllSettings.apply(this, arguments);
