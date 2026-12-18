@@ -49,7 +49,7 @@ async function loadSync(){
 /* ── 아듬샘 계정 저장 (claude.ai 저장소, 본인만 볼 수 있는 칸) ──
    고친 글·Claude 수정안·반영 내용을 결과(srcId)마다 문서 하나로 자동 저장. 꺼도 남고 다른 PC에서도 이어서 작업 */
 var CLOUD={db:null,uid:"",dirty:{},timer:null,state:"",at:0};
-function cloudDocId(id){return "w_"+String(id).replace(/[^0-9A-Za-z가-힣_-]/g,"_").slice(0,120);}
+function cloudDocId(id){return "w_"+encodeURIComponent(String(id)).replace(/%/g,"~").replace(/[!*'()]/g,"_").slice(0,190);} // 저장소 문서 이름은 영문·숫자·_-.~ 만 돼서 한글은 ~XX로 바꿈
 function cloudBadge(){var el=document.getElementById("cloudBadge");
   if(!el){var v=document.querySelector(".ver");if(!v)return;el=document.createElement("span");el.id="cloudBadge";el.style.cssText="font-size:11px;color:#8a83a3;margin-left:6px";v.parentNode.insertBefore(el,v.nextSibling);}
   var t=CLOUD.at?new Date(CLOUD.at):null,hm=t?String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0"):"";
@@ -66,11 +66,11 @@ async function cloudLoad(){
   if(!(await cloudInit()))return;
   var done=false,to=new Promise(function(r){setTimeout(function(){r(null);},10000);});
   try{var snap=await Promise.race([cloudCol().get(),to]);if(!snap){toast("계정 저장소 응답이 늦어요. 이 브라우저 저장본으로 열었어요");return;}
-    W.t=W.t||{};
+    W.t=W.t||{};var inCloud={},tplCloud={};
     (snap.docs||[]).forEach(function(d){var o=d.data()||{};
       if(d.id==="meta"){if(o.last&&!W.last)W.last=o.last;return;}
-      if(d.id.indexOf("tpl_")===0){if(o.key&&o.b64&&(!MYTPL[o.key]||(o.savedAt||0)>(MYTPL[o.key].savedAt||0)))MYTPL[o.key]={name:o.name,key:o.key,savedAt:o.savedAt,b64:o.b64};return;}
-      var id=o.srcId;if(!id)return;
+      if(d.id.indexOf("tpl_")===0){if(o.key)tplCloud[o.key]=1;if(o.key&&o.b64&&(!MYTPL[o.key]||(o.savedAt||0)>(MYTPL[o.key].savedAt||0)))MYTPL[o.key]={name:o.name,key:o.key,savedAt:o.savedAt,b64:o.b64};return;}
+      var id=o.srcId;if(!id)return;inCloud[id]=1;
       if(!W.t[id]||(o.t||0)>W.t[id]){ // 계정 쪽이 더 최신이면 가져오기
         if(o.work)W.work[id]=o.work;else delete W.work[id];
         if(o.ai)W.ai[id]=o.ai;else delete W.ai[id];
@@ -80,6 +80,9 @@ async function cloudLoad(){
         W.sent=W.sent||{};if(o.sent)W.sent[id]=o.sent;else delete W.sent[id];
         W.t[id]=o.t||0;}
       else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
+    // 이 브라우저에만 있고 계정에 없는 작업·양식은 계정에 올리기 (예전 버전은 계정 저장이 안 됐음)
+    [W.work,W.lock,W.ai,W.sent||{}].forEach(function(o){Object.keys(o||{}).forEach(function(id){if(!inCloud[id]){CLOUD.dirty[id]=1;W.t[id]=W.t[id]||Date.now();}});});
+    Object.keys(MYTPL).forEach(function(k){if(!tplCloud[k])myTplSave(k);});
     saveWLocal();myTplSaveLocal();CLOUD.state=CLOUD.state||"saved";CLOUD.at=CLOUD.at||Date.now();cloudBadge();
     if(Object.keys(CLOUD.dirty).length)cloudFlush();
   }catch(e){CLOUD.state="err";cloudBadge();}
