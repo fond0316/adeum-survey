@@ -19898,6 +19898,7 @@ function writeSys(mn,mx){
   +"3. [상호작용] 한 문장 (있을 때만)\n"
   +"4. [조별] 역할에 맞는 수위로 의사소통·협력이 드러난 행동 한 문장\n"
   +"5. [탐구] '주제 → 동기 → 과정 → 결론' 2~4문장. 주제명은 작은따옴표로 감싸도 됨. [독서]가 '있음'이면 이 부분 맨 앞에 "+TOKEN+" 을 글자 그대로 딱 한 번, 마침표 없이 넣고 바로 이어서 과정·결론을 씀 (도서명·저자를 직접 쓰지 않음). 탐구 [소감]이 있으면 '~음을 느꼈음을 밝힘.'\n"
+  +"   - [독서] "+TOKEN+" 바로 뒤에는 보고서에서 한 일을 요약한 한 문장만 씀. 주제·탐구질문을 다시 쓰지 않음 ('~를 주제로 탐구하며', '~을 이해하고 싶어서 탐구를 시작함' 금지)\n"
   +"6. [학습]과 [역량]을 근거 행동과 함께 한 문장 ('성취수준'이라는 말은 쓰지 않음) — 분량이 모자라면 이 문장부터 빼고, 2~5번 활동 문장은 남김\n"
   +"7. 마지막 한 문장: [강점]을 짚어 등급에 맞는 강도로 한 기대. '앞으로의 학습에서도 큰 힘이 될 것'처럼 누구에게나 붙는 문장 금지\n"
   +"7-1. 학생 소감 문장('~음을 밝힘', '~을 이야기함')은 글 전체 2개까지. 학생의 감정·생각(아쉬움, 뿌듯함, '~하고 싶다는 생각')을 '아쉬움이 남음', '~생각을 하게 됨'처럼 사실로 쓰지 말 것 (셀프 생기부 금지). 나머지 문장은 교사가 본 행동·평가로, 끝말은 아래 등급 규칙에 맞게\n"
@@ -23820,6 +23821,48 @@ function tick(){
     '<button type="button" onclick="_gTermFix()" style="min-height:36px;padding:6px 12px;border:none;border-radius:8px;background:#f59e0b;color:white;font-size:12px;font-weight:700;cursor:pointer;">'+I.want+' 칸으로 바꾸기</button>';
 }
 setInterval(function(){try{tick();}catch(e){}},1000);
+})();
+</script>
+<script>
+/* ══ [독서 주제 한 번만] (추가 모듈, 2026-12-18 — 아듬샘: "'~'를 주제로 독서탐구보고서를 작성함" 다음 문장에 또 "~를 주제로 탐구하며"가 나와 같은 말 반복처럼 읽힘)
+   독서 고정문장 뒤의 다른 문장에서 '…를 주제로 …하며,' 구절을 빼고 뒤 내용(요약)만 남김. 구절뿐인 문장은 통째로 뺌.
+   예) "보고서에서 미디어 콘텐츠 추천 시스템에서 수학이 어떻게 활용되는가?를 주제로 탐구하며, 영화, 드라마…를 계산하고 분석함."
+     → "보고서에서 영화, 드라마…를 계산하고 분석함."  코드만(mini 호출 없음) · 콘솔: '[교과 mini] 독서 주제 한 번만 …' ══ */
+(function(){
+"use strict";
+var TOKEN="[[독서탐구고정문장]]";
+var FIX=/주제로\s*독서탐구보고서를\s*작성함/;
+function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function topicOnce(text){
+  var src=String(text||"");if(src.indexOf(TOKEN)<0&&!FIX.test(src))return {t:src,n:0};
+  var ss=[],out=[],n=0,seen=-1; /* 독서 고정문장 바로 다음 문장만 봄 (뒤의 추가발표 '~를 주제로 발표' 등은 건드리지 않음) */
+  split(src).forEach(function(x){var k=x.indexOf(TOKEN);if(k>=0&&x.slice(k+TOKEN.length).trim()){ss.push(x.slice(0,k+TOKEN.length));ss.push(x.slice(k+TOKEN.length).trim());}else ss.push(x);});
+  ss.forEach(function(x){
+    if(x.indexOf(TOKEN)>=0||FIX.test(x)){seen=out.length+1;out.push(x);return;}
+    var m=seen===out.length&&!/발표/.test(x)&&x.match(/(을|를|은|는|이|가|\?|')\s*\**\s*주제로\s/);
+    if(!m){out.push(x);return;}
+    var at=m.index,tail=x.slice(at+m[0].length);
+    var pre=(x.slice(0,at).match(/^(\**\s*(이\s*)?보고서(에서|를 통해|에서는)\s+)/)||["",""])[0];
+    var v=tail.match(/^\s*(탐구|탐구를\s*(진행|수행)|조사|연구|분석)(하며|하고|하여|해|하면서|하였으며|했으며)\s*,?\s+/); /* '주제로 탐구하며' 같은 바로 뒤 동사까지만 뺌 */
+    if(v){var rest=tail.slice(v[0].length).trim();
+      if(rest.replace(/\s/g,"").length>=12){var y=(pre+rest).trim();if((y.match(/\*\*/g)||[]).length%2)y=y.replace(/\*\*/g,"");out.push(y);n++;return;}
+    }
+    if(/^\s*(탐구|탐구를\s*(진행|수행|시작)|조사|연구)(함|하였음|했음)\.?\s*$/.test(tail)){n++;seen=-1;return;} /* '~를 주제로 탐구함.'뿐인 문장만 통째로 뺌 */
+    out.push(x);
+  });
+  return {t:out.join(" "),n:n};
+}
+var _lf=window._miniLastFix;
+window._miniLastFix=async function(ask,text,info){
+  var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+  try{
+    if(String((info||{}).what||"").indexOf("과목세부능력")<0)return r;
+    var a=topicOnce(r);
+    if(a.n&&String(r).split("[[").length===a.t.split("[[").length){try{console.log("[교과 mini] 독서 주제 한 번만 · 뺀 구절 "+a.n);}catch(e){}return a.t;}
+  }catch(e){}
+  return r;
+};
+window._gTopicOnce=topicOnce;
 })();
 </script>
 </body>
