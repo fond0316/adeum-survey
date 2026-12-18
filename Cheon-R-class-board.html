@@ -4521,5 +4521,33 @@ openDetail = function(id){
   return _openDetFd(id);
 };
 </script>
+<script>
+/* ===== 🖥️ 교실 화면: 새 버전이 올라오면 저절로 새로고침 =====
+ * 교실 화면 모드일 때만 5분마다 이 페이지 파일을 새로 받아 처음 받은 것과 비교해요.
+ * 바뀌었으면 (열린 창이 없을 때) 새로고침해서 F5 없이 새 기능이 보이게 해요. 10분 안에 두 번은 안 해요. */
+(function(){
+  if (DEMO || PREVIEW || !window.fetch) return;
+  const url = () => location.pathname + '?v=' + Date.now();
+  const hash = t => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return t.length + ':' + h; };
+  const get = () => fetch(url(), { cache:'no-store' }).then(r => r.ok ? r.text() : null).then(t => t ? hash(t) : null).catch(() => null);
+  let base = null, pending = false;
+  get().then(h => { base = h; });
+  const busy = () => !!document.querySelector('[id$="Ov"].show') || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+  const tryReload = () => {
+    if (busy()) return;
+    let last = 0; try{ last = Number(sessionStorage.getItem('cb_autoreload') || 0); }catch(e){}
+    if (Date.now() - last < 10 * 60000) return;
+    try{ sessionStorage.setItem('cb_autoreload', String(Date.now())); }catch(e){}
+    location.reload();
+  };
+  setInterval(async () => {
+    if (!BOARD) return;
+    if (pending){ tryReload(); return; }
+    if (!base){ base = await get(); return; }
+    const h = await get();
+    if (h && h !== base){ pending = true; tryReload(); }
+  }, 5 * 60000);
+})();
+</script>
 </body>
 </html>
