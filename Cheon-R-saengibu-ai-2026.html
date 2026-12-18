@@ -24798,5 +24798,118 @@ function pick(l,u){var g=grp(l);if(!g)return null;var ks=g.items.map(function(_,
 })();
 })();
 </script>
+<script>
+/* ══ [학기 바꾼 뒤 1번 학생 입력 지워짐 막기] (추가 모듈, 2026-12-18 · 아듬샘: "초기부터 1반 1번 학생 입력이 가끔 사라졌어")
+   원인(재현함): ⚙️ 학기를 바꾸면(saveTermSettings) 새 학기 자료를 불러오고 1번 학생을 잡지만, 입력 칸은 '바꾸기 전 학기 학생' 것이 그대로 남음
+        → 다른 학생을 누르면 그 옛 입력 칸(대개 빈칸)이 새 학기 1번 학생에게 저장돼 덮어씀 (학생 보호 모듈은 학기를 구분 못 함)
+   ① 입력 칸을 불러올 때(restoreInput·resetFormOnly) 어느 학기 칸 것인지 기억
+   ② 저장(saveCurrentInput) 때 학기 칸이 달라졌으면 저장하지 않고, 지금 학기 학생 입력을 다시 불러옴 (콘솔 '[학기 보호]')
+   ③ ⚙️ 학기 저장 직후 지금 학생 입력을 바로 불러와 화면도 맞춤
+   기존 함수는 감싸기만 ══ */
+(function(){
+"use strict";
+var formTerm=null;
+function T(){try{return adumGetTermSuffix();}catch(e){return null;}}
+function stuNow(){try{return getClsData(activeClass).list[selStu];}catch(e){return null;}}
+(function wrap(){
+  if(typeof restoreInput!=="function"||typeof resetFormOnly!=="function"||typeof saveCurrentInput!=="function")return setTimeout(wrap,300);
+  if(saveCurrentInput._term)return;
+  var r=restoreInput,f=resetFormOnly,sv=saveCurrentInput;
+  restoreInput=function(){formTerm=T();return r.apply(this,arguments);};
+  resetFormOnly=function(){formTerm=T();return f.apply(this,arguments);};
+  saveCurrentInput=function(){
+    var bm=typeof bulkMode!=="undefined"&&bulkMode;
+    if(!bm&&formTerm!==null&&formTerm!==T()){
+      try{console.warn("[학기 보호] 입력 칸이 "+formTerm+" 칸 것이라 "+T()+" 칸 학생에게 저장하지 않음 → 이 학기 입력을 다시 불러옴");}catch(e){}
+      try{restoreInput(stuNow());}catch(e){}
+      return;
+    }
+    return sv.apply(this,arguments);
+  };
+  saveCurrentInput._term=1;
+  if(formTerm===null)formTerm=T();
+})();
+(function wrapT(){
+  if(typeof saveTermSettings!=="function")return setTimeout(wrapT,300);
+  if(saveTermSettings._term)return;
+  var o=saveTermSettings;
+  saveTermSettings=function(){
+    try{if(!(typeof bulkMode!=="undefined"&&bulkMode))saveCurrentInput();}catch(e){} /* 바꾸기 전 학기 학생 입력 먼저 저장 */
+    var r=o.apply(this,arguments);
+    try{if(!(typeof bulkMode!=="undefined"&&bulkMode)){restoreInput(stuNow());renderStudentList();renderHeader();}}catch(e){}
+    return r;
+  };
+  saveTermSettings._term=1;
+})();
+/* ④ 설문 → 교과 넣기(_applyToGyogwa)가 학기 칸을 바꿨으면 화면 입력도 새 학기 것으로 (생성이 옛 입력으로 되지 않게) */
+(function wrapA(){
+  if(typeof window._applyToGyogwa!=="function")return setTimeout(wrapA,500);
+  if(window._applyToGyogwa._term)return;
+  var o=window._applyToGyogwa;
+  window._applyToGyogwa=function(){
+    var r=o.apply(this,arguments);
+    try{if(formTerm!==T()&&!(typeof bulkMode!=="undefined"&&bulkMode))restoreInput(stuNow());}catch(e){}
+    return r;
+  };
+  window._applyToGyogwa._term=1;
+})();
+})();
+</script>
+<script>
+/* ══ [최상·상 태도 문구 = 원문 그대로] (추가 모듈, 2026-12-18 · 아듬샘: "최상·상은 문구 그대로 다 쓰기로 했는데 잘려 들어갔어")
+   - 원인: 목표 900B 미만이면 대표 문구의 앞 절만 쓰고(_gAttFirst) 낱말도 일부 바꿈, 그 뒤 다듬기 단계(mini)가 첫 문장을 다시 줄이거나 고쳐 씀
+   - 수정: 교과(공통수학2 제외) 생성 마지막 단계(_miniLastFix 맨 바깥)에서, 최상·상 학생의 첫 문장을 그 학생 몫 문구(attUsed) 원문 그대로 되돌림
+   - 공통수학2·중·하·최하·담임·동아리는 그대로 · 기존 함수는 감싸기만 ══ */
+(function(){
+"use strict";
+var LB=["최상","상"];
+function phraseOf(key){var p=String(key||"").split("-"),g=(ATTITUDE_GRADES||[]).find(function(x){return x.label===p[0];});return g&&g.items[Number(p[1])]||"";}
+function fix(text){
+  if(typeof curName!=="string"||curName==="공통수학2")return text;
+  var st=null;try{st=getClsData(activeClass).list[selStu];}catch(e){}
+  var g=st&&st.input&&st.input.learningGrade;if(LB.indexOf(g)<0)return text;
+  var k=st.attUsed;if(!k||String(k).split("-")[0]!==g)return text;
+  var ph=String(phraseOf(k)).trim().replace(/\.+$/,"");if(!ph)return text;ph+=".";
+  var ss=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);
+  if(!ss.length||ss[0].indexOf("[[")>=0)return text;
+  if(ss[0].replace(/\*\*/g,"")===ph)return text;
+  try{console.log("[최상·상 원문] 첫 문장을 문구 원문으로 · "+k);}catch(e){}
+  ss[0]=ph;try{st.attText=ph;}catch(e){}return ss.join(" ");
+}
+window._gAttWhole=fix;
+/* 첫 문장이 최상·상 문구 원문인지 */
+function whole(text){try{var st=getClsData(activeClass).list[selStu],k=st&&st.attUsed;if(!k||curName==="공통수학2")return false;var ph=String(phraseOf(k)).trim().replace(/\.+$/,"")+".";var f0=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/)[0]||"";return f0.replace(/\*\*/g,"")===ph;}catch(e){return false;}}
+/* 목표 바이트를 넘으면 첫 문장(태도 원문)은 그대로 두고 둘째 문장부터만 줄임 — mini 한 번, 안 되면 그대로 */
+async function fit(ask,text){
+  if(typeof window._gNeisBytes!=="function"||typeof window._gByteGoal!=="function")return text;
+  var goal=window._gByteGoal();if(!goal)return text;var mx=Math.round(goal*1.1),nb=function(x){x=String(x||"");try{if(x.indexOf("[[")>=0&&typeof buildReadingFixedSentence==="function")x=x.replace(/\[\[독서탐구고정문장\]\]/g,buildReadingFixedSentence()||"");}catch(e){}return window._gNeisBytes(x);}; /* 독서 고정 문장은 실제 문장으로 세기 */
+  if(nb(text)<=mx)return text;
+  var ss=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(ss.length<3)return text;
+  var first=ss[0],rest=ss.slice(1).join(" ");
+  var budget=Math.max(goal-nb(first)-2,Math.round(nb(rest)*0.5));
+  var sys="생활기록부 수학 세특 문단을 줄입니다. 주어진 [줄일 부분]만 NEIS 기준 약 "+budget+"바이트(한글 1자=3바이트, 영문·숫자·공백 1바이트) 이하로 줄이세요.\n"
+    +"- 사실(활동 이름·주제·개념·도서명·역할)은 빼지 말고, 꾸미는 말·겹치는 설명·덜 중요한 세부부터 줄임\n- 문장 수는 줄여도 되지만 새 사실을 더하지 않음\n- 명사형 종결(~함/~임/~됨), 마지막 문장의 뜻은 유지\n- 굵게(**)·[[ ]] 표시는 그대로 둠\n## 출력 (JSON 하나만)\n{\"글\": \"줄인 글\"}";
+  try{
+    var d=await ask([{role:"system",content:sys},{role:"user",content:"[줄일 부분]\n"+rest}],{temperature:0.2,response_format:{type:"json_object"}});
+    var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+    var nr=String(J["글"]||"").replace(/\s+/g," ").trim();if(!nr)return text;if(!/[.]$/.test(nr))nr+=".";
+    if((rest.indexOf("[[")>=0)!==(nr.indexOf("[[")>=0))return text;
+    if(nb(nr)>=nb(rest)||nb(nr)<nb(rest)*0.45)return text;
+    var out=first+" "+nr;
+    try{console.log("[최상·상 원문] 목표 넘어 둘째 문장부터 줄임 · "+nb(text)+"B → "+nb(out)+"B (첫 문장 그대로)");}catch(e){}
+    return out;
+  }catch(e){return text;}
+}
+(function wrap(){
+  var o=window._miniLastFix;if(typeof o!=="function")return setTimeout(wrap,500);if(o._whole)return;
+  window._miniLastFix=async function(ask,text,info){
+    var r=await o.apply(this,arguments);
+    try{if(info&&/수학 과목세부능력/.test(String(info.what||""))&&typeof r==="string"){var r0=r;r=fix(r);if(r!==r0||whole(r))r=await fit(ask,r);}}catch(e){}
+    return r;
+  };
+  window._miniLastFix._whole=1;
+})();
+})();
+</script>
 </body>
 </html>
