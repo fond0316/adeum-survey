@@ -151,7 +151,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.18 15:30</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.18 15:40</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -301,7 +301,7 @@ var FIRST_P=/(^|[\s(])(나는|내가|나의|나도|저는|제가|저의|저도)(
 var END_WORDS=["드러남","돋보임","뛰어남","인상적임","엿보임","눈에 띔","두드러짐"];
 var RULES=[ // 기재요령 (생기부어플 기재요령 점검 규칙 중 자주 걸리는 것)
   {re:/했다|하였다|됐다|되었다|있었다|없었다|[가-힣]다\.$/,m:"과거형·~다 종결",past:1},
-  {re:/[“”‘’"']/,m:"따옴표"},
+  {re:/[“”‘’"']/,m:"따옴표",rd:1},
   {re:/(^|\s)학생(은|이|의|가)\s|(^|\s)(그는|그녀는)\s/,m:"주어 노출"},
   {re:/부모(님|가|은|의|께서)|형제|자매|가족/,m:"가족 언급"},
   {re:/수상(했|하였|함)|최우수상|금상|은상|동상|장려상/,m:"수상 실적"},
@@ -313,6 +313,8 @@ var BOOK_CTX=/(읽고|읽은|읽으며|읽어|읽음|탐독|독서\s?탐구|독�
 var BOOK_OK=/[^\s(]\([가-힣A-Za-z·][가-힣A-Za-z·,\s]{1,30}\)/;
 var BOOK_REV=/(^|\s)\([가-힣A-Za-z·]{2,12}\)\s?[^\s.,]/;
 var BOOK_QT=/[「」『』<>《》]/;
+// 생기부어플 독서탐구 고정 문장: '도서명(저자)'을 읽고 '주제'를 주제로 독서탐구보고서를 작성함 — 이 문장의 작은따옴표는 써도 됨
+var READ_FIXED=/['‘’][^'‘’]{1,150}?['‘’]\s*(를|을)?\s*읽고\s*['‘’][^'‘’]{1,150}?['‘’]\s*(를|을)?\s*주제로\s*독서탐구보고서를\s*작성함/g;
 var TYPE_LABEL={rep:"반복",cls:"반 전체",self:"셀프",voice:"소감 과다",end:"끝말 반복",rule:"기재요령",dot:"마침표",byte:"바이트"};
 var TYPE_DESC={rep:"한 글 안에서 같은 어구가 다시 나와요",cls:"여러 학생 글에 똑같은 어구가 들어갔어요",self:"학생 감정·생각을 사실처럼 썼어요 (셀프 생기부)",voice:"'~밝힘·이야기함' 소감 문장이 3개 이상이에요",end:"'드러남·돋보임' 같은 끝말이 반복돼요",rule:"기재요령 위반 가능성",dot:"마침표가 겹쳤어요",byte:"바이트 한도를 넘었어요"};
 var TYPES=["rep","cls","self","voice","end","rule","dot","byte"];
@@ -363,7 +365,7 @@ function runChecks(){
     END_WORDS.forEach(function(w){var hits=[];ss.forEach(function(x,si){if(x.s.indexOf(w)>=0)hits.push(si);});
       if(hits.length>=2){hits.forEach(function(si){ss[si].marks.push(["end",w]);});st.iss.push({t:"end",m:"‘"+w+"’ "+hits.length+"번 ("+hits.map(function(v){return v+1;}).join("·")+"번째)",si:hits});}});
     // ⑥ 기재요령
-    ss.forEach(function(x,si){var vo=VOICE_END.test(x.s);RULES.forEach(function(r){if(vo&&r.past)return;var m=x.s.match(r.re);if(m){var ph=m[0].trim();if(ph.length>1)x.marks.push(["rule",ph]);st.iss.push({t:"rule",m:(si+1)+"번째 문장: "+r.m+" (“"+ph+"”)",si:[si]});}});});
+    ss.forEach(function(x,si){var vo=VOICE_END.test(x.s);RULES.forEach(function(r){if(vo&&r.past)return;var m=(r.rd?x.s.replace(READ_FIXED,""):x.s).match(r.re);if(m){var ph=m[0].trim();if(ph.length>1)x.marks.push(["rule",ph]);st.iss.push({t:"rule",m:(si+1)+"번째 문장: "+r.m+" (“"+ph+"”)",si:[si]});}});});
     // ⑥-2 독서 표기 (도서명(저자))
     ss.forEach(function(x,si){if(!BOOK_CTX.test(x.s))return;var m=null;
       if(BOOK_REV.test(x.s))m="저자가 앞에 있어요 → 도서명(저자) 순서로";
@@ -551,7 +553,7 @@ function buildPrompt(onlyBad){
    +"2. 소감 과다: '~을 밝힘', '~을 이야기함'처럼 학생이 말한 것으로 전하는 소감 문장은 글 전체에서 2개까지만 허용. 세 번째부터 고침. 2개 이하면 소감 문장은 고치지 말 것\n"
    +"3. 반복: 한 글 안에서 앞 문장과 같은 내용·같은 어구가 다시 나오는 문장 (예: '필요한 물품을 준비하고'가 두 번). 뒤 문장을 다른 관찰 내용으로 바꾸거나, 겹치는 부분을 빼고 다듬음\n"
    +"4. 어색함: '~이 드러남', '~이 돋보임', '~이 뛰어남' 같은 끝말이 반복되거나 뜻이 어색한 문장, 주어 노출(학생은·자신의), 마침표 겹침\n"
-   +"5. 독서 표기: 책을 언급하면 반드시 '도서명(저자)' 순서로 씀 (예: 풍산자가 들려주는 고등학교 1학년 수학(임해호)을 읽고). 저자를 앞에 쓰거나(임해호의 ~, (임해호) ~), 제목을 따옴표·『』·「」로 묶었으면 고침. 저자가 글에 없으면 지어내지 말고 그 문장은 그대로 둠\n"
+   +"5. 독서 표기: 책을 언급하면 반드시 '도서명(저자)' 순서로 씀 (예: 풍산자가 들려주는 고등학교 1학년 수학(임해호)을 읽고). 저자를 앞에 쓰거나(임해호의 ~, (임해호) ~), 제목을 큰따옴표·『』·「」로 묶었으면 고침. 단, 생기부어플 독서탐구 문장 형식 \'도서명(저자)\'을 읽고 \'주제\'를 주제로 독서탐구보고서를 작성함 의 작은따옴표는 그대로 둠. 저자가 글에 없으면 지어내지 말고 그 문장은 그대로 둠\n"
    +"6. 각 학생 아래 [프로그램 점검]은 프로그램이 미리 찾은 문제예요. 꼭 확인하세요.\n"
    +"7. 반 전체 같은 문장: [프로그램 점검]에 '반 전체'가 있으면 그 어구가 여러 학생 글에 똑같이 들어간 것. 그 문장(특히 글 첫 문장)을 이 학생 글의 다른 문장에 나온 활동·역할을 살려 학생마다 다른 표현으로 고쳐 씀. 함께 보내는 학생끼리도, 아래 '이미 쓴 표현'과도 겹치지 않게. 활동 이름·내용 같은 사실은 그대로 두고 지어내지 말 것\n"
    +"8. 학습참여도: 번호 옆에 학습참여도(최상·상·중·하·최하)가 있으면 글의 표현 수준이 등급에 맞는지 봄. 하·최하 학생 글에 '독보적·탁월·확신함' 같은 최상급 표현이 있으면 등급에 맞게 낮춤(종류: 어색함). 글에 없는 내용을 더하지는 말 것\n\n"
