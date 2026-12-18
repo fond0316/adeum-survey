@@ -3185,7 +3185,7 @@ function renderHelp(){
 }
 
 /* ===== 🔔 GAS 코드 버전 확인 ===== */
-const NEED_GAS = 10;       // 이 화면이 필요로 하는 GAS 코드 버전 (GAS를 고칠 때 같이 올려요)
+const NEED_GAS = 11;       // 이 화면이 필요로 하는 GAS 코드 버전 (GAS를 고칠 때 같이 올려요)
 let gasVer = null;
 const gasOld = () => gasVer !== null && gasVer < NEED_GAS;
 const gasBelow = v => gasVer !== null && gasVer < v;   // 사진·기간 공지는 GAS 버전 2부터 되니까, 그 기능의 확인은 버전 2 기준으로 (새 버전이 나와도 막히지 않게)
@@ -7828,7 +7828,7 @@ async function apSave(btn){
       nid = r.id;
     }
     msg('apEdMsg', '양식 저장 중…', true);
-    await jsonp({ action:'apSave', pw:PW, data:JSON.stringify({ nid, kind, items, due, cap:kind === 'yn' ? Number(e.cap) || 0 : 0, change:e.change, tpl, map }) });
+    await jsonp({ action:'apSave', pw:PW, data:JSON.stringify({ nid, kind, items, due, cap:kind === 'yn' ? Number(e.cap) || 0 : 0, change:e.change, tpl, map, fields:apFdOut(e) }) });
     if (edit) await apSyncNoticeEnd(nid, due);
     apEd = null; apSel = nid;
     await refresh().catch(() => {}); await apFetch();
@@ -7879,9 +7879,9 @@ async function apDownload(btn){
       };
       const hasCols = !!(m.y || (m.c && m.c.length));
       const allCols = m.y ? [m.y] : (m.c || []);
-      const mark = (r, x) => { if (!x) return; const on = marks(x); allCols.forEach(c => put(r, c, on.includes(c) ? '1' : '0')); };   // 응답한 학생: 고른 칸 1, 안 고른 칸 0 (엑셀에서 합계가 돼요)
+      const mark = (r, x) => { if (!x) return; const on = marks(x); allCols.forEach(c => put(r, c, on.includes(c) ? '1' : '0')); apFdPut(put, d, g, r, x); };   // 응답한 학생: 고른 칸 1, 안 고른 칸 0 (엑셀에서 합계가 돼요)
       if (!hasCols){   // 칸 없는 양식 = 신청자만 차례로
-        applicants.forEach((x, i) => { const r = d.start + i; if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(i + 1)); putId(r, x.sid); put(r, d.nameC, x.name); });
+        applicants.forEach((x, i) => { const r = d.start + i; if (d.seqC && !get(r, d.seqC)) put(r, d.seqC, String(i + 1)); putId(r, x.sid); put(r, d.nameC, x.name); apFdPut(put, d, g, r, x); });
       } else {
         const respMap = {}; g.resp.forEach(x => respMap[kOf(x.sid)] = x);
         let next = d.rosterN ? d.lastR + 1 : d.start, seq = 0;
@@ -8046,6 +8046,190 @@ document.addEventListener('paste', ev => {
   st.textContent = '.ph-drop-on{outline:2px dashed var(--main-d);outline-offset:4px;border-radius:12px;background:#F1EEFB}';
   document.head.appendChild(st);
 })();
+</script>
+<style>
+/* ===== ✍️ 신청 — 학생이 글 적는 칸 (v11) ===== */
+.ap-fd{margin-top:12px;padding-top:12px;border-top:1.5px solid #E4E0F0}
+.ap-sw{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:44px}
+.ap-sw input{position:absolute;opacity:0;width:1px;height:1px}
+.ap-tgl{flex:none;width:52px;height:30px;border-radius:15px;background:#D9D4EA;position:relative;transition:background .15s}
+.ap-tgl::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:left .15s}
+.ap-sw input:checked+.ap-tgl{background:var(--main-d)}
+.ap-sw input:checked+.ap-tgl::after{left:25px}
+.ap-sw input:focus-visible+.ap-tgl{outline:2px solid var(--main-d);outline-offset:2px}
+.ap-sw input:disabled+.ap-tgl{opacity:.5}
+.ap-sw .t{font-size:15px;font-weight:700;color:var(--tx)}
+.ap-sw .t small{display:block;font-size:12.5px;font-weight:500;color:var(--tx2);margin-top:1px}
+.ap-fr{display:grid;grid-template-columns:1fr auto 36px;gap:8px;align-items:center;margin-top:8px}
+.ap-fr input[type=text]{min-height:44px;width:100%}
+.ap-mini{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
+.ap-mini button{min-height:40px;padding:0 11px;font-size:13px;font-weight:700;color:var(--tx3);background:#fff}
+.ap-mini button.on{background:#F1EEFB;color:var(--main-d)}
+.ap-mini button+button{border-left:1.5px solid var(--line)}
+.ap-base{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.ap-tbl th.ap-fdh{background:#E3F4EA;color:#1E6B40;text-align:left}
+.ap-tbl td.ap-fdt{text-align:left;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.ap-tbl tr.ap-open td.ap-fdt{white-space:normal;word-break:break-all}
+.ap-tbl tr.ap-hasfd{cursor:pointer}
+</style>
+<script>
+/* ===== ✍️ 신청 — 학생이 글 적는 칸 (v11) =====
+ * 기존 코드는 감싸서 끼워 넣어요 (apBlank·apFromForm·apRenderEd·apSave·apRenderDet·XLC.build).
+ * 칸 정의는 apSave의 fields로 보내고, 학생 글은 apList의 resp[].t로 받아요. GAS 버전 11부터 돼요. */
+const AP_FD_NEED = 11, AP_FD_MAX = 5;
+const apFdNorm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+const apFdYes = (g, x) => !!x && (g.kind === 'yn' ? x.v === 'Y' : String(x.v) !== '');
+function apFdOut(e){
+  if (!e || !e.fdOn) return [];
+  return (e.fields || []).map(f => ({ n:String(f.n || '').trim().slice(0, 30), r:f.r ? 1 : 0 })).filter(f => f.n).slice(0, AP_FD_MAX);
+}
+const _apBlankFd = apBlank;
+apBlank = function(){ const e = _apBlankFd(); e.fdOn = false; e.fields = [{ n:'', r:1 }]; return e; };
+const _apFromFormFd = apFromForm;
+apFromForm = function(f, mode){
+  const e = _apFromFormFd(f, mode);
+  if (f.fields && f.fields.length){ e.fdOn = true; e.fields = f.fields.map(x => ({ n:x.n, r:x.r ? 1 : 0 })); }
+  if (mode === 'edit' && f.fields && f.fields.length && f.resp.some(x => x.t)) e.fdOrig = f.fields.map(x => apFdNorm(x.n));   // 이미 받은 글이 있으면 칸 순서를 기억
+  return e;
+};
+/* 엑셀 양식에서 칸 이름과 같은 열 = 글을 적을 열 → 1·0 응답 칸에서는 빼요 */
+function apFdSyncDet(e){
+  if (!e || !e.det) return;
+  const names = apFdOut(e).map(f => apFdNorm(f.n));
+  e.det.cols.forEach(c => {
+    const hit = names.includes(apFdNorm(c.label));
+    if (hit && !c.fd){ c.fd = true; c.use = false; c.why0 = c.why; c.why = '✍️ 적는 칸 글이 들어가요'; }
+    else if (!hit && c.fd){ c.fd = false; c.why = c.why0 || ''; }
+  });
+}
+function apFdHtml(){
+  const e = apEd, old = gasBelow(AP_FD_NEED);
+  const multi = apKindNow() === 'multi';
+  let rows = '';
+  if (e.fdOn){
+    const xlHit = e.det ? e.det.cols.filter(c => c.fd) : [];
+    rows = `<label class="f">칸 이름 <small>(최대 ${AP_FD_MAX}개 · 학생 화면에 이 이름으로 보여요)</small></label>
+      ${e.fields.map((f, i) => `<div class="ap-fr"><input type="text" maxlength="30" placeholder="예: 발표 주제" value="${esc(f.n)}" oninput="apEd.fields[${i}].n=this.value" onchange="apFdNameCh()">
+        <div class="ap-mini" role="group" aria-label="필수 여부"><button type="button" class="${f.r ? 'on' : ''}" onclick="apEd.fields[${i}].r=1;apFdRe()">필수</button><button type="button" class="${f.r ? '' : 'on'}" onclick="apEd.fields[${i}].r=0;apFdRe()">선택</button></div>
+        <button type="button" class="ap-x" onclick="apEd.fields.splice(${i},1);if(!apEd.fields.length)apEd.fields.push({n:'',r:1});apFdRe()" aria-label="칸 삭제">✕</button></div>`).join('')}
+      ${e.fields.length < AP_FD_MAX ? '<button type="button" class="ap-add" onclick="apEd.fields.push({n:\'\',r:0});apFdRe()">+ 칸 추가</button>' : ''}
+      <p class="hint" style="margin-top:6px">${multi ? '여러 칸 체크에서는 하나라도 고르면 칸이 열려요.' : '학생이 [신청]을 누르면 칸이 열리고, [저장하기]를 눌러야 신청돼요.'} 현황표·엑셀에는 칸 이름이 그대로 열 제목이 돼요.${e.how === 'xl' ? (xlHit.length ? ` 📄 엑셀 양식의 ${xlHit.map(c => '<b>' + esc(c.col) + '열</b>').join(', ')}에 적은 글을 채워요.` : ' 📄 엑셀 양식에 칸 이름과 같은 열이 있으면 거기에 글을 채워요.') : ''}</p>`;
+  }
+  return `<div class="ap-fd" id="apFdBox"><label class="ap-sw"><input type="checkbox" ${e.fdOn ? 'checked' : ''} ${old ? 'disabled' : ''} onchange="apEd.fdOn=this.checked;apFdRe()"><span class="ap-tgl"></span>
+    <span class="t">✍️ 적는 칸 <small>${old ? '⚠️ GAS 코드를 버전 ' + AP_FD_NEED + '으로 업데이트하면 쓸 수 있어요.' : '학생이 신청하면서 글을 적어요. (예: 발표 주제, 모둠원)'}</small></span></label>${rows}</div>`;
+}
+/* 칸 이름을 다 적었을 때: 엑셀 양식에 같은 이름 열이 생기면 그때만 다시 그려요 (바로 다시 그리면 옆 버튼 클릭이 사라져요) */
+function apFdNameCh(){
+  const e = apEd; if (!e || !e.det) return;
+  const before = JSON.stringify(e.det.cols.map(c => [c.use, !!c.fd]));
+  apFdSyncDet(e);
+  if (JSON.stringify(e.det.cols.map(c => [c.use, !!c.fd])) !== before) setTimeout(() => { if (apEd === e) apRenderEd(); }, 250);
+}
+/* 칸만 다시 그리기 (적고 있는 다른 입력은 그대로) — 엑셀 양식 표가 바뀌면 전체를 다시 그려요 */
+function apFdRe(){
+  const e = apEd; if (!e) return;
+  if (e.det){ const before = JSON.stringify(e.det.cols.map(c => c.use)); apFdSyncDet(e); if (JSON.stringify(e.det.cols.map(c => c.use)) !== before){ apRenderEd(); return; } }
+  const b = $('apFdBox'); if (b) b.outerHTML = apFdHtml(); else apRenderEd();
+}
+const _apRenderEdFd = apRenderEd;
+apRenderEd = function(){
+  if (apEd) apFdSyncDet(apEd);
+  _apRenderEdFd();
+  const box = $('apEdBox'), e = apEd; if (!box || !e) return;
+  const sub = box.querySelector('.ap-sub');
+  if (sub) sub.insertAdjacentHTML('afterend', apFdHtml());
+  if (e.how === 'xl'){
+    const drop = box.querySelector('.ap-drop');
+    if (drop && apData.students.length) drop.insertAdjacentHTML('afterend', `<div class="ap-base"><button type="button" class="btn sub" onclick="apBaseXl(this)">📄 기본 양식 내려받기</button><span class="hint" style="margin:0">양식이 없으면: 우리 반 학년·반·번호·이름이 채워진 빈 양식을 받아서 열 제목만 고쳐 올리세요.</span></div><div class="msg" id="apBaseMsg"></div>`);
+  }
+};
+/* 담임용 기본 양식 (학년·반·번호·이름 + 응답 칸 + 적는 칸) */
+async function apBaseXl(btn){
+  const e = apEd; if (!e) return;
+  btn.disabled = true;
+  try{
+    const multi = e.kind === 'multi' && e.items.some(t => String(t || '').trim());
+    const resp = multi ? e.items.map(t => String(t || '').trim()).filter(Boolean) : ['신청'];
+    const fds = apFdOut(e).map(f => f.n);
+    const rows = apData.students.slice().sort(apSort).map(st => {
+      const id = String(st.sid);
+      return [String(Number(id.slice(0, -4)) || ''), String(Number(id.slice(-4, -2))), String(Number(id.slice(-2))), st.name, ...resp.map(() => ''), ...fds.map(() => '')];
+    });
+    const blob = await XLC.build([{ name:'신청', head:['학년', '반', '번호', '이름', ...resp, ...fds], rows }]);
+    apSaveBlob(blob, '기본양식_' + String(e.title || '신청').replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 40) + '.xlsx');
+    msg('apBaseMsg', '✅ 받았어요. 열 제목을 고치고(칸 추가도 돼요) 위 칸에 다시 올려 주세요.', true);
+  }catch(err){ msg('apBaseMsg', (err && err.message) || '양식을 만들지 못했어요.'); }
+  btn.disabled = false;
+}
+/* 저장 전 확인 */
+const _apSaveFd = apSave;
+apSave = function(btn){
+  const e = apEd;
+  if (e && e.fdOn){
+    if (gasBelow(AP_FD_NEED)){ msg('apEdMsg', '적는 칸은 GAS 코드 버전 ' + AP_FD_NEED + '부터 돼요. 업데이트하거나 적는 칸을 꺼 주세요.'); return; }
+    if (!apFdOut(e).length){ msg('apEdMsg', '적는 칸 이름을 하나 이상 적어 주세요. (안 쓰면 ✍️ 적는 칸을 꺼 주세요)'); return; }
+    const ns = apFdOut(e).map(f => apFdNorm(f.n));
+    if (new Set(ns).size !== ns.length){ msg('apEdMsg', '적는 칸 이름이 겹쳐요. 서로 다르게 적어 주세요.'); return; }
+  }
+  if (e && e.fdOrig){   // 글은 칸 순서대로 저장돼요 → 지우거나 순서를 바꾸면 경고 (이름만 고치는 건 괜찮아요)
+    const now = apFdOut(e).map(f => apFdNorm(f.n));
+    const moved = now.length < e.fdOrig.length || e.fdOrig.some((n, i) => now.includes(n) && now.indexOf(n) !== i);
+    if (moved && !confirm('학생들이 이미 적은 글이 있어요. 글은 칸 순서대로 저장돼 있어서, 칸을 지우거나 순서를 바꾸면 글이 다른 칸에 보일 수 있어요.\n(칸 이름만 고치거나 맨 뒤에 추가하는 건 괜찮아요)\n\n그래도 저장할까요?')) return;
+  }
+  return _apSaveFd(btn);
+};
+/* 현황표: 적는 칸 열 (연초록 머리) — 신청한 학생 글만, 누르면 전체 글 */
+const _apRenderDetFd = apRenderDet;
+apRenderDet = function(){
+  _apRenderDetFd();
+  const f = apSel && apFind(apSel); if (!f || !f.fields || !f.fields.length) return;
+  const tbl = document.querySelector('#apDetBox .ap-tbl'); if (!tbl) return;
+  const map = {}; f.resp.forEach(x => map[x.sid] = x);
+  [...tbl.rows].forEach((tr, ri) => {
+    const cells = tr.cells; if (cells.length < 2) return;
+    const last = cells[cells.length - 1];
+    if (ri === 0){ f.fields.forEach(fd => { const th = document.createElement('th'); th.className = 'ap-fdh'; th.textContent = fd.n; tr.insertBefore(th, last); }); return; }
+    const x = map[cells[0].textContent.trim()], yes = apFdYes(f, x);
+    let any = false;
+    f.fields.forEach((fd, i) => {
+      const td = document.createElement('td'); const v = yes && x.t ? String(x.t[i] || '') : '';
+      if (v){ td.className = 'ap-fdt'; td.textContent = v; td.title = v; any = true; } else { td.className = 'n'; td.textContent = '—'; }
+      tr.insertBefore(td, last);
+    });
+    if (any){ tr.classList.add('ap-hasfd'); tr.onclick = () => tr.classList.toggle('ap-open'); }
+  });
+};
+/* 엑셀 양식에 글 채우기 (칸 이름과 같은 머리의 열) */
+function apFdPut(put, d, g, r, x){
+  if (!g.fields || !g.fields.length || !apFdYes(g, x) || !x.t) return;
+  g.fields.forEach((fd, i) => {
+    const c = d.cols.find(c => apFdNorm(c.label) === apFdNorm(fd.n));
+    const v = String(x.t[i] || '');
+    if (c && v) put(r, c.c, v);
+  });
+}
+/* 기본 엑셀(양식 없이 받기): 응답 시각 앞에 적는 칸 열 */
+let apFdDl = '';
+const _apDownloadFd = apDownload;
+apDownload = async function(btn){ apFdDl = apSel; try{ return await _apDownloadFd(btn); } finally{ apFdDl = ''; } };
+const _xlcBuildFd = XLC.build;
+XLC.build = function(sheets){
+  const g = apFdDl && apFind(apFdDl);
+  if (g && g.fields && g.fields.length && Array.isArray(sheets)){
+    const map = {}; g.resp.forEach(x => map[x.sid] = x);
+    sheets = sheets.map(sh => {
+      const si = sh.head.indexOf('학번'); if (si < 0) return sh;
+      const at = sh.head.length - 1;
+      const head = sh.head.slice(0, at).concat(g.fields.map(fd => fd.n), sh.head.slice(at));
+      const rows = sh.rows.map(row => {
+        const x = map[String(row[si])], yes = apFdYes(g, x);
+        return row.slice(0, at).concat(g.fields.map((fd, i) => yes && x.t ? String(x.t[i] || '') : ''), row.slice(at));
+      });
+      return Object.assign({}, sh, { head, rows });
+    });
+  }
+  return _xlcBuildFd.call(this, sheets);
+};
 </script>
 </body>
 </html>

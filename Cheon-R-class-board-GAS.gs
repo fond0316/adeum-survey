@@ -5,7 +5,7 @@
  */
 
 /** GAS 코드 버전 — 코드를 고칠 때마다 1씩 올려요. 관리 화면이 이 번호로 업데이트가 필요한지 알려줘요. */
-var GAS_VER = 10;
+var GAS_VER = 11;
 
 var TZ = 'Asia/Seoul';
 var SHEETS = {
@@ -1960,3 +1960,129 @@ function apTplGet_(p) {
   var v = sh_('apFiles').getRange(sp.start, 3, sp.count - 1, 1).getValues();
   return { ok: true, data: v.map(function (r) { return String(r[0]); }).join('') };
 }
+
+/* =====================================================================
+ *  ✍️ 신청 — 학생이 글 적는 칸 (v11)
+ *  - 담임이 칸 이름을 정해요 (예: 발표 주제). 최대 5칸, 칸마다 필수/선택.
+ *  - 칸 정의는 '신청적는칸' 탭, 학생이 적은 글은 '신청적은글' 탭에 따로 저장해요.
+ *    (v10 탭·열은 그대로 두고 새 탭만 더해서, 예전 시트도 그대로 돌아가요)
+ *  - '안 함'으로 바꿔도 적은 글은 지우지 않고 보관해요 → 다시 '신청'하면 되살아나요.
+ *    담임 화면·엑셀에는 신청한 학생의 글만 보여요.
+ * ===================================================================== */
+SHEETS.apFields = { name: '신청적는칸', headers: ['공지ID', '칸'] };
+SHEETS.apText = { name: '신청적은글', headers: ['공지ID', '학번', '글', '시각'] };
+var AP_FIELD_MAX = 5, AP_FIELD_NAME_MAX = 30, AP_TEXT_MAX = 300;
+
+function apParseFields_(s) {
+  var a;
+  try { a = JSON.parse(s || '[]'); } catch (e) { return []; }
+  if (!Array.isArray(a)) return [];
+  return a.filter(function (o) { return o && String(o.n || '').trim(); }).slice(0, AP_FIELD_MAX)
+    .map(function (o) { return { n: String(o.n).trim().slice(0, AP_FIELD_NAME_MAX), r: o.r ? 1 : 0 }; });
+}
+function apFieldsMap_() {
+  var m = {};
+  rows_('apFields').forEach(function (r) { if (r[0]) m[r[0]] = apParseFields_(r[1]); });
+  return m;
+}
+function apParseTexts_(s) {
+  try { var a = JSON.parse(s || '[]'); return Array.isArray(a) ? a.map(function (x) { return String(x == null ? '' : x); }) : []; } catch (e) { return []; }
+}
+function apTextMap_() {
+  var m = {};
+  rows_('apText').forEach(function (r) { if (r[0] && r[1]) m[r[0] + '|' + r[1]] = apParseTexts_(r[2]); });
+  return m;
+}
+/** 신청(Y) 또는 여러 칸 중 하나라도 체크했으면 '신청한 것'으로 봐요 */
+function apIsYes_(kind, v) { return kind === 'multi' ? String(v || '') !== '' : v === 'Y'; }
+function apCleanTexts_(fields, t) {
+  var a = apParseTexts_(t);
+  return fields.map(function (f, i) {
+    return String(a[i] == null ? '' : a[i]).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim().slice(0, AP_TEXT_MAX);
+  });
+}
+
+/* 학생: 양식에 적는 칸, 내 응답에 적은 글 */
+var apMine0_ = apMine_;
+apMine_ = function (p) {
+  var res = apMine0_(p), fm = apFieldsMap_();
+  (res.forms || []).forEach(function (f) { f.fields = fm[f.nid] || []; });
+  var sid = String(p.sid || '');
+  if (sid && res.mine) {
+    var tm = apTextMap_();
+    Object.keys(res.mine).forEach(function (nid) { var t = tm[nid + '|' + sid]; if (t) res.mine[nid].t = t; });
+  }
+  return res;
+};
+/* 학생: 응답 저장 + 적은 글 저장 */
+var apSet0_ = apSet_;
+apSet_ = function (p) {
+  var nid = String(p.nid || ''), sid = String(p.sid || '').trim();
+  var fields = apFieldsMap_()[nid] || [];
+  if (!fields.length) return apSet0_(p);
+  var fr = rows_('apForms').filter(function (r) { return r[0] === nid; })[0];
+  var kind = fr && fr[1] === 'multi' ? 'multi' : 'yn';
+  var hasT = p.t !== undefined && p.t !== null && p.t !== '';
+  var texts = apCleanTexts_(fields, hasT ? p.t : '[]');
+  var v = String(p.v == null ? '' : p.v).trim();
+  if (apIsYes_(kind, v)) {
+    for (var i = 0; i < fields.length; i++) {
+      if (fields[i].r && !texts[i]) throw new Error(hasT ? '\'' + fields[i].n + '\' 칸을 적어 주세요.' : '적는 칸이 생겼어요. 새로고침 후 다시 해 주세요.');
+    }
+  }
+  var before = null;
+  if (fr && fr[5] === 'N') before = apTextMap_()[nid + '|' + sid] || null;   // 응답 변경 안 됨 + 이미 적었으면 글도 그대로
+  var res = apSet0_(p);
+  if (!res || !res.ok || !hasT) return res;
+  if (before) { res.t = before; return res; }
+  return lock_(function () {
+    var sh = sh_('apText'), data = rows_('apText'), idx = -1;
+    for (var j = 0; j < data.length; j++) if (data[j][0] === nid && data[j][1] === sid) { idx = j; break; }
+    writeRow_(sh, idx >= 0 ? idx + 2 : sh.getLastRow() + 1, [nid, sid, JSON.stringify(texts), now_()]);
+    res.t = texts;
+    return res;
+  }, 'cf');
+};
+/* 담임: 양식마다 적는 칸, 응답마다 적은 글 */
+var apList0_ = apList_;
+apList_ = function (p) {
+  var res = apList0_(p), fm = apFieldsMap_(), tm = apTextMap_();
+  (res.forms || []).forEach(function (f) {
+    f.fields = fm[f.nid] || [];
+    (f.resp || []).forEach(function (r) { var t = tm[f.nid + '|' + r.sid]; if (t) r.t = t; });
+  });
+  return res;
+};
+/* 담임: 양식 저장할 때 적는 칸도 저장 (fields 가 없으면 예전 화면 → 그대로 둠) */
+var apSave0_ = apSave_;
+apSave_ = function (p) {
+  var d = JSON.parse(p.data || '{}');
+  var has = Array.isArray(d.fields), fields = [];
+  if (has) {
+    if (d.fields.length > AP_FIELD_MAX) throw new Error('적는 칸은 최대 ' + AP_FIELD_MAX + '개까지예요.');
+    fields = apParseFields_(JSON.stringify(d.fields));
+  }
+  var res = apSave0_(p);
+  if (!has || !res || !res.ok) return res;
+  var nid = String(d.nid || '');
+  return lock_(function () {
+    var sh = sh_('apFields'), data = rows_('apFields'), idx = -1;
+    for (var i = 0; i < data.length; i++) if (data[i][0] === nid) { idx = i; break; }
+    if (fields.length) writeRow_(sh, idx >= 0 ? idx + 2 : sh.getLastRow() + 1, [nid, JSON.stringify(fields)]);
+    else if (idx >= 0) sh.deleteRow(idx + 2);
+    return res;
+  });
+};
+/* 신청 지우기: 적는 칸·적은 글도 같이 */
+var apDelete0_ = apDelete_;
+apDelete_ = function (p) {
+  var res = apDelete0_(p), nid = String(p.nid || '');
+  if (!res || !res.ok) return res;
+  return lock_(function () {
+    ['apFields', 'apText'].forEach(function (k) {
+      var sh = sh_(k), data = rows_(k);
+      for (var i = data.length - 1; i >= 0; i--) if (data[i][0] === nid) sh.deleteRow(i + 2);
+    });
+    return res;
+  });
+};

@@ -4378,5 +4378,147 @@ function apBanner(){
   b.innerHTML = p.length ? `<span>📝 응답할 신청 ${p.length}건${p.length === 1 ? ' · ' + esc((findN(p[0].nid) || {}).title || '') : ''}</span><span>보기 ›</span>` : '';
 }
 </script>
+<style>
+/* ===== ✍️ 신청 — 학생이 글 적는 칸 (v11) ===== */
+.apfs{margin-top:12px;padding-top:12px;border-top:1.5px solid #CFE8D8}
+.apfs.hide{display:none}
+.apf{margin-top:10px}
+.apf:first-child{margin-top:0}
+.apfl{display:flex;align-items:baseline;gap:6px;font-size:14px;font-weight:700;color:var(--tx);margin-bottom:6px}
+.apfl .apreq{font-size:12px;font-weight:700;color:#B43A1A}
+.apfl .apopt{font-size:12px;font-weight:500;color:var(--tx3,#9A96AA)}
+.apfl .cnt{margin-left:auto;font-size:12px;font-weight:500;color:var(--tx3,#9A96AA)}
+.apfin{display:block;margin:0;width:100%;min-height:48px;border:1.5px solid #CFE8D8;border-radius:12px;background:#fff;padding:12px 14px;font-size:16px;color:var(--tx);line-height:1.45;font-family:inherit}
+.apfin:focus{outline:none;border-color:#2E9E5B;box-shadow:0 0 0 3px rgba(46,158,91,.15)}
+.apfin:disabled{background:#FBFEFC;color:var(--tx)}
+.apfin.bad{border-color:#C0392B}
+.apwill{font-size:13px;color:var(--tx2);margin-top:10px;padding-top:10px;border-top:1px dashed #CFE8D8;line-height:1.5}
+.apwill b{color:var(--tx)}
+</style>
+<script>
+/* ===== ✍️ 신청 — 학생이 글 적는 칸 (v11) =====
+ * 담임이 칸을 만든 신청(f.fields)에만 붙어요. 칸이 없는 신청은 원래 화면 그대로예요.
+ * 신청/안 함: [신청]을 누르면 같은 상자 안에 칸이 열리고 [저장하기]로 보내요. [안 함]은 바로 저장.
+ * 여러 칸 체크: 하나라도 고르면 칸이 열려요.
+ * '안 함'으로 바꿔도 적은 글은 시트에 보관돼서, 다시 신청하면 되살아나요. */
+const AP_TX_MAX = 100;
+let apTx = null;      // { nid, vals:[] } 적고 있는 글
+let apFdYn = null;    // 신청/안 함: [신청]만 누르고 아직 저장 안 한 상태 { nid }
+const apHasFd = f => !!(f && Array.isArray(f.fields) && f.fields.length);
+function apTxVals(f){
+  const mine = apMineMap[f.nid];
+  if (!apTx || apTx.nid !== f.nid) apTx = { nid:f.nid, vals:f.fields.map((x, i) => String((mine && mine.t && mine.t[i]) || '')) };
+  return apTx.vals;
+}
+function apFdHtml(f, open, locked){
+  const vals = apTxVals(f);
+  return `<div class="apfs${open ? '' : ' hide'}" id="apFs">${f.fields.map((x, i) => `<div class="apf"><div class="apfl">${esc(x.n)} ${x.r ? '<span class="apreq">필수</span>' : '<span class="apopt">선택</span>'}<span class="cnt" id="apCnt${i}">${vals[i].length ? vals[i].length + ' / ' + AP_TX_MAX : ''}</span></div>
+    <input type="text" class="apfin" maxlength="${AP_TX_MAX}" value="${esc(vals[i])}" ${locked ? 'disabled' : ''} aria-label="${esc(x.n)}" oninput="apTxIn(${i},this)"></div>`).join('')}</div>`;
+}
+function apTxIn(i, el){
+  if (!apTx) return;
+  apTx.vals[i] = el.value; el.classList.remove('bad');
+  const mm = document.getElementById('apMsg'); if (mm && mm.classList.contains('no')){ mm.textContent = ''; mm.className = 'apmsg'; }
+  const c = document.getElementById('apCnt' + i); if (c) c.textContent = el.value.length ? el.value.length + ' / ' + AP_TX_MAX : '';
+}
+const apWill = f => `<div class="apwill">신청하면 ${f.fields.map(x => '<b>' + esc(x.n) + '</b>').join(', ')}을 적어요.</div>`;
+const _apBoxHtmlFd = apBoxHtml;
+apBoxHtml = function(f){
+  if (!apHasFd(f)) return _apBoxHtmlFd(f);
+  const mine = apMineMap[f.nid], closed = apClosed(f);
+  const locked = closed || (mine && !f.change) || PREVIEW || BOARD || !me;
+  if (f.kind !== 'yn'){   // 여러 칸 체크: 원래 화면 + 저장 버튼 위에 칸
+    const h = _apBoxHtmlFd(f);
+    const open = !!(apPick && apPick.nid === f.nid && apPick.set.size);
+    const i = h.indexOf('<button class="apsave"');
+    return i < 0 ? h : h.slice(0, i) + apFdHtml(f, open, locked) + (open ? '' : `<div class="apwill" id="apWill">하나라도 고르면 ${f.fields.map(x => '<b>' + esc(x.n) + '</b>').join(', ')}을 적어요.</div>`) + h.slice(i);
+  }
+  const head = `<div class="aph"><span>📝 신청 받기</span><small>${closed ? '마감됐어요' : '마감 ' + esc(apDueTxt(f.due))}</small></div>`;
+  let note = '';
+  if (BOARD || PREVIEW) note = '교실 화면에서는 응답할 수 없어요. 각자 휴대폰·디벗에서 해 주세요.';
+  else if (!me) note = '학번을 먼저 등록하면 신청할 수 있어요. <button class="alink" onclick="closeOv(\'detOv\');openWho()">학번 등록</button>';
+  else if (closed) note = mine ? '마감 전에 응답했어요.' : '마감돼서 더 이상 응답할 수 없어요.';
+  else if (mine && !f.change) note = '이 신청은 한 번만 응답할 수 있어요. 바꾸려면 담임선생님께 말씀드려 주세요.';
+  else if (mine) note = '마감 전까지 바꿀 수 있어요.';
+  const at = mine && mine.at ? ' · ' + esc(String(mine.at).slice(5, 16).replace('-', '/')) + ' 저장됨' : '';
+  const picking = apFdYn && apFdYn.nid === f.nid;
+  const yes = picking || (mine && mine.v === 'Y'), no = !picking && mine && mine.v === 'N';
+  const full = f.cap && f.count >= f.cap && !(mine && mine.v === 'Y');
+  const savedY = mine && mine.v === 'Y';
+  return head + `<div class="apyn">
+      <button class="${yes ? 'on' : ''}" ${locked || full ? 'disabled' : ''} onclick="apFdPickY('${esc(f.nid)}')">${yes ? '✓ ' : ''}신청</button>
+      <button class="${no ? 'on no' : ''}" ${locked ? 'disabled' : ''} onclick="apFdNo('${esc(f.nid)}',this)">${no ? '✓ ' : ''}안 함</button></div>
+    ${f.cap ? `<div class="apn">정원 ${f.cap}명 · 지금 ${f.count}명 신청${full ? ' · <b style="color:#B43A1A">정원이 다 찼어요</b>' : ''}</div>` : ''}
+    ${yes ? apFdHtml(f, true, locked) + (locked ? '' : `<button class="apsave" onclick="apFdSend('${esc(f.nid)}','Y',this)">${savedY ? '바꾼 내용 저장하기' : '저장하기'}</button>`) : apWill(f)}
+    <div class="apn"${yes ? ' style="text-align:center"' : ''}>${picking && !savedY ? '적고 나서 <b>저장하기</b>를 눌러야 신청돼요.' : note}${mine ? at : ''}</div><div class="apmsg" id="apMsg">${apNoteHtml(f.nid)}</div>`;
+};
+function apFdPickY(nid){
+  if (!me) return;
+  apFdYn = { nid }; apDecorate(nid);
+  const box = document.querySelector('#detBox .apbox .apfin'); if (box && !box.value) box.focus();
+}
+function apFdNo(nid, btn){ apFdYn = null; apFdSend(nid, 'N', btn); }
+/* 여러 칸 체크: 고르면 칸 열기 */
+const _apTogFd = apTog;
+apTog = function(i){
+  _apTogFd(i);
+  const f = apPick && apForms[apPick.nid]; if (!apHasFd(f)) return;
+  const fs = document.getElementById('apFs'), w = document.getElementById('apWill');
+  if (fs) fs.classList.toggle('hide', !apPick.set.size);
+  if (w) w.style.display = apPick.set.size ? 'none' : '';
+};
+/* 저장하기 (적는 칸이 있는 신청) */
+const _apSendFd = apSend;
+apSend = function(nid, v, btn){
+  if (!apHasFd(apForms[nid])) return _apSendFd(nid, v, btn);
+  return apFdSend(nid, v, btn);
+};
+async function apFdSend(nid, v, btn){
+  if (apSaving || !me) return;
+  const f = apForms[nid]; if (!f) return;
+  if (v === null) v = Array.from(apPick && apPick.nid === nid ? apPick.set : []).sort((a, b) => a - b).join(',');
+  const yes = f.kind === 'yn' ? v === 'Y' : v !== '';
+  const vals = apTxVals(f).map(s => String(s || '').trim());
+  const m = document.getElementById('apMsg');
+  if (yes){
+    const miss = f.fields.findIndex((x, i) => x.r && !vals[i]);
+    if (miss >= 0){
+      const ins = document.querySelectorAll('#detBox .apbox .apfin');
+      if (ins[miss]){ ins[miss].classList.add('bad'); ins[miss].focus(); }
+      if (m){ m.className = 'apmsg no'; m.textContent = "'" + f.fields[miss].n + "' 칸을 적어 주세요."; }
+      return;
+    }
+  }
+  apSaving = true; btn.disabled = true;
+  if (m){ m.className = 'apmsg'; m.textContent = '저장 중…'; }
+  try{
+    const r = await jsonp({ action:'apSet', sid:me.sid, nid, v, t:JSON.stringify(vals) });
+    const was = apMineMap[nid] && apMineMap[nid].v === 'Y';
+    apMineMap[nid] = { v:r.v, at:r.at, t:r.t || vals };
+    if (f.kind === 'yn' && f.cap) f.count = Math.max(0, f.count + (r.v === 'Y' ? 1 : 0) - (was ? 1 : 0));
+    apPick = null; apFdYn = null; apTx = null;
+    apNote = { nid, text:'✅ 저장했어요! 담임선생님 시트에 바로 들어갔어요.', at:Date.now() };
+    apDecorate(nid); render();
+    apFetch(true);
+  }catch(e){
+    const m2 = document.getElementById('apMsg'); if (m2){ m2.className = 'apmsg no'; m2.textContent = e.message || '저장하지 못했어요.'; }
+    btn.disabled = false;
+  }finally{ apSaving = false; }
+}
+/* 글을 적는 중에는 자동 새로고침이 상자를 다시 그리지 않게 (적던 글·커서 지키기) */
+const _apDecorateFd = apDecorate;
+apDecorate = function(id){
+  const a = document.activeElement;
+  if (a && a.classList && a.classList.contains('apfin') && a.closest('#detBox') && !apSaving && apOpenId === String(id) && document.querySelector('#detBox .apbox')) return;
+  return _apDecorateFd(id);
+};
+/* 다른 공지를 열면 적던 상태 정리 */
+const _openDetFd = openDetail;
+openDetail = function(id){
+  if (apTx && apTx.nid !== String(id)) apTx = null;
+  if (apFdYn && apFdYn.nid !== String(id)) apFdYn = null;
+  return _openDetFd(id);
+};
+</script>
 </body>
 </html>
