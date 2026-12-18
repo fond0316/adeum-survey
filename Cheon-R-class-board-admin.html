@@ -8062,6 +8062,12 @@ document.addEventListener('paste', ev => {
 .ap-sw .t small{display:block;font-size:12.5px;font-weight:500;color:var(--tx2);margin-top:1px}
 .ap-fr{display:grid;grid-template-columns:1fr auto 36px;gap:8px;align-items:center;margin-top:8px}
 .ap-fr input[type=text]{min-height:44px;width:100%}
+.ap-fr input.ap-ph{grid-column:1/-1;min-height:38px;font-size:13px;background:#FAFAFD;margin-top:-2px}
+.ap-fr+.ap-fr{margin-top:12px}
+.ap-tbl td.ap-none{color:#C2620A;font-weight:600}
+.ap-col{margin-top:10px;border:1.5px solid #CFE8D8;border-radius:12px;background:#F6FBF8;padding:10px 12px}
+.ap-col summary{cursor:pointer;font-size:14px;font-weight:700;color:#1E6B40;min-height:32px;display:flex;align-items:center}
+.ap-col textarea{width:100%;min-height:140px;margin-top:8px;font-size:13.5px;line-height:1.6;background:#fff}
 .ap-mini{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden}
 .ap-mini button{min-height:40px;padding:0 11px;font-size:13px;font-weight:700;color:var(--tx3);background:#fff}
 .ap-mini button.on{background:#F1EEFB;color:var(--main-d)}
@@ -8081,14 +8087,14 @@ const apFdNorm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
 const apFdYes = (g, x) => !!x && (g.kind === 'yn' ? x.v === 'Y' : String(x.v) !== '');
 function apFdOut(e){
   if (!e || !e.fdOn) return [];
-  return (e.fields || []).map(f => ({ n:String(f.n || '').trim().slice(0, 30), r:f.r ? 1 : 0 })).filter(f => f.n).slice(0, AP_FD_MAX);
+  return (e.fields || []).map(f => ({ n:String(f.n || '').trim().slice(0, 30), r:f.r ? 1 : 0, p:String(f.p || '').trim().slice(0, 40) })).filter(f => f.n).slice(0, AP_FD_MAX);
 }
 const _apBlankFd = apBlank;
 apBlank = function(){ const e = _apBlankFd(); e.fdOn = false; e.fields = [{ n:'', r:1 }]; return e; };
 const _apFromFormFd = apFromForm;
 apFromForm = function(f, mode){
   const e = _apFromFormFd(f, mode);
-  if (f.fields && f.fields.length){ e.fdOn = true; e.fields = f.fields.map(x => ({ n:x.n, r:x.r ? 1 : 0 })); }
+  if (f.fields && f.fields.length){ e.fdOn = true; e.fields = f.fields.map(x => ({ n:x.n, r:x.r ? 1 : 0, p:x.p || '' })); }
   if (mode === 'edit' && f.fields && f.fields.length && f.resp.some(x => x.t)) e.fdOrig = f.fields.map(x => apFdNorm(x.n));   // 이미 받은 글이 있으면 칸 순서를 기억
   return e;
 };
@@ -8111,7 +8117,8 @@ function apFdHtml(){
     rows = `<label class="f">칸 이름 <small>(최대 ${AP_FD_MAX}개 · 학생 화면에 이 이름으로 보여요)</small></label>
       ${e.fields.map((f, i) => `<div class="ap-fr"><input type="text" maxlength="30" placeholder="예: 발표 주제" value="${esc(f.n)}" oninput="apEd.fields[${i}].n=this.value" onchange="apFdNameCh()">
         <div class="ap-mini" role="group" aria-label="필수 여부"><button type="button" class="${f.r ? 'on' : ''}" onclick="apEd.fields[${i}].r=1;apFdRe()">필수</button><button type="button" class="${f.r ? '' : 'on'}" onclick="apEd.fields[${i}].r=0;apFdRe()">선택</button></div>
-        <button type="button" class="ap-x" onclick="apEd.fields.splice(${i},1);if(!apEd.fields.length)apEd.fields.push({n:'',r:1});apFdRe()" aria-label="칸 삭제">✕</button></div>`).join('')}
+        <button type="button" class="ap-x" onclick="apEd.fields.splice(${i},1);if(!apEd.fields.length)apEd.fields.push({n:'',r:1});apFdRe()" aria-label="칸 삭제">✕</button>
+        <input type="text" class="ap-ph" maxlength="40" placeholder="예시 글 (선택 · 학생 칸에 회색으로 보여요. 예: 고예린, 김서영)" value="${esc(f.p || '')}" oninput="apEd.fields[${i}].p=this.value" aria-label="예시 글"></div>`).join('')}
       ${e.fields.length < AP_FD_MAX ? '<button type="button" class="ap-add" onclick="apEd.fields.push({n:\'\',r:0});apFdRe()">+ 칸 추가</button>' : ''}
       <p class="hint" style="margin-top:6px">${multi ? '여러 칸 체크에서는 하나라도 고르면 칸이 열려요.' : '학생이 [신청]을 누르면 칸이 열리고, [저장하기]를 눌러야 신청돼요.'} 현황표·엑셀에는 칸 이름이 그대로 열 제목이 돼요.${e.how === 'xl' ? (xlHit.length ? ` 📄 엑셀 양식의 ${xlHit.map(c => '<b>' + esc(c.col) + '열</b>').join(', ')}에 적은 글을 채워요.` : ' 📄 엑셀 양식에 칸 이름과 같은 열이 있으면 거기에 글을 채워요.') : ''}</p>`;
   }
@@ -8193,12 +8200,27 @@ apRenderDet = function(){
     let any = false;
     f.fields.forEach((fd, i) => {
       const td = document.createElement('td'); const v = yes && x.t ? String(x.t[i] || '') : '';
-      if (v){ td.className = 'ap-fdt'; td.textContent = v; td.title = v; any = true; } else { td.className = 'n'; td.textContent = '—'; }
+      if (v){ td.className = 'ap-fdt'; td.textContent = v; td.title = v; any = true; } else if (yes){ td.className = 'ap-none'; td.textContent = '안 적음'; } else { td.className = 'n'; td.textContent = '—'; }
       tr.insertBefore(td, last);
     });
     if (any){ tr.classList.add('ap-hasfd'); tr.onclick = () => tr.classList.toggle('ap-open'); }
   });
+  // 📋 적은 글 모아보기 — 신청한 학생 글을 학번 순으로 (복사해서 생기부·발표 순서표에 쓰기 좋게)
+  const ys = apData.students.map(st => ({ st, x:map[st.sid] })).filter(o => apFdYes(f, o.x));
+  f.resp.filter(x => !apData.students.some(st => st.sid === x.sid) && apFdYes(f, x)).sort(apSort).forEach(x => ys.push({ st:{ sid:x.sid, name:x.name }, x }));
+  const lines = ys.map(o => o.st.sid + ' ' + o.st.name + '\t' + f.fields.map((fd, i) => String((o.x.t && o.x.t[i]) || '')).join('\t'));
+  const none = ys.filter(o => f.fields.some((fd, i) => fd.r && !String((o.x.t && o.x.t[i]) || ''))).length;
+  const tw = tbl.closest('.ap-tw') || tbl;
+  tw.insertAdjacentHTML('afterend', `<details class="ap-col"${apFdColOpen ? ' open' : ''} ontoggle="apFdColOpen=this.open"><summary>📋 적은 글 모아보기 (${ys.length}명${none ? ' · 필수 안 적음 ' + none + '명' : ''})</summary>
+    <textarea readonly id="apFdCol">${esc(['학번 이름', ...f.fields.map(fd => fd.n)].join('\t') + '\n' + lines.join('\n'))}</textarea>
+    <div class="row" style="margin-top:6px"><button type="button" class="btn sub" onclick="apFdCopy(this)">복사</button><span class="hint" style="margin:0">칸 사이는 탭이라 엑셀·구글 시트에 붙여넣으면 칸이 나뉘어요.</span></div></details>`);
 };
+let apFdColOpen = false;
+async function apFdCopy(btn){
+  const t = $('apFdCol'); if (!t) return;
+  try{ await navigator.clipboard.writeText(t.value); }catch(e){ t.select(); document.execCommand('copy'); }
+  const o = btn.textContent; btn.textContent = '✅ 복사했어요'; setTimeout(() => btn.textContent = o, 1500);
+}
 /* 엑셀 양식에 글 채우기 (칸 이름과 같은 머리의 열) */
 function apFdPut(put, d, g, r, x){
   if (!g.fields || !g.fields.length || !apFdYes(g, x) || !x.t) return;

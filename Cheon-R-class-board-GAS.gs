@@ -1963,7 +1963,7 @@ function apTplGet_(p) {
 
 /* =====================================================================
  *  ✍️ 신청 — 학생이 글 적는 칸 (v11)
- *  - 담임이 칸 이름을 정해요 (예: 발표 주제). 최대 5칸, 칸마다 필수/선택.
+ *  - 담임이 칸 이름을 정해요 (예: 발표 주제). 최대 5칸, 칸마다 필수/선택, 예시 글(학생 칸에 회색으로).
  *  - 칸 정의는 '신청적는칸' 탭, 학생이 적은 글은 '신청적은글' 탭에 따로 저장해요.
  *    (v10 탭·열은 그대로 두고 새 탭만 더해서, 예전 시트도 그대로 돌아가요)
  *  - '안 함'으로 바꿔도 적은 글은 지우지 않고 보관해요 → 다시 '신청'하면 되살아나요.
@@ -1971,14 +1971,14 @@ function apTplGet_(p) {
  * ===================================================================== */
 SHEETS.apFields = { name: '신청적는칸', headers: ['공지ID', '칸'] };
 SHEETS.apText = { name: '신청적은글', headers: ['공지ID', '학번', '글', '시각'] };
-var AP_FIELD_MAX = 5, AP_FIELD_NAME_MAX = 30, AP_TEXT_MAX = 300;
+var AP_FIELD_MAX = 5, AP_FIELD_NAME_MAX = 30, AP_TEXT_MAX = 300, AP_FIELD_PH_MAX = 40;
 
 function apParseFields_(s) {
   var a;
   try { a = JSON.parse(s || '[]'); } catch (e) { return []; }
   if (!Array.isArray(a)) return [];
   return a.filter(function (o) { return o && String(o.n || '').trim(); }).slice(0, AP_FIELD_MAX)
-    .map(function (o) { return { n: String(o.n).trim().slice(0, AP_FIELD_NAME_MAX), r: o.r ? 1 : 0 }; });
+    .map(function (o) { var f = { n: String(o.n).trim().slice(0, AP_FIELD_NAME_MAX), r: o.r ? 1 : 0 }, ph = String(o.p || '').trim().slice(0, AP_FIELD_PH_MAX); if (ph) f.p = ph; return f; });
 }
 function apFieldsMap_() {
   var m = {};
