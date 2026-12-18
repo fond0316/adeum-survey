@@ -24069,5 +24069,103 @@ window.checkLsCapacity=function(){
 };
 })();
 </script>
+<script>
+/* ══ [저장 공간 사용량 보기] (추가 모듈, 2026-12-18 — 아듬샘: "저장 공간 어느 정도 사용 중인지 볼 수 있게")
+   ⚙️ 설정 화면 첫 카드 아래에 '💾 이 기기 저장 공간' 카드: 막대 + % + 무엇이 차지하는지(교과·담임·동아리·그 밖) + 구글 시트 동기화 상태.
+   읽기만 함 (아무것도 지우거나 바꾸지 않음). 크롬·엣지 기준 약 520만 자 ══ */
+(function(){
+"use strict";
+var LIMIT=5200000;
+function $(i){return document.getElementById(i);}
+function measure(){
+  var c={교과:0,담임:0,동아리:0,"설문·연동":0,"그 밖":0},all=0;
+  for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i)||"",n=k.length+(localStorage.getItem(k)||"").length;all+=n;
+    var t=/^saengiboo_v5_data_|^gyogwa_|^gongtong_merge/.test(k)?"교과":/^damin_v2|^damim_/.test(k)?"담임":/^club_/.test(k)?"동아리":/^adum_|^saengiboo_survey|^scGoodEx/.test(k)?"설문·연동":"그 밖";c[t]+=n;}
+  return {all:all,c:c};
+}
+function fmt(n){return n>=10000?Math.round(n/10000)+"만 자":n+"자";}
+function render(){
+  var box=$("g-ls-box");if(!box||box.offsetParent===null)return;
+  var m=measure(),pct=Math.min(100,m.all/LIMIT*100),col=pct>=90?"#dc2626":pct>=75?"#f59e0b":"#6366f1";
+  var son=false;try{son=typeof window._syncState==="function"&&window._syncState().on;}catch(e){}
+  var parts=Object.keys(m.c).filter(function(k){return m.c[k]>0;}).sort(function(a,b){return m.c[b]-m.c[a];}).map(function(k){var v=m.c[k]/LIMIT*100;return k+" "+(v<1?"1% 미만":Math.round(v)+"%");}).join(" · ");
+  var sig=Math.round(pct)+"|"+parts+"|"+son;if(box.dataset.sig===sig)return;box.dataset.sig=sig;
+  box.innerHTML='<div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:6px;">💾 이 기기 저장 공간 <span style="font-size:11px;font-weight:400;color:#9ca3af;">(이 브라우저 안 · 약 520만 자까지)</span></div>'
+    +'<div style="height:10px;border-radius:99px;background:#eef0f5;overflow:hidden;"><div style="height:100%;width:'+pct.toFixed(1)+'%;background:'+col+';border-radius:99px;"></div></div>'
+    +'<div style="display:flex;justify-content:space-between;gap:8px;margin-top:5px;font-size:12px;color:#374151;"><b style="color:'+col+';">'+Math.round(pct)+'% 사용</b><span style="color:#6b7280;">'+fmt(m.all)+' / 약 520만 자</span></div>'
+    +'<div style="font-size:11px;color:#6b7280;margin-top:3px;line-height:1.6;">'+(parts||"아직 저장된 자료가 없어요")+'</div>'
+    +'<div style="font-size:11px;margin-top:4px;color:'+(son?'#16a34a':'#b45309')+';">'+(son?'☁️ 구글 시트에도 한 벌 저장되고 있어요 (기기 동기화 켜짐)':'☁️ 기기 동기화가 꺼져 있어요 — 이 브라우저에만 저장돼요')+'</div>'
+    +(typeof window._gYeOpen==="function"?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed #e5e7eb;"><button type="button" onclick="_gYeOpen()" style="min-height:40px;padding:6px 14px;border:1px solid #dc2626;border-radius:8px;background:#fff5f5;color:#dc2626;font-size:12px;font-weight:700;cursor:pointer;">🧹 연말 정리 (백업 받고 비우기)</button>'
+      +'<label style="min-height:40px;display:inline-flex;align-items:center;padding:6px 12px;border:1px dashed #d1d5db;border-radius:8px;font-size:11px;color:#6b7280;cursor:pointer;">📂 정리 백업 파일로 되돌리기<input type="file" accept=".json" style="display:none;" onchange="_gYeRestore(this)"></label></div>':'');
+}
+function mount(){
+  if($("g-ls-box"))return;var sv=$("settings-view");if(!sv)return;var first=sv.querySelector(".stat-card");if(!first)return;
+  var d=document.createElement("div");d.id="g-ls-box";d.className="stat-card";
+  first.parentNode.insertBefore(d,first.nextSibling);
+}
+setInterval(function(){try{mount();render();}catch(e){}},1500);
+window._gLsMeasure=measure;
+})();
+</script>
+<script>
+/* ══ [연말 정리 — 백업 받고 비우기] (추가 모듈, 2026-12-18 — 아듬샘 선택 '사용량 표시 + 연말 정리 버튼': 초기화하면 다운 한 번 받고 구글 시트 것도 다 사라지게)
+   ① 이 앱 자료 전체(모든 학년도·학기의 교과·담임·동아리·연동 자료 + 설정)를 백업 파일(.json) 하나로 내려받음 — API 키·동기화 비번은 넣지 않음
+   ② '정리'라고 입력해 확인하면 학생 자료만 지움(프롬프트·양식·바이트 목표·GAS 주소 같은 설정은 남김) → 기기 동기화가 켜져 있으면 구글 시트도 같은 상태로 올림
+   ③ 📂 정리 백업 파일로 되돌리기: 파일 속 자료를 그대로 다시 넣음
+   같은 주소의 다른 앱 자료는 건드리지 않음 (이 앱 키만) ══ */
+(function(){
+"use strict";
+var APP=/^(saengiboo_|damin_v2|damim_|club_|gyogwa_|gongtong_merge|neis_ext_|gb_|scGoodEx|mini_prompt_seen_v1|adum_(basic_settings|linked_data|classstudy_v1|classstudy_gas_v1|activity_v1|activity_gas_v1|activity_map_v1|cost_threshold|cost_budget|cost_by_key|last_json_(gyogwa|damin|club))$)/; /* 이 앱 키만 — 같은 주소의 생기부설문·점검기(adum_ 다른 키)는 건드리지 않음 */
+var NEVER=/^(saengiboo_apikey|saengiboo_sync_)/; /* 백업에도 안 넣고 지우지도 않음 */
+var KEEP=/^(saengiboo_v[45]_settings|saengiboo_v[45]_tpls|saengiboo_v5_subjectClasses|saengiboo_model|saengiboo_style_guide_v1|saengiboo_tabs_v1|saengiboo_onboard_seen|[a-z]+_mini_prompt_v\d|[a-z]+_prompt_v\d|[a-z]+_two_step_v\d|.*byte_goal.*|gongtong_merge_goal_v1|neis_ext_tpl_v1|neis_ext_mode_v1|adum_basic_settings|adum_[a-z]+_gas_v1|ac_gas_v1|adum_activity_map_v1|adum_cost_|damin_v2_settings|damin_v2_rt_phrases|damin_v2_ev_custom_global|damin_v2_nuga_autocheck|club_autocheck_v1|club_rich_v1|gb_collapse_v1|gb_fs_v1|gb_limit\d+_v1|gyogwa_status_grade_v1|damin_v2_ev_|scGoodExOn_v1|mini_prompt_seen_v1)/;
+function keys(){var a=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&APP.test(k)&&!NEVER.test(k))a.push(k);}return a;}
+function plan(){var del=[],keep=[];keys().forEach(function(k){(KEEP.test(k)?keep:del).push(k);});return {del:del,keep:keep};}
+var gotBackup=false;
+function stamp(){var d=new Date();return d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2)+"_"+("0"+d.getHours()).slice(-2)+("0"+d.getMinutes()).slice(-2);}
+function backup(){
+  var o={};keys().forEach(function(k){o[k]=localStorage.getItem(k);});
+  var blob=new Blob([JSON.stringify({type:"saengiboo_yearend_backup",v:1,at:new Date().toISOString(),keys:o})],{type:"application/json"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="생기부_연말정리_백업_"+stamp()+".json";document.body.appendChild(a);a.click();
+  setTimeout(function(){try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},1500);
+  gotBackup=true;
+}
+function after(msg){
+  var son=false;try{son=typeof window._syncState==="function"&&window._syncState().on;}catch(e){}
+  var p=null;try{if(son&&typeof window._syncUploadNow==="function")p=window._syncUploadNow();}catch(e){}
+  Promise.resolve(p).then(function(ok){
+    alert(msg+(son?(ok===false?"\n\n☁️ 구글 시트 올리기가 끝나지 않았어요. ☁️ 칩에서 다시 올려 주세요.":"\n\n☁️ 구글 시트도 같은 상태로 올렸어요.\n⚠️ 다른 기기(맥북 등)에는 옛 자료가 남아 있어요. 그 기기에서 앱을 열면 뜨는 창에서 꼭 '시트 것 받기'를 골라 주세요. (그 기기 것을 올리면 지운 자료가 다시 시트로 올라가요)"):"\n\n☁️ 기기 동기화가 꺼져 있어 이 기기만 바뀌었어요."));
+    setTimeout(function(){location.reload();},300);
+  });
+}
+window._gYeOpen=function(){
+  var P=plan();
+  if(!P.del.length){alert("지울 학생 자료가 없어요. 이미 비어 있어요 🙂");return;}
+  if(!confirm("🧹 연말 정리\n\n① 먼저 이 앱 자료 전체를 백업 파일(.json) 하나로 내려받아요.\n② 그다음 학생 자료 "+P.del.length+"묶음(교과·담임·동아리·연동 자료, 모든 학년도)을 이 기기"+"와 구글 시트에서 지워요.\n· 프롬프트·양식·바이트 목표·GAS 주소 같은 설정 "+P.keep.length+"개는 남겨요.\n· API 키도 그대로예요.\n· 백업 파일에는 학생 정보가 들어 있어요. 공용 PC·메일에 두지 말고 개인 저장 장치에 보관해 주세요.\n\n백업 파일부터 받을까요?"))return;
+  backup();
+  setTimeout(function(){
+    var t=prompt("백업 파일이 내려받기 폴더에 들어왔는지 확인해 주세요.\n(파일 이름: 생기부_연말정리_백업_….json)\n\n정말 지우려면 아래 칸에  정리  라고 입력해 주세요.");
+    if(String(t||"").trim()!=="정리"){alert("지우지 않았어요. 자료는 그대로예요. (백업 파일은 받아 둔 채로 남아요)");return;}
+    if(!gotBackup){alert("백업을 먼저 받아야 지울 수 있어요.");return;}
+    P.del.forEach(function(k){try{localStorage.removeItem(k);}catch(e){}});
+    var bad=P.del.filter(function(k){return localStorage.getItem(k)!==null;}).length; /* 옛 창으로 잠긴 창이면 안 지워짐 → 실제로 확인 */
+    if(bad===P.del.length){alert("❌ 이 창에서는 지울 수 없어요 (옛 창으로 잠겼거나 저장이 막혔어요). 다른 창을 닫고 새로 열어 다시 해 주세요.");return;}
+    after("✅ 연말 정리를 했어요. 학생 자료 "+(P.del.length-bad)+"묶음을 지웠어요."+(bad?" ("+bad+"개는 못 지움)":"")+"\n\n되돌리려면 ⚙️ 설정 → 💾 저장 공간 → 📂 정리 백업 파일로 되돌리기");
+  },900);
+};
+window._gYeRestore=function(inp){
+  var f=inp.files&&inp.files[0];inp.value="";if(!f)return;
+  var r=new FileReader();r.onload=function(){
+    try{
+      var o=JSON.parse(r.result);if(!o||o.type!=="saengiboo_yearend_backup"||!o.keys)throw new Error("연말 정리 백업 파일이 아니에요");
+      var ks=Object.keys(o.keys).filter(function(k){return APP.test(k)&&!NEVER.test(k);});
+      if(!confirm("📂 "+f.name+"\n("+String(o.at||"").slice(0,16).replace("T"," ")+" 백업 · "+ks.length+"묶음)\n\n이 파일의 자료를 다시 넣을까요?\n같은 이름의 지금 자료는 파일 것으로 바뀌어요."))return;
+      var bad=0;ks.forEach(function(k){try{if(o.keys[k]!=null)localStorage.setItem(k,o.keys[k]);}catch(e){bad++;}});
+      after(bad?"⚠️ "+bad+"묶음은 저장 공간이 모자라 못 넣었어요.":"✅ 백업 파일 자료를 다시 넣었어요.");
+    }catch(e){alert("❌ "+e.message);}
+  };r.readAsText(f);
+};
+window._gYePlan=plan;
+})();
+</script>
 </body>
 </html>
