@@ -23865,5 +23865,86 @@ window._miniLastFix=async function(ask,text,info){
 window._gTopicOnce=topicOnce;
 })();
 </script>
+<script>
+/* ══ [활동 내용 칸 크게] (추가 모듈, 2026-12-18 — 아듬샘: 스타터·문제발표 등 활동 내용 칸이 2줄이라 안 보임)
+   활동 카드의 내용 칸(placeholder '…내용을 입력하세요.')을 처음부터 넉넉하게(최소 130px) 보이고, 글 길이에 맞춰 늘어남(최대 420px, 넘으면 스크롤).
+   손으로 모서리를 끌어 크기를 바꿀 수도 있음. 저장·입력 동작은 그대로. ══ */
+(function(){
+"use strict";
+var st=document.createElement("style");
+st.textContent='textarea.ta[placeholder$="내용을 입력하세요."]{min-height:130px;resize:vertical;overflow-y:auto;}';
+document.head.appendChild(st);
+var SEL='textarea.ta[placeholder$="내용을 입력하세요."]';
+function fit(t){if(!t||t.dataset.gUserSized)return;t.style.height="auto";var h=Math.min(420,Math.max(130,t.scrollHeight+4));t.style.height=h+"px";}
+function scan(){try{document.querySelectorAll(SEL).forEach(function(t){if(!t.offsetParent)return; /* 숨은 칸은 보일 때 맞춤 */if(t.dataset.gFitLen!==String(t.value.length)){t.dataset.gFitLen=String(t.value.length);fit(t);}});}catch(e){}}
+document.addEventListener("input",function(e){var t=e.target;if(t&&t.matches&&t.matches(SEL)){t.dataset.gFitLen=String(t.value.length);fit(t);}},true);
+document.addEventListener("mousedown",function(e){var t=e.target;if(t&&t.matches&&t.matches(SEL)){var r=t.getBoundingClientRect();if(e.clientX>r.right-18&&e.clientY>r.bottom-18)t.dataset.gUserSized="1";}},true); /* 모서리를 끌면 자동 맞춤 멈춤 */
+setInterval(scan,700);
+})();
+</script>
+<script>
+/* ══ [문제발표 내용 요약 문장] (추가 모듈, 2026-12-18 — 아듬샘: "고난도 문항을 풀고 풀이 과정을 발표함"이 모두에게 똑같이 들어감 →
+   어떤 고난도 문항을 어떻게 풀어 발표했는지 요약한 문장이 필요. 예: "복소수의 사칙연산과 성질을 활용하여 한 허근이 주어진 경우 다른 근과의 관계를 해석하는 고난도 문항을 해결하고 이를 발표함.")
+   ① mini 재료의 '문제발표' 줄에 그 학생의 발표 단원·발표 내용 앞부분을 넣고, 위 예시처럼 한 문장으로 요약하라고 함 (고정 문구 대신)
+   ② 그래도 내용 없는 고정 문장이 나오면 코드가 단원 이름이라도 넣음: "'경우의 수' 단원의 고난도 문항을 풀고 …" ══ */
+(function(){
+"use strict";
+function prAct(){try{return (classActs.acts||[]).find(function(a){return a&&a.type==="problem"&&a.on&&String(a.content||"").trim();})||null;}catch(e){return null;}}
+function blocks(c){
+  c=String(c||"").replace(/\r/g,"");var out=[];
+  var re=/\[(?:발표 문항\][ \t]*([^\n]*)|발표 \d+번\s*-\s*([^\]]*)\])([\s\S]*?)(?=\n\[(?:발표 문항\]|발표 \d+번\s*-)|$)/g,m;
+  while((m=re.exec(c))){var item=(m[1]||m[2]||"").trim(),body=m[3]||"";var mc=body.match(/\[발표 내용\]\s*([\s\S]*?)(?=\n\[(준비 과정|느낀점)\]|$)/);out.push({item:item,content:(mc?mc[1]:"").replace(/\s+/g," ").trim()});}
+  if(!out.length&&c.trim())out.push({item:"",content:c.replace(/\[[^\]]*\]/g," ").replace(/\s+/g," ").trim()});
+  return out;
+}
+function unitOf(item){
+  var x=String(item||"").replace(/\s+/g," ").trim();
+  x=x.replace(/^(부교재|교과서|본교재|교재|익힘책|워크북)\s*/,"").replace(/^\d+\s*[.)]\s*/,"").replace(/^\d+\s*단원\s*/,"");
+  x=x.replace(/\s*(의\s*)?(문제\s*)?\d+\s*번.*$/,"").replace(/\s*(문항|문제)\s*\d*.*$/,"").replace(/\s*p\.?\s*\d+.*$/i,"").replace(/\s*\d+\s*쪽.*$/,"");
+  if(/^\[/.test(x))return "";
+  x=x.replace(/['"‘’“”]/g,"").replace(/\s*단원$/,"").trim();
+  return x.length>=2&&x.length<=20&&/[가-힣]/.test(x)?x:"";
+}
+function units(){var a=prAct();if(!a)return [];var u=[];blocks(a.content).forEach(function(b){var x=unitOf(b.item);if(x&&u.indexOf(x)<0)u.push(x);});return u.slice(0,2);}
+var _pm=window._gPresMat;
+window._gPresMat=function(){
+  var o=typeof _pm==="function"?_pm():"";
+  try{
+    var a=prAct();if(!a)return o;
+    var gr="";try{gr=(typeof learningGrade!=="undefined"&&learningGrade)||(getClsData(activeClass).list[selStu].input||{}).learningGrade||"";}catch(e){} /* 화면의 등급(전역) 먼저 */
+    var top=gr==="최상"||gr==="상",low=gr==="하"||gr==="최하",cut=top?320:low?120:200;
+    var bs=blocks(a.content),U=units(),det=bs.slice(0,2).map(function(b,i){var u=unitOf(b.item);return "("+(i+1)+") "+(u?"단원 "+u+" · ":(b.item?"문항 "+b.item.slice(0,30)+" · ":""))+"발표 내용: "+(b.content.slice(0,cut)||"(없음)");}).join(" ");
+    var line="\n문제발표: 있음 — 학급 앞에서 고난도 문항의 풀이를 발표함"+((String(a.content).match(/총\s*(\d+)\s*회/)||[])[1]?" (총 "+String(a.content).match(/총\s*(\d+)\s*회/)[1]+"회)":"")+". 발표 자료: "+det
+      +(top?"\n  → [최상·상] 이 발표를 1~2문장으로 자세히 꼭 씀 (분량이 모자라도 빼지 않음, 다른 문장을 줄여서라도 남김): 어느 단원에서 어떤 개념·성질을 함께 써야 하는 문항인지, 어떤 조건이 얽힌 복잡한 문항인지(문항의 주제·성질), 어떤 방법으로 풀어 냈는지를 발표 자료로 구체적으로 밝히고 '고난도 문항을 해결하고 이를 발표함'으로 맺음. '최고난도' 같은 수식어로 어려움을 강조하지 말고 문항 내용으로 보여 줌."
+        :low?"\n  → 이 발표를 쉬운 한 문장으로 꼭 씀 (분량이 모자라도 빼지 않음): 어느 단원의 어떤 개념을 쓰는 문항인지 짧게 밝히고 '고난도 문항을 풀고 이를 발표함'으로 맺음."
+        :"\n  → 이 발표를 한 문장으로 꼭 씀 (분량이 모자라도 빼지 않음): 어떤 개념·성질을 활용해 무엇을 해결·해석하는 고난도 문항인지 발표 자료로 요약하고 '고난도 문항을 해결하고 이를 발표함'으로 맺음.")
+      +" 예) 복소수의 사칙연산과 성질을 활용하여 한 허근이 주어진 경우 다른 근과의 관계를 해석하는 고난도 문항을 해결하고 이를 발표함."
+      +" '고난도 문항을 풀고 풀이 과정을 발표함'처럼 내용 없는 문장은 금지. 발표 자료에 없는 내용은 지어내지 않음"+(U.length?" (내용이 부족하면 단원 이름 "+U.join(", ")+"이라도 넣음)":"");
+    var re=/\n문제발표: 있음 — [^\n]*/;
+    return re.test(o)?o.replace(re,line):o+line;
+  }catch(e){return o;}
+};
+var GENERIC=/(?:학급 앞에서\s*)?(\*\*)?고난도 문항(\*\*)?을 풀고(?:\s*그)? 풀이 과정을(?: 학급 앞에서)? 발표함\./;
+function fixGeneric(text){
+  var t=String(text||"");if(!prAct()||!GENERIC.test(t))return {t:t,n:0};
+  var U=units();if(!U.length)return {t:t,n:0};
+  var lead=U.map(function(u){return "'"+u+"'";}).join(", ")+" 단원의 ";
+  var m=t.match(GENERIC),i=m.index,before=t.slice(Math.max(0,i-12),i);
+  if(/단원의\s*$/.test(before))return {t:t,n:0};
+  return {t:t.slice(0,i)+lead+m[0].replace(/^학급 앞에서\s*/,"")+t.slice(i+m[0].length),n:1};
+}
+var _lf=window._miniLastFix;
+window._miniLastFix=async function(ask,text,info){
+  var r=typeof _lf==="function"?await _lf.apply(this,arguments):text;
+  try{
+    if(String((info||{}).what||"").indexOf("과목세부능력")<0)return r;
+    var a=fixGeneric(r);
+    if(a.n&&String(r).split("[[").length===a.t.split("[[").length){try{console.log("[교과 mini] 문제발표 단원 넣기");}catch(e){}return a.t;}
+  }catch(e){}
+  return r;
+};
+window._gPrBlocks=blocks;window._gPrUnit=unitOf;window._gPrFix=fixGeneric;
+})();
+</script>
 </body>
 </html>
