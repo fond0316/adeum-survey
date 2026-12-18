@@ -24446,5 +24446,94 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 window._gG1Run=run;
 })();
 </script>
+<script>
+/* ══ [과목 누르면 학기 칸 자동] (추가 모듈, 2026-12-18 · 아듬샘 "과목별로 학기를 지정해 두면 자동으로 적용되게, 매번 바꾸기 귀찮아 / 공통수학1·2는 누를 때마다 내용이 보여야지")
+   - 학기가 정해진 과목(공통수학1 = 1학기, 공통수학2 = 2학기)을 누르면 ⚙️ 학기 설정을 그 학기로 바꾸고 그 칸 자료를 불러옴 (학년도는 그대로)
+   - 바꾸기 전 지금 칸 입력·자료를 먼저 저장 → 왔다 갔다 해도 내용이 그대로 보임
+   - 앱을 열었을 때도 지금 과목과 학기가 어긋나 있으면 한 번 맞춰 줌 · 선택과목(대수 등)은 지금처럼 ⚙️ 설정을 따름
+   - 생성 중(일괄)에는 바꾸지 않음 · 끄기: window._gTermAutoOff=true ══ */
+(function(){
+"use strict";
+function want(n){try{var w=CURRICULUM[n]&&CURRICULUM[n].semester;return (w==="1학기"||w==="2학기")?w:"";}catch(e){return "";}}
+function now(){try{return adumGetSettings().semester||"1학기";}catch(e){return "1학기";}}
+function busy(){return (typeof bulkRunning!=="undefined"&&bulkRunning)||(typeof loading!=="undefined"&&loading)||window._gTermAutoOff;}
+function setTerm(w,noInput){
+  try{if(!noInput&&typeof saveCurrentInput==="function"&&!(typeof bulkMode!=="undefined"&&bulkMode))saveCurrentInput();}catch(e){}
+  try{saveClassData();}catch(e){}
+  adumSaveSettings({semester:w});
+  try{classData=loadClassData();}catch(e){}
+  try{var m=document.getElementById("setting-semester");if(m)m.value=w;var c=document.getElementById("setting-term-current");if(c)c.textContent="현재 학기: "+(adumGetSettings().year||new Date().getFullYear())+"학년도 "+w+" · 저장 키: "+adumGetTermSuffix()+" (과목을 누르면 자동으로 바뀌어요)";}catch(e){}
+  try{console.log("[교과] 학기 칸 자동 → "+w);}catch(e){}
+}
+(function wrap(){var o=window.switchCur;if(typeof o!=="function")return setTimeout(wrap,300);if(o._term)return;
+  window.switchCur=function(n){
+    try{var w=want(n);if(w&&w!==now()&&!busy())setTerm(w);}catch(e){}
+    return o.apply(this,arguments);};
+  window.switchCur._term=1;})();
+/* 앱을 열 때 한 번만: 지금 과목과 학기가 어긋나면 맞춤 (⚙️에서 손으로 바꾼 학기는 되돌리지 않음 — 학기 칸 옮기기·반대 칸 확인용) */
+var shown=false;
+function check(){
+  try{
+    var app=document.getElementById("app-gyogwa"),vis=!!(app&&app.getClientRects().length);
+    if(!vis){shown=false;return;}if(shown)return;
+    if(busy())return;shown=true;
+    if(typeof curName==="undefined")return;var w=want(curName);if(!w||w===now())return;
+    var sel=selStu;setTerm(w,true);
+    try{if(typeof render==="function")render();}catch(e){}
+    try{var st=getClsData(activeClass).list[sel];if(st&&typeof restoreInput==="function"&&!(typeof bulkMode!=="undefined"&&bulkMode)){selStu=sel;restoreInput(st);}}catch(e){}
+  }catch(e){}
+}
+setInterval(check,1200);
+window._gTermAuto=check;
+/* 설문 자료를 교과로 넣을 때(수학교과명으로 과목만 조용히 바꾸는 길)도 그 과목 학기 칸으로 먼저 맞춤 → 다른 학기 칸에 들어가 꼬이지 않게 */
+(function wrapA(){var o=window._applyToGyogwa;if(typeof o!=="function")return setTimeout(wrapA,500);if(o._term)return;
+  window._applyToGyogwa=function(fdStu){try{var n=fdStu&&fdStu.mathSubject,w=n?want(n):"";if(w&&w!==now()&&!busy())setTerm(w);}catch(e){}return o.apply(this,arguments);};
+  window._applyToGyogwa._term=1;})();
+})();
+</script>
+<script>
+/* ══ [공통수학2 명렬 = 공통수학1 명렬 기본] (추가 모듈, 2026-12-18 · 아듬샘 "공통수학1 명렬표 기준으로 공통수학2를 가져오되, 추가되는 애들은 수기로")
+   - 공통수학2를 열면 1학기 공통수학1의 반·번호·이름을 그대로 가져옴 (이름이 빈 자리만, 자리마다 한 번만 — 지우거나 고친 이름은 다시 안 덮음)
+   - 공통수학1에 있는 반이 공통수학2에 없으면 반도 추가 · 인원(count)은 더 큰 쪽
+   - 1학기에 '전출'된 학생은 2학기에도 전출로 (메모 '1학기 전출') · 2학기 전입생은 빈 번호에 수기로 넣거나 명렬표 올리기
+   콘솔: '[교과] 공통수학2 명렬 ← 공통수학1 …' ══ */
+(function(){
+"use strict";
+function year(){try{return (adumGetSettings().year)||new Date().getFullYear();}catch(e){return new Date().getFullYear();}}
+function run(){
+  try{
+    if(typeof curName!=="string"||curName!=="공통수학2")return;
+    if(typeof bulkRunning!=="undefined"&&bulkRunning)return;
+    if((adumGetSettings().semester||"1학기")!=="2학기")return; /* 2학기 칸을 보고 있을 때만 */
+    var done={};try{done=JSON.parse(localStorage.getItem("gyogwa_roster_cls_v1")||"{}")||{};}catch(e){}
+    var D=JSON.parse(localStorage.getItem("saengiboo_v5_data_"+year()+"_1학기")||"null"),S1=D&&D["공통수학1"];if(!S1)return;
+    var cls=getClasses("공통수학2"),addCls=0,n=0;
+    Object.keys(S1).forEach(function(c){var e1=S1[c];if(!e1||!Array.isArray(e1.list)||!e1.list.some(function(x){return x&&String(x.name||"").trim();}))return;
+      var dk=year()+"|"+c;if(cls.indexOf(c)<0){if(done[dk])return;cls.push(c);addCls++;} /* 한 번 추가한 반을 지우면 다시 안 만듦 */
+      done[dk]=1;
+      var e2=getClsData(c);
+      e1.list.forEach(function(x,i){var nm=String((x&&x.name)||"").trim();if(!nm)return;
+        while(e2.list.length<=i)e2.list.push({name:"",result:"",done:false,history:[]});
+        var y=e2.list[i];if(y.rosterFrom1)return;
+        y.rosterFrom1=1;
+        if(String(y.name||"").trim())return;
+        y.name=nm;n++;
+        if(x.transfer&&!/^전입/.test(String(x.skipMemo||""))){y.transfer=true;if(!y.skipMemo)y.skipMemo="1학기 전출";}
+        if(i+1>(e2.count||0))e2.count=i+1;});
+      if((e1.count||0)>(e2.count||0))e2.count=e1.count;});
+    try{localStorage.setItem("gyogwa_roster_cls_v1",JSON.stringify(done));}catch(e){}
+    if(!n&&!addCls)return;
+    try{if(addCls)saveSubjectClasses();}catch(e){}
+    try{saveClassData();}catch(e){}
+    try{renderClassTabs();renderStudentList();renderHeader();}catch(e){}
+    try{console.log("[교과] 공통수학2 명렬 ← 공통수학1 · 이름 "+n+"명"+(addCls?" · 반 "+addCls+"개 추가":""));}catch(e){}
+  }catch(e){}
+}
+(function wrap(){var o=window.switchCur;if(typeof o!=="function")return setTimeout(wrap,300);if(o._roster)return;
+  window.switchCur=function(){var r=o.apply(this,arguments);setTimeout(run,50);return r;};window.switchCur._roster=1;})();
+var vis=false;setInterval(function(){var a=document.getElementById("app-gyogwa"),v=!!(a&&a.getClientRects().length);if(v&&!vis)setTimeout(run,1500);vis=v;},1000); /* 앱을 열 때 한 번 */
+window._gRosterFrom1=run;
+})();
+</script>
 </body>
 </html>
