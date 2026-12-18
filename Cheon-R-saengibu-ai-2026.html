@@ -24589,5 +24589,94 @@ setInterval(function(){try{bar();}catch(e){}},1500);
 window._gIn2Scan=scan;
 })();
 </script>
+<script>
+/* ══ [🔎 이 학생 입력 찾기] (추가 모듈, 2026-12-18 · 아듬샘: 1번 학생 입력(성취기준·태도·활동)이 사라짐, 엣지라 Claude가 직접 못 봄)
+   - 교과 작성 화면 머리줄 '작성 제외' 옆 버튼 (입력이 비어 있는 학생일 때만)
+   - 이 기기의 모든 학기 칸·모든 과목·모든 반에서 같은 이름 학생을 찾아 입력이 있는 곳을 보여 줌 → [이 입력 가져오기]
+   - 가져오기는 지금 학생의 입력이 비어 있을 때만 · 글은 건드리지 않음 · 원본 칸은 그대로 둠(복사) ══ */
+(function(){
+"use strict";
+function $(id){return document.getElementById(id);}
+function esc(x){return String(x==null?"":x).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function nm(x){return String((x&&x.name)||"").replace(/\s/g,"");}
+function has(i){return !!(i&&((i.learningGrade)||(i.selStds&&i.selStds.length)||(i.activity&&String(i.activity).trim())||(i.selAttitudes&&i.selAttitudes.length)||(i.comps&&i.comps.length)||(i.classActs&&i.classActs.acts&&i.classActs.acts.some(function(a){return a&&a.on;}))));}
+function cur(){try{return getClsData(activeClass).list[selStu];}catch(e){return null;}}
+var hits=[];
+function desc(i){var a=[];if(i.learningGrade)a.push("등급 "+i.learningGrade);if(i.selStds&&i.selStds.length)a.push("성취기준 "+i.selStds.length+"개");if(i.selAttitudes&&i.selAttitudes.length)a.push("태도 "+i.selAttitudes.length+"개");
+  var on=(i.classActs&&i.classActs.acts||[]).filter(function(x){return x&&x.on;}).map(function(x){return x.name;});if(on.length)a.push("활동: "+on.join("·"));if(i.activity&&String(i.activity).trim())a.push("탐구주제 있음");return a.join(" · ");}
+window._gFindIn=function(){
+  var s=cur();if(!s||!nm(s)){alert("학생 이름이 없어요.");return;}
+  hits=[];
+  Object.keys(localStorage).filter(function(k){return /^saengiboo_v5_data/.test(k);}).forEach(function(k){
+    var D=null;try{D=JSON.parse(localStorage.getItem(k));}catch(e){}if(!D)return;
+    Object.keys(D).forEach(function(sub){var S=D[sub];if(!S||typeof S!=="object")return;Object.keys(S).forEach(function(c){var e=S[c];if(!e||!Array.isArray(e.list))return;
+      e.list.forEach(function(x,i){if(nm(x)!==nm(s)||!has(x&&x.input))return;
+        var here=(k===getGyogwaDataKey()&&sub===curName&&c===activeClass&&i===selStu);if(here)return;
+        hits.push({k:k,sub:sub,c:c,i:i,inp:x.input});});});});});
+  var box=$("g-find-box");if(!box){box=document.createElement("div");box.id="g-find-box";box.style.cssText="position:fixed;inset:0;background:rgba(17,24,39,.45);z-index:99990;display:flex;align-items:center;justify-content:center;padding:16px;";document.body.appendChild(box);}
+  var term=function(k){return k.replace("saengiboo_v5_data_","").replace("saengiboo_v5_data","(옛 저장)");};
+  box.innerHTML='<div style="background:white;border-radius:14px;max-width:620px;width:100%;max-height:80vh;overflow:auto;padding:18px;font-family:inherit;">'+
+    '<div style="font-size:15px;font-weight:700;margin-bottom:6px;">🔎 '+esc(s.name)+' 입력 찾기</div>'+
+    '<div style="font-size:12px;color:#6b7280;margin-bottom:10px;">이 기기의 모든 학기 칸·과목·반에서 같은 이름 학생의 입력(성취기준·태도·활동)을 찾았어요.</div>'+
+    (hits.length?hits.map(function(h,n){return '<div style="border:1px solid #e5e7eb;border-radius:10px;padding:9px 11px;margin-bottom:7px;"><b style="font-size:13px;">'+esc(term(h.k))+' 칸 · '+esc(h.sub)+' · '+esc(h.c)+' '+(h.i+1)+'번</b><div style="font-size:12px;color:#374151;margin:3px 0 6px;">'+esc(desc(h.inp))+'</div>'+
+      '<button type="button" onclick="_gFindTake('+n+')" style="min-height:36px;padding:5px 12px;border:none;border-radius:8px;background:#4f46e5;color:white;font-size:12px;font-weight:700;cursor:pointer;">이 입력 가져오기</button></div>';}).join("")
+    :'<div style="font-size:13px;color:#b45309;background:#fffbeb;border-radius:10px;padding:10px;">이 기기에는 다른 곳에도 이 학생 입력이 없어요.<br>☁️ 동기화 시트나 다른 기기(맥북 등)에 남아 있을 수 있어요. 이 화면을 캡처해서 알려 주세요.</div>')+
+    '<div style="text-align:right;margin-top:10px;"><button type="button" onclick="document.getElementById(\'g-find-box\').remove()" style="min-height:36px;padding:5px 14px;border:1px solid #d1d5db;border-radius:8px;background:white;font-size:12px;cursor:pointer;">닫기</button></div></div>';
+};
+window._gFindTake=function(n){
+  var h=hits[n],s=cur();if(!h||!s)return;
+  if(window._tabFrozen){alert("⚠️ 이 창은 저장이 멈춘 옛 창이에요. 생기부 AI 다른 창을 닫고 이 창을 새로고침한 뒤 다시 눌러 주세요.");return;}
+  if(has(s.input)&&!confirm("지금 이 학생에게 입력이 이미 있어요. 찾은 입력으로 바꿀까요?"))return;
+  s.input=JSON.parse(JSON.stringify(h.inp));
+  try{saveClassData();}catch(e){}
+  try{restoreInput(s);renderStudentList();renderHeader();}catch(e){}
+  try{if(typeof window._syncUploadNow==="function")window._syncUploadNow();}catch(e){}
+  var b=$("g-find-box");if(b)b.remove();
+  alert("✅ 가져왔어요. 성취기준·태도·활동이 채워졌는지 확인해 주세요. (찾은 곳의 원본은 그대로 남아 있어요)");
+};
+function btn(){
+  var w=$("g-skip-w");if(!w)return;var b=$("g-find-btn"),s=cur();
+  var i0=s&&s.input||{},thin=!((i0.selStds&&i0.selStds.length)||(i0.selAttitudes&&i0.selAttitudes.length)||(i0.activity&&String(i0.activity).trim())); /* 등급만 자동으로 들어간 학생(1학기 등급 기본)도 빈 학생으로 봄 */
+  var show=!!(s&&nm(s)&&thin&&!(typeof bulkMode!=="undefined"&&bulkMode));
+  if(!show){if(b)b.style.display="none";return;}
+  if(!b){b=document.createElement("button");b.id="g-find-btn";b.type="button";b.textContent="🔎 이 학생 입력 찾기";b.title="입력(성취기준·태도·활동)이 비어 있어요. 다른 학기 칸·과목·반에서 찾아요.";
+    b.style.cssText="font-size:11px;font-weight:700;border:1px solid #c7d2fe;color:#4f46e5;background:#eef2ff;border-radius:20px;padding:2px 10px;min-height:26px;cursor:pointer;margin-left:6px;";
+    b.onclick=function(){window._gFindIn();};w.parentNode.insertBefore(b,w.nextSibling);}
+  b.style.display="inline-block";
+}
+setInterval(function(){try{btn();}catch(e){}},1000);
+})();
+</script>
+<script>
+/* ══ [📦 다른 브라우저로 옮기기 — 백업만 받기] (추가 모듈, 2026-12-18 · 아듬샘: "엣지에서 작업하던 거 다 데리고 크롬으로 못 가나?")
+   - ⚙️ 💾 저장 공간 카드의 '연말 정리' 줄 맨 앞에 버튼만 덧붙임. 지우는 것 없음 (연말 정리 모듈은 고치지 않음)
+   - 받는 파일은 연말 정리 백업과 같은 형식(saengiboo_yearend_backup) → 새 브라우저에서 '📂 정리 백업 파일로 되돌리기'로 그대로 넣기
+   - API 키·동기화 비번은 넣지 않음 (연말 정리와 같은 기준) ══ */
+(function(){
+"use strict";
+var APP=/^(saengiboo_|damin_v2|damim_|club_|gyogwa_|gongtong_merge|neis_ext_|gb_|scGoodEx|mini_prompt_seen_v1|adum_(basic_settings|linked_data|classstudy_v1|classstudy_gas_v1|activity_v1|activity_gas_v1|activity_map_v1|cost_threshold|cost_budget|cost_by_key|last_json_(gyogwa|damin|club))$)/;
+var NEVER=/^(saengiboo_apikey|saengiboo_sync_)/;
+function stamp(){var d=new Date();return d.getFullYear()+("0"+(d.getMonth()+1)).slice(-2)+("0"+d.getDate()).slice(-2)+"_"+("0"+d.getHours()).slice(-2)+("0"+d.getMinutes()).slice(-2);}
+window._gMoveOut=function(){
+  if(window._tabFrozen){alert("⚠️ 이 창은 저장이 멈춘 옛 창이라 최신 자료가 아닐 수 있어요. 생기부 AI 다른 창을 닫고 이 창을 새로고침한 뒤 다시 눌러 주세요.");return;}
+  var o={},n=0;for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&APP.test(k)&&!NEVER.test(k)){o[k]=localStorage.getItem(k);n++;}}
+  if(!n){alert("옮길 자료가 없어요. 이 브라우저는 비어 있어요.");return;}
+  var blob=new Blob([JSON.stringify({type:"saengiboo_yearend_backup",v:1,at:new Date().toISOString(),keys:o,note:"browser_move"})],{type:"application/json"});
+  var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="생기부_브라우저옮기기_백업_"+stamp()+".json";document.body.appendChild(a);a.click();
+  setTimeout(function(){try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},1500);
+  setTimeout(function(){alert("📦 백업 파일을 내려받았어요 ("+n+"묶음, 이 브라우저 자료는 그대로예요).\n\n새 브라우저(크롬)로 옮기는 순서\n① 크롬에서 생기부 AI 주소를 열어요\n② ⚙️ 설정 → 💾 저장 공간 → '📂 정리 백업 파일로 되돌리기'에 이 파일을 넣어요\n③ 크롬에서 API 키만 다시 넣어요 (키는 보안상 파일에 안 들어가요)\n\n⚠️ 옮긴 뒤에는 한 브라우저만 써 주세요. 두 곳에서 번갈아 고치면 서로 덮어쓸 수 있어요.\n⚠️ 이 파일엔 학생 정보가 있어요. 공용 PC·메일에 남기지 말고 다 옮기면 지워 주세요.");},400);
+};
+function mount(){
+  var box=document.getElementById("g-ls-box");if(!box)return;
+  var ye=box.querySelector('button[onclick="_gYeOpen()"]');if(!ye||box.querySelector("#g-move-btn"))return;
+  var b=document.createElement("button");b.type="button";b.id="g-move-btn";b.textContent="📦 다른 브라우저로 옮기기 (백업만 받기)";
+  b.title="지우는 것 없이 이 앱 자료 전체를 파일 하나로 받아요. 크롬 등에서 '📂 정리 백업 파일로 되돌리기'로 넣으면 그대로 옮겨져요.";
+  b.style.cssText="min-height:40px;padding:6px 14px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff;color:#4338ca;font-size:12px;font-weight:700;cursor:pointer;";
+  b.onclick=function(){window._gMoveOut();};
+  ye.parentNode.insertBefore(b,ye);
+}
+setInterval(function(){try{mount();}catch(e){}},800);
+})();
+</script>
 </body>
 </html>
