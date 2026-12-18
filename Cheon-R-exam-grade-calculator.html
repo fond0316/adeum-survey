@@ -1983,10 +1983,10 @@
       document.head.appendChild(s);
     });
   }
-  function regCall(params){
+  function regCall(params, ms){
     if(!REGISTRY_URL) return Promise.reject(new Error('등록부 주소가 없어요'));
     var q=new URLSearchParams(Object.assign({app:APP_KEY},params)).toString();
-    return jsonp(REGISTRY_URL+'?'+q).then(function(r){
+    return jsonp(REGISTRY_URL+'?'+q, ms).then(function(r){
       if(!r || r.ok===false) throw new Error((r && r.error) || '등록부 응답 오류');
       return r;
     });
@@ -2222,8 +2222,9 @@
     }).catch(function(){});
   }
   function ownerLoad(){
+    var _sl0=g('dxShareLink'); if(_sl0) _sl0.value=shareUrl();   // 공유 링크는 등록부 응답과 상관없이 바로 보여요
     setMsg('dxOwnMsg','불러오는 중…',true);
-    regCall({action:'ownerList', id:installId}).then(function(r){ own=r; setMsg('dxOwnMsg',''); ownerRender(); }).catch(function(e){ setMsg('dxOwnMsg',e.message); });
+    regCall({action:'ownerList', id:installId}, 30000).then(function(r){ own=r; setMsg('dxOwnMsg',''); ownerRender(); }).catch(function(e){ setMsg('dxOwnMsg',e.message); });
   }
   function ownerRender(){
     var _sl=g('dxShareLink'); if(_sl) _sl.value=shareUrl();
