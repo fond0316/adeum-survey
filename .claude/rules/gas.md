@@ -42,7 +42,7 @@ paths:
 |---|---|---|---|---|
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` (@7 기준) |
 | 사용자 등록부 (공용) | 여러 앱 (`Cheon-R-registry-GAS.gs`) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
-| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@22 기준) |
+| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@23 기준, 12-18) |
 | 학년부보드 | `Cheon-R-grade-board.html` | `gas/grade-board/` | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` (@1 기준) |
 | 수행평가 서명부 | `Cheon-R-student-score-signbook.html` | `gas/student-score-signbook/` | `1PNAYICx1nrD4CPpTyEUZ2Xug9LjC7YOOoc9nYxhcxtqvbhgBCFgx-WHB` | `AKfycbyb_zKdBHWbBU8RC04Ckn-k6V-vKLnMFtVAlo9tgPi1F9bx9APnV1NAC5nxCc7Ak6sV6A` (@1 기준) |
 | CLASS BOARD (클래스보드) | `Cheon-R-class-board.html`, `-admin.html` | `gas/class-board/` | `13fg8qOKdL7SKBOVDSeePoQGwzio_iGjoOyyKzkIjB_LyNeioA4ZNW1uC` | `AKfycbzERKwAKTMf0pczTMmSpj2-jf905cyUQVKA6WoukJ6M5mmEdULhlPHCQ7H3NVzAcuVe` (@29 기준, GAS v11) |
