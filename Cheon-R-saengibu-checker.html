@@ -151,7 +151,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.18 15:40</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.18 16:10</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -391,6 +391,7 @@ function renderSrc(){
   var list=S.sources[S.kind]||[];
   if(list.length)h+='<select class="sel" onchange="loadSource(this.value)">'+list.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===S.srcId?" selected":"")+'>'+esc(s.label)+' · '+s.n+'명'+srcStat(s)+'</option>';}).join("")+'</select>';
   h+='<button class="btn gray sm" onclick="document.getElementById(\'xlsFile\').click()" title="생기부어플에서 내려받은 엑셀이나 직접 만든 엑셀(번호·이름·세특 열)을 올려요">📂 엑셀 올리기</button>';
+  if(S.sources.g.length+S.sources.d.length+S.sources.c.length)h+='<button class="btn gray sm" onclick="openAll()" title="모든 반의 확정·반영·보낼 글을 한 표로 봐요">📋 전체 보기</button>';
   h+='<button class="btn gray sm" onclick="reload()" title="생기부어플에서 새로 만든 결과를 다시 불러와요">🔄 다시 불러오기</button>';
   document.getElementById("src").innerHTML=h;
   var tot=S.sources.g.length+S.sources.d.length+S.sources.c.length,L=document.getElementById("linked");
@@ -401,6 +402,29 @@ function renderSrc(){
 function srcStat(src){var lk=Object.keys(W.lock[src.id]||{}).length,a=W.ai[src.id];
   var term=(src.id[0]==="g"&&src.key===("saengiboo_v5_data_"+curYear()+"_"+curSem()))?" ("+curYear()+"_"+curSem()+" 칸 · 지금 설정)":""; // 교과: 지금 설정 학기 칸도 칸 이름을 보여 줌
   return term+(a&&a.at?" · 💡점검함":"")+(lk?" · 🔒"+lk+"/"+src.n:"");}
+/* 📋 전체 보기: 모든 반의 확정 진행 상황을 한 표로 (반을 누르면 그 반으로) */
+function allStat(src){
+  var lock=W.lock[src.id]||{},un=(W.unlock&&W.unlock[src.id])||{},o={n:0,lk:0,done:0,wait:0,diff:0,gr:{}};
+  readOriginal(src).forEach(function(st){var lk=lock[st.no];
+    if(!lk&&st.ak&&typeof st.ak.text==="string"&&(st.ak.at||1)>(un[st.no]||0))lk={text:st.ak.text,base:st.ak.text};
+    if(!hasText(st.orig)&&!lk)return;o.n++;var g=st.gr||"";if(g){o.gr[g]=o.gr[g]||[0,0];o.gr[g][1]++;}
+    if(!lk)return;o.lk++;if(g)o.gr[g][0]++;
+    if(st.orig===lk.text)o.done++;else if(st.orig!==lk.base&&st.orig!==lk.ack)o.diff++;else o.wait++;});
+  return o;}
+function openAll(){
+  var tot={n:0,lk:0,done:0,wait:0,diff:0},b="";
+  ["g","d","c"].forEach(function(k){var list=S.sources[k]||[];if(!list.length)return;
+    b+='<div style="font-weight:700;margin:10px 0 4px">'+KIND_LABEL[k]+'</div><table class="t"><tr><th>반</th><th>결과</th><th>🔒 확정</th><th>✅ 반영</th><th>↩️ 보낼 글</th><th>⚠️ 다름</th>'+(k==="g"?'<th>등급별 확정</th>':'')+'<th>💡</th></tr>';
+    list.forEach(function(src){var o=allStat(src);["n","lk","done","wait","diff"].forEach(function(f){tot[f]+=o[f];});
+      var full=o.n&&o.lk===o.n,a=W.ai[src.id];
+      b+='<tr style="cursor:pointer'+(src.id===S.srcId?';background:#efebf9':'')+'" onclick="closeModal();loadSource(\''+esc(src.id)+'\')" title="누르면 이 반으로 가요"><td><b>'+esc(src.label)+'</b></td><td>'+o.n+'</td><td style="color:#6d28d9;font-weight:700">'+o.lk+'/'+o.n+(full?' 🎉':'')+'</td><td>'+(o.done||'-')+'</td><td style="color:#0369a1">'+(o.wait||'-')+'</td><td style="color:#b45309">'+(o.diff||'-')+'</td>'
+        +(k==="g"?'<td>'+GRADES.filter(function(g){return o.gr[g];}).map(function(g){var v=o.gr[g];return '<span style="white-space:nowrap;margin-right:6px">'+grTag(g)+v[0]+'/'+v[1]+(v[0]===v[1]?'✓':'')+'</span>';}).join("")+'</td>':'')
+        +'<td>'+(a&&a.at?'💡':'')+'</td></tr>';});
+    b+='</table>';});
+  b='<div class="okbox">전체 '+tot.n+'명 중 🔒 확정 <b>'+tot.lk+'</b>명 · ✅ 생기부어플 반영 '+tot.done+'명 · ↩️ 보낼 글 <b>'+tot.wait+'</b>명'+(tot.diff?' · ⚠️ 다름 '+tot.diff+'명':'')+'</div>'+b
+    +'<div style="font-size:12px;color:#6b7280;margin-top:8px">반을 누르면 그 반으로 가요. 💡는 Claude 점검을 한 반이에요. ↩️ 보낼 글은 위의 "생기부어플로 보내기"로 한 번에 보낼 수 있어요.</div>';
+  openModal("📋 전체 보기",b,(tot.wait&&typeof openSend2==="function"?'<button class="btn red" onclick="closeModal();openSend2()">↩️ 보낼 글 '+tot.wait+'명 보내기</button>':'')+'<button class="btn main" onclick="closeModal()">닫기</button>');
+}
 function pickKind(k){var l=S.sources[k];if(l&&l.length)loadSource(l[0].id);}
 function reload(){var id=S.srcId;scanSources();if(id&&srcById(id))loadSource(id);else init();toast("🔄 다시 불러왔어요");}
 function renderSummary(){
