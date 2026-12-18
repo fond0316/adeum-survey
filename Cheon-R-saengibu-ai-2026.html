@@ -24535,5 +24535,59 @@ var vis=false;setInterval(function(){var a=document.getElementById("app-gyogwa")
 window._gRosterFrom1=run;
 })();
 </script>
+<script>
+/* ══ [2학기 칸에 남은 공통수학1 입력 되찾기] (추가 모듈, 2026-12-18 · 아듬샘 "1번 학생 입력이 사라졌다")
+   원인 추정: 학기 설정이 2학기인 채 공통수학1 입력(성취기준·태도·활동)을 고침 → 2학기 칸에 들어감 → '학기 칸 옮기기'는 글이 있는 학생만 옮기고
+             '입력만 있는 자리'는 2학기 칸에 남겨 둠 → 이제 공통수학1은 1학기 칸을 보여 주니 입력이 사라진 것처럼 보임
+   - 공통수학1(1학기 칸)을 열 때: 2학기 칸 공통수학1에 입력이 남아 있고, 1학기 칸 같은 학생(같은 반·번호·이름)의 입력이 비어 있으면 위에 노란 띠
+   - [가져오기]: 두 칸 원본 백업 파일 먼저 내려받기 → 빈 입력 칸에만 채움(이미 입력이 있는 학생은 건드리지 않음) → 2학기 칸에서는 그 입력을 비움 → 동기화 올리기 ══ */
+(function(){
+"use strict";
+var last=0,cache=null;
+function $(id){return document.getElementById(id);}
+function year(){try{return (adumGetSettings().year)||new Date().getFullYear();}catch(e){return new Date().getFullYear();}}
+function nm(x){return String((x&&x.name)||"").replace(/\s/g,"");}
+function has(inp){return !!(inp&&((inp.learningGrade)||(inp.selStds&&inp.selStds.length)||(inp.activity&&String(inp.activity).trim())||(inp.selAttitudes&&inp.selAttitudes.length)||(inp.comps&&inp.comps.length)||(inp.classActs&&inp.classActs.acts&&inp.classActs.acts.some(function(a){return a&&a.on;}))));}
+function scan(){
+  var y=year(),k2="saengiboo_v5_data_"+y+"_2학기",D2=null;try{D2=JSON.parse(localStorage.getItem(k2)||"null");}catch(e){}
+  var S2=D2&&D2["공통수학1"],S1=classData&&classData["공통수학1"],out=[];if(!S2||!S1)return {k2:k2,rows:out};
+  Object.keys(S2).forEach(function(c){var e2=S2[c],e1=S1[c];if(!e2||!Array.isArray(e2.list)||!e1||!Array.isArray(e1.list))return;
+    e2.list.forEach(function(x,i){if(!x||!has(x.input))return;var y1=e1.list[i];if(!y1||!nm(y1)||nm(y1)!==nm(x))return;if(has(y1.input))return;out.push({c:c,i:i,name:y1.name});});});
+  return {k2:k2,rows:out};
+}
+function ok(){return typeof curName==="string"&&curName==="공통수학1"&&(adumGetSettings().semester||"1학기")==="1학기"&&!(typeof bulkRunning!=="undefined"&&bulkRunning);}
+function bar(){
+  var b=$("g-in2-bar");if(!ok()){if(b)b.remove();return;}
+  var now=Date.now();if(!cache||now-last>8000){cache=scan();last=now;}
+  if(!cache.rows.length){if(b)b.remove();return;}
+  var hd=$("hdr-title");if(!hd||!hd.offsetParent)return;var row=hd.parentElement;while(row&&row.parentElement&&!/card|stat-card/.test(row.className||"")&&row.parentElement.id!=="write-view"&&row.tagName!=="BODY"&&row.offsetWidth<400)row=row.parentElement;
+  if(!b){b=document.createElement("div");b.id="g-in2-bar";b.style.cssText="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:10px;font-size:12px;color:#92400e;";row.parentNode.insertBefore(b,row);}
+  var names=cache.rows.slice(0,6).map(function(r){return r.c+" "+(r.i+1)+"번 "+r.name;}).join(", ")+(cache.rows.length>6?" 외":"");
+  var h='<span>🧩 2학기 칸에 공통수학1 <b>입력</b>(성취기준·태도·활동)이 남아 있는 학생 <b>'+cache.rows.length+'명</b> — '+names+'</span><span style="flex:1;"></span><button type="button" onclick="_gIn2Go()" style="min-height:36px;padding:6px 12px;border:none;border-radius:8px;background:#f59e0b;color:white;font-size:12px;font-weight:700;cursor:pointer;">💾 백업 받고 가져오기</button>';
+  if(b.innerHTML!==h)b.innerHTML=h;
+}
+window._gIn2Go=function(){
+  if(!ok())return;var sc=scan();if(!sc.rows.length){cache=sc;bar();return;}
+  if(!confirm(sc.rows.length+"명의 입력을 2학기 칸에서 1학기 칸 공통수학1로 가져와요.\n(1학기 입력이 비어 있는 학생만 · 글은 그대로)\n\n먼저 두 칸 백업 파일을 내려받아요. 진행할까요?"))return;
+  try{saveCurrentInput();}catch(e){}
+  var y=year(),k1="saengiboo_v5_data_"+y+"_1학기",raw1=localStorage.getItem(k1),raw2=localStorage.getItem(sc.k2);
+  try{var blob=new Blob([JSON.stringify({type:"saengiboo_term_move_backup",at:new Date().toISOString(),keys:{k1:k1,k2:sc.k2,raw1:raw1,raw2:raw2}})],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);var d=new Date();a.download="생기부_입력가져오기_백업_"+d.getFullYear()+(d.getMonth()+1)+d.getDate()+"_"+d.getHours()+d.getMinutes()+".json";document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},1500);}catch(e){}
+  var D2=JSON.parse(raw2),n=0,done=[];
+  sc.rows.forEach(function(r){var x=D2["공통수학1"][r.c].list[r.i],t=classData["공통수학1"][r.c].list[r.i];if(!x||!t||has(t.input))return;t.input=JSON.parse(JSON.stringify(x.input));done.push(r);});
+  try{saveClassData();}catch(e){}
+  /* 1학기 칸에 정말 저장됐는지 확인한 학생만 2학기 칸에서 비움 (저장 공간이 꽉 차 입력이 빠진 채 저장되는 경우 대비) */
+  var S1=null;try{S1=(JSON.parse(localStorage.getItem(k1)||"null")||{})["공통수학1"];}catch(e){}
+  done.forEach(function(r){var t=S1&&S1[r.c]&&S1[r.c].list&&S1[r.c].list[r.i];if(t&&has(t.input)){delete D2["공통수학1"][r.c].list[r.i].input;n++;}});
+  if(n<done.length){alert("⚠️ 저장 공간이 부족해서 "+(done.length-n)+"명은 1학기 칸에 저장되지 않았어요. 2학기 칸 입력은 그대로 남겨 뒀어요.\n⚙️ 설정 → 💾 저장 공간에서 정리한 뒤 다시 눌러 주세요.");}
+  try{localStorage.setItem(sc.k2,JSON.stringify(D2));}catch(e){}
+  try{var st=getClsData(activeClass).list[selStu];if(st&&!(typeof bulkMode!=="undefined"&&bulkMode))restoreInput(st);renderStudentList();renderHeader();}catch(e){}
+  cache=null;bar();
+  var p=null;try{if(typeof window._syncUploadNow==="function")p=window._syncUploadNow();}catch(e){}
+  if(n)Promise.resolve(p).then(function(){alert("✅ "+n+"명의 입력을 가져왔어요.\n(백업 파일은 다운로드 폴더에 있어요. 문제가 있으면 ⚙️ 설정 → 🔀 학기 칸 옮기기의 '백업 파일로 되돌리기'로 되돌릴 수 있어요)");});
+};
+setInterval(function(){try{bar();}catch(e){}},1500);
+window._gIn2Scan=scan;
+})();
+</script>
 </body>
 </html>
