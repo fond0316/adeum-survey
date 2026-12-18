@@ -43,6 +43,7 @@ function sgbExport_(p) {
   var items = sgbItems_();
   var base = { ok: true, app: 'activity', gasVer: GAS_VER, className: getSetting_('학급명'), year: year_(), exportedAt: now_() };
   if (String(p.meta) === '1') { base.items = items; return base; }
+  try { setSetting_('생기부연동_마지막', now_()); } catch (e) {}   // [추가 12-18] 생기부AI가 자료를 가져간 때 — 활동점검 홈 화면 '마지막으로 가져간 때'에 보여요
   var by = {}, order = {};
   items.forEach(function (it, i) { by[it.id] = it; order[it.id] = i; });
   var recsBy = {};

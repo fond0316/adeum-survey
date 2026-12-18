@@ -92,6 +92,7 @@ function route_(p) {
     case 'saveSettings': return saveSettings_(p);
     case 'tReview': return tReview_(p);
     case 'tPri': return tPri_(p);
+    case 'sgbLast': need_(p); return { ok: true, at: getSetting_('생기부연동_마지막') || '' };   // [추가 12-18] 생기부AI가 마지막으로 가져간 때 (홈 화면용)
     case 'yearReset': return yearReset_(p);
     case 'adminExportForSaengibu':   // 생기부AI 연동 (아듬샘 시트에만 '생기부연동' 파일이 있어요 — 없으면 안내만 나가요)
     case 'saengibuSaveMap': return (typeof sgbRoute_ === 'function') ? sgbRoute_(p) : { ok: false, error: '생기부AI 연동 코드가 이 시트에는 설치되어 있지 않아요.' };
@@ -967,6 +968,8 @@ function yearReset_(p) {
   need_(p);
   return lock_(function () {
     var sh = sh_('records'), last = sh.getLastRow(), bk = '';
+    var rsh = sh_('roster');   // [추가 12-18] 참여명단(부서 교사 문구·학생 소감)도 아래에서 비우니까, 먼저 '명단백업_날짜' 탭으로 통째로 복사해 둬요
+    if (rsh.getLastRow() >= 2) rsh.copyTo(SpreadsheetApp.getActiveSpreadsheet()).setName('명단백업_' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd_HHmm'));
     if (last >= 2) {
       // 지우기 전에 '기록백업_날짜' 탭으로 통째로 복사해 둬요 (되돌릴 때 쓰세요)
       bk = '기록백업_' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd_HHmm');
