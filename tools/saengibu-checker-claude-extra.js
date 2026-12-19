@@ -49,7 +49,7 @@ async function loadSync(){
 /* ── 아듬샘 계정 저장 (claude.ai 저장소, 본인만 볼 수 있는 칸) ──
    고친 글·Claude 수정안·반영 내용을 결과(srcId)마다 문서 하나로 자동 저장. 꺼도 남고 다른 PC에서도 이어서 작업 */
 var CLOUD={db:null,uid:"",dirty:{},timer:null,state:"",at:0};
-function cloudDocId(id){return "w_"+String(id).replace(/[^0-9A-Za-z가-힣_-]/g,"_").slice(0,120);}
+function cloudDocId(id){return "w_"+encodeURIComponent(String(id)).replace(/%/g,"~").replace(/[!*'()]/g,"_").slice(0,190);} // 저장소 문서 이름은 영문·숫자·_-.~ 만 돼서 한글은 ~XX로 바꿈
 function cloudBadge(){var el=document.getElementById("cloudBadge");
   if(!el){var v=document.querySelector(".ver");if(!v)return;el=document.createElement("span");el.id="cloudBadge";el.style.cssText="font-size:11px;color:#8a83a3;margin-left:6px";v.parentNode.insertBefore(el,v.nextSibling);}
   var t=CLOUD.at?new Date(CLOUD.at):null,hm=t?String(t.getHours()).padStart(2,"0")+":"+String(t.getMinutes()).padStart(2,"0"):"";
@@ -66,11 +66,11 @@ async function cloudLoad(){
   if(!(await cloudInit()))return;
   var done=false,to=new Promise(function(r){setTimeout(function(){r(null);},10000);});
   try{var snap=await Promise.race([cloudCol().get(),to]);if(!snap){toast("계정 저장소 응답이 늦어요. 이 브라우저 저장본으로 열었어요");return;}
-    W.t=W.t||{};
+    W.t=W.t||{};var inCloud={},tplCloud={};
     (snap.docs||[]).forEach(function(d){var o=d.data()||{};
       if(d.id==="meta"){if(o.last&&!W.last)W.last=o.last;return;}
-      if(d.id.indexOf("tpl_")===0){if(o.key&&o.b64&&(!MYTPL[o.key]||(o.savedAt||0)>(MYTPL[o.key].savedAt||0)))MYTPL[o.key]={name:o.name,key:o.key,savedAt:o.savedAt,b64:o.b64};return;}
-      var id=o.srcId;if(!id)return;
+      if(d.id.indexOf("tpl_")===0){if(o.key)tplCloud[o.key]=1;if(o.key&&o.b64&&(!MYTPL[o.key]||(o.savedAt||0)>(MYTPL[o.key].savedAt||0)))MYTPL[o.key]={name:o.name,key:o.key,savedAt:o.savedAt,b64:o.b64};return;}
+      var id=o.srcId;if(!id)return;inCloud[id]=1;
       if(!W.t[id]||(o.t||0)>W.t[id]){ // 계정 쪽이 더 최신이면 가져오기
         if(o.work)W.work[id]=o.work;else delete W.work[id];
         if(o.ai)W.ai[id]=o.ai;else delete W.ai[id];
@@ -80,6 +80,9 @@ async function cloudLoad(){
         W.sent=W.sent||{};if(o.sent)W.sent[id]=o.sent;else delete W.sent[id];
         W.t[id]=o.t||0;}
       else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
+    // 이 브라우저에만 있고 계정에 없는 작업·양식은 계정에 올리기 (예전 버전은 계정 저장이 안 됐음)
+    [W.work,W.lock,W.ai,W.sent||{}].forEach(function(o){Object.keys(o||{}).forEach(function(id){if(!inCloud[id]){CLOUD.dirty[id]=1;W.t[id]=W.t[id]||Date.now();}});});
+    Object.keys(MYTPL).forEach(function(k){if(!tplCloud[k])myTplSave(k);});
     saveWLocal();myTplSaveLocal();CLOUD.state=CLOUD.state||"saved";CLOUD.at=CLOUD.at||Date.now();cloudBadge();
     if(Object.keys(CLOUD.dirty).length)cloudFlush();
   }catch(e){CLOUD.state="err";cloudBadge();}
@@ -133,14 +136,19 @@ function pendingSets(){
 function openSend2(){
   var ps=pendingSets();
   if(!ps.length){openModal("↩️ 생기부어플로 보내기",'<div class="okbox">생기부어플과 다른 글이 없어요. 점검기에서 고친 글은 모두 생기부어플에 들어가 있어요 👍</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
-  var b='<div style="margin-bottom:8px">생기부어플과 다른 글만 모았어요. <b>그 뒤로 새로 고친 학생</b>이 있는 묶음만 기본으로 체크돼요.</div>';
+  var kinds=["g","d","c"].filter(function(k){return ps.some(function(p){return p.src.id[0]===k;});});
+  var b='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+kinds.map(function(k){var n=ps.filter(function(p){return p.src.id[0]===k;}).length;
+      return '<button class="btn sm'+(k===S.kind?' main':'')+'" onclick="psKind(\''+k+'\')">'+KIND_LABEL[k]+' 한 번에 ('+n+'반)</button>';}).join("")+'<span style="font-size:11.5px;color:#6b7280;align-self:center">누르면 그 영역 반만 모두 체크돼요</span></div>'
+    +'<div style="margin-bottom:8px">생기부어플과 다른 글만 모았어요. <b>그 뒤로 새로 고친 학생</b>이 있는 묶음만 기본으로 체크돼요.</div>';
   ps.forEach(function(p,i){var nw=p.items.filter(function(x){return x.isNew&&!x.mark;}).length,nm=p.items.filter(function(x){return x.mark;}).length,lk=p.items.filter(function(x){return x.lk;}).length;
-    b+='<label style="display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #f3f4f6"><input type="checkbox" class="ps" data-i="'+i+'" '+(nw||nm?"checked":"")+'/><span style="flex:1"><b>'+esc(KIND_LABEL[p.src.id[0]]+" "+p.src.label)+'</b> · '+p.items.length+'명'+(nw?' <span style="color:#6d28d9">(새로 고친 '+nw+'명)</span>':nm?'':' <span style="color:#9ca3af">(전에 보낸 것과 같음)</span>')+(lk?' · 🔒 '+lk+'명':'')+(p.items.filter(function(x){return x.mark;}).length?' · <span style="color:#6b7280">확정 표시만 '+p.items.filter(function(x){return x.mark;}).length+'명</span>':'')+'</span></label>';});
+    b+='<label style="display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #f3f4f6"><input type="checkbox" class="ps" data-i="'+i+'" data-k="'+p.src.id[0]+'" '+(nw||nm?"checked":"")+'/><span style="flex:1"><b>'+esc(KIND_LABEL[p.src.id[0]]+" "+p.src.label)+'</b> · '+p.items.length+'명'+(nw?' <span style="color:#6d28d9">(새로 고친 '+nw+'명)</span>':nm?'':' <span style="color:#9ca3af">(전에 보낸 것과 같음)</span>')+(lk?' · 🔒 '+lk+'명':'')+(p.items.filter(function(x){return x.mark;}).length?' · <span style="color:#6b7280">확정 표시만 '+p.items.filter(function(x){return x.mark;}).length+'명</span>':'')+'</span></label>';});
   b+='<label style="display:block;margin-top:8px;font-size:12.5px;color:#6b7280"><input type="checkbox" id="psAll"/> 이미 보낸 학생도 다시 보내기 (생기부어플에 이미 같으면 알아서 건너뛰어요)</label>'
     +'<div class="warnbox" style="margin-top:8px">생기부어플이 <b>다른 탭에 열려 있으면 먼저 닫아 주세요.</b> 새 탭으로 생기부어플이 열리고, 받기 전에 확인 창과 자동 백업이 나와요.</div>';
   openModal("↩️ 생기부어플로 보내기",b,'<button class="btn gray" onclick="openHand()" title="링크가 안 열릴 때 쓰는 예전 방식">📋 코드로 보내기</button><button class="btn gray" onclick="closeModal()">취소</button><button class="btn main" onclick="doSend2()">🔗 생기부어플에서 받기</button>');
   window.__ps=ps;
 }
+function psKind(k){document.querySelectorAll(".ps").forEach(function(c){c.checked=c.getAttribute("data-k")===k;});
+  var all=document.getElementById("psAll");if(all)all.checked=false;toast("✅ "+KIND_LABEL[k]+" 반만 모두 체크했어요");}
 function doSend2(){
   var ps=window.__ps||[],all=(document.getElementById("psAll")||{}).checked,sets=[];
   document.querySelectorAll(".ps").forEach(function(c){if(!c.checked)return;var p=ps[+c.getAttribute("data-i")];if(!p)return;
@@ -148,7 +156,9 @@ function doSend2(){
     sets.push({kind:s.id[0],key:s.key,subj:s.subj,cls:s.cls,tab:s.tab,ci:s.ci,label:KIND_LABEL[s.id[0]]+" "+s.label,items:it.map(function(x){return x.lk?{no:x.no,base:x.base,text:x.text,lk:1}:{no:x.no,base:x.base,text:x.text};})});});
   if(!sets.length){toast("보낼 학생이 없어요. 묶음을 체크하거나 '다시 보내기'를 켜 주세요");return;}
   var j=JSON.stringify({app:"생기부점검기",v:2,at:Date.now(),sets:sets}),code="CHK2:"+btoa(unescape(encodeURIComponent(j)));
-  var a=document.createElement("a");a.href=SAENGIBU_URL+"#chk="+encodeURIComponent(code);a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove();
+  var href=SAENGIBU_URL+"#chk="+encodeURIComponent(code);
+  if(href.length>1500000){toast("한 번에 보내기엔 너무 많아요 (약 "+Math.round(href.length/1000)+"KB). 묶음 체크를 나눠서 두세 번에 보내 주세요");return;} // 브라우저 주소 길이 한도(약 2MB) 안전선
+  var a=document.createElement("a");a.href=href;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove();
   ps.forEach(function(p){var picked=sets.filter(function(s){return s.label===KIND_LABEL[p.src.id[0]]+" "+p.src.label;})[0];if(!picked)return;
     W.sent[p.src.id]=W.sent[p.src.id]||{};picked.items.forEach(function(x){W.sent[p.src.id][x.no]=x.text;});CLOUD.dirty[p.src.id]=1;});
   saveW();closeModal();

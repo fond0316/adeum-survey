@@ -227,6 +227,11 @@
   .dx-link input{ flex:1; min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font-size:13px; font-family:inherit; background:#fff; color:var(--tx,#333); }
   .dx-switch{ display:flex; align-items:center; gap:10px; margin:8px 0; font-size:13px; }
   .dx-switch input{ width:24px; height:24px; accent-color:var(--main); }
+  /* 한 번에 올리기 (나이스 파일 통째로) */
+  .bulk-card{ border:2px solid var(--main); }
+  .bulk-sum{ margin-top:12px; font-size:13px; line-height:1.7; }
+  .bulk-sum .ok{ color:#1a7f4b; font-weight:600; }
+  .bulk-sum .no{ color:#b45309; }
 </style>
 </head>
 <body>
@@ -245,6 +250,19 @@
     <p class="dx-note">🔒 학생 이름·점수는 이 기기 브라우저에만 저장되고 어디로도 전송되지 않아요. 공용 컴퓨터라면 사용 후 '전체 데이터 삭제'를 눌러 주세요.</p>
     <div id="dxBanner" class="dx-banner" style="display:none;"></div>
   </header>
+
+  <!-- 한 번에 올리기: 나이스 파일 여러 개를 통째로 넣으면 중간/기말/수행평가 자동 분류 -->
+  <div class="card bulk-card" id="bulkCard">
+    <h2>📂 한 번에 올리기 <span style="font-size:12px;font-weight:400;color:var(--sub);">(나이스 파일 통째로)</span></h2>
+    <p class="desc">나이스에서 받은 <b>중간고사·기말고사·수행평가</b> 엑셀을 전부 한 번에 끌어다 놓거나 클릭해서 고르세요. 파일 안의 제목을 보고 알아서 탭을 나눠 계산해요. 수행평가가 영역별로 여러 파일이면 학생별로 점수를 합산하고 만점도 자동으로 더해요.</p>
+    <div class="dropzone" id="bulkDrop">
+      <div class="big">📂 여기로 파일을 끌어다 놓으세요 (또는 클릭해서 선택)</div>
+      <span>.xlsx / .xls 여러 개를 한 번에 · 중간 + 기말 + 수행평가 섞어서 OK</span>
+    </div>
+    <input type="file" id="bulkInput" accept=".xlsx,.xls" multiple>
+    <div class="bulk-sum" id="bulkSum"></div>
+    <div class="bulk-sum" id="bulkStatus" style="margin-top:12px;padding:12px 14px;border-radius:12px;background:#F7F5FC;font-size:14px;line-height:1.9;"></div>
+  </div>
 
   <div class="tabbar" id="tabBar"></div>
 
@@ -327,6 +345,13 @@
     <h2 id="resultTitle">2️⃣ 계산 결과 (전체 학년 통합 기준)</h2>
     <div id="examMetaBox"></div>
     <div class="stats" id="statsBox"></div>
+
+    <div class="disttitle" style="font-size:13px;font-weight:600;color:var(--main-dark);margin:4px 0 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">✂️ 등급컷 (각 등급의 최저점) <button type="button" class="btn ghost small" id="cutPrintBtn">🖨️ 등급컷 출력 (중간·기말·수행·학기말)</button></div>
+    <div id="cutBox" style="margin-bottom:20px;"></div>
+
+    <div id="achBox" style="margin-bottom:20px;display:none;"></div>
+    <div id="mcsBox" style="margin-bottom:20px;display:none;"></div>
+    <div id="bandBox" style="margin-bottom:20px;"></div>
 
     <div class="disttitle" style="font-size:13px;font-weight:600;color:var(--main-dark);margin:4px 0 8px;">📊 반별 등급 분포</div>
     <div class="tablewrap" style="max-height:300px; margin-bottom:20px;">
@@ -1031,6 +1056,253 @@
     resultCard.scrollIntoView({behavior:'smooth'});
   };
 
+
+  // ---------- 한 번에 올리기 (나이스 파일 여러 개 → 중간/기말/수행평가 자동 분류) ----------
+  const bulkDrop = document.getElementById('bulkDrop');
+  const bulkInput = document.getElementById('bulkInput');
+  const bulkSum = document.getElementById('bulkSum');
+  bulkDrop.addEventListener('click', ()=> bulkInput.click());
+  bulkDrop.addEventListener('dragover', e=>{ e.preventDefault(); bulkDrop.classList.add('drag'); });
+  bulkDrop.addEventListener('dragleave', ()=> bulkDrop.classList.remove('drag'));
+  bulkDrop.addEventListener('drop', e=>{
+    e.preventDefault(); bulkDrop.classList.remove('drag');
+    bulkHandle(e.dataTransfer.files);
+  });
+  bulkInput.addEventListener('change', e=>{ bulkHandle(e.target.files); bulkInput.value = ''; });
+
+  function bulkReadFile(file){
+    return new Promise(resolve=>{
+      const reader = new FileReader();
+      reader.onload = e=>{
+        try{ resolve({ name:file.name, workbook: XLSX.read(new Uint8Array(e.target.result), {type:'array'}) }); }
+        catch(err){ resolve({ name:file.name, error:true }); }
+      };
+      reader.onerror = ()=> resolve({ name:file.name, error:true });
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  // 시트 상단 제목줄을 보고 어느 탭인지 판단
+  function bulkClassify(grid){
+    const header = findWideHeaderCell(grid);
+    if(!header) return null;
+    const top = grid.slice(0, header.rowIdx+1).map(r=> (r||[]).map(v=> v==null?'':String(v)).join(' ')).join(' ');
+    const meta = extractMeta(grid, header.rowIdx);
+    let kind = null;
+    if(top.indexOf('수행평가') >= 0) kind = 'performance';
+    else if(top.indexOf('중간고사') >= 0) kind = 'midterm';
+    else if(top.indexOf('기말고사') >= 0) kind = 'final';
+    if(!kind) return null;
+    const area = (top.match(/영\s*역\s*[:：]\s*(.*?)\s*영역만점/) || [])[1] || '';
+    const areaMax = (top.match(/영역만점\s*[:：]\s*([\d.]+)/) || [])[1];
+    return { kind, meta, area: area.trim(), areaMax: areaMax ? parseFloat(areaMax) : null };
+  }
+
+  // 수행평가 영역별 일람표(여러 개)를 학생별로 합산해서 store.performance 에 저장 (성공하면 true)
+  function bulkCalcPerformance(items, msgs, okLines, keepFiles){
+    let done = false;
+  const areas = [];
+    const seenArea = {};
+    items.forEach(x=>{
+      const key = (x.cls.area || x.file.name) + '|' + x.cls.areaMax;
+      if(seenArea[key]){ msgs.push(`⚠️ 수행평가 "${escHtml(x.cls.area || x.file.name)}"가 두 번 들어와서 한 번만 썼어요.`); return; }
+      seenArea[key] = true;
+      areas.push(x);
+    });
+    const parsed = areas.map(x=> ({ x, wide: parseWideSheet(x.grid) })).filter(p=> p.wide);
+    const total = parsed.reduce((s,p)=> s + (p.x.cls.areaMax || 0), 0);
+    if(parsed.some(p=> !p.x.cls.areaMax)) msgs.push('⚠️ 수행평가 파일 중 영역만점을 못 읽은 게 있어요. 종합 탭의 수행평가 만점이 맞는지 꼭 확인해 주세요.');
+    const byId = {};
+    parsed.forEach(p=>{
+      p.wide.entries.forEach(e=>{
+        const b = byId[e.studentId] || (byId[e.studentId] = { studentId:e.studentId, classNo:e.classNo, no:e.no, name:'(이름없음)', sum:0, cnt:0, bad:false, note:'' });
+        if(e.score === null){ b.bad = true; if(e.note) b.note = e.note; } else { b.sum += e.score; b.cnt++; }
+      });
+    });
+    const need = parsed.length;
+    const rows = [], dropped = [];
+    Object.values(byId).forEach(b=>{
+      if(b.bad || b.cnt !== need) dropped.push(b); else rows.push({ studentId:b.studentId, classNo:b.classNo, no:b.no, name:b.name, score: Math.round(b.sum*100)/100 });
+    });
+    if(rows.length === 0 || !(total > 0)){
+      msgs.push('⚠️ 수행평가: 계산할 수 있는 학생이나 영역만점을 찾지 못했어요.');
+    } else {
+      store.performance = newExamStore();
+      if(keepFiles) store.performance.uploadedFiles = keepFiles;
+      const m0 = parsed[0].wide.meta;
+      store.performance.examMeta = { grade: m0.grade, examName: `수행평가 ${need}개 영역 합산`, subject: m0.subject, fullMark: String(total), areas: parsed.map(p=> ({ name: p.x.cls.area || p.x.file.name, max: p.x.cls.areaMax })) };
+      store.performance.fullMark = total;
+      store.performance.students = rows;
+      store.performance.results = computeRanks(rows);
+      store.performance.sortState = { key:'studentId', asc:true };
+      okLines.push(`✅ 수행평가: ${rows.length}명 · 영역 ${need}개 합산 (${parsed.map(p=> (p.x.cls.areaMax||'?')).join('+')} = 만점 ${total})`);
+      parsed.forEach(p=> okLines.push(`&nbsp;&nbsp;📄 ${escHtml(p.x.file.name)} → 영역 "${escHtml(p.x.cls.area || '이름 없음')}" (만점 ${p.x.cls.areaMax || '?'}점)`));
+      done = true;
+      if(dropped.length){
+        msgs.push(`ℹ️ 수행평가에서 제외된 학생 ${dropped.length}명: ` + dropped.map(b=> `${b.classNo}반 ${b.no}번${b.note ? '('+escHtml(b.note)+')' : ''}`).join(', '));
+      }
+    }
+
+    return done;
+  }
+
+  // 수행평가 탭에서 직접 올린 영역별 일람표 여러 개도 합산 (기존 계산 버튼보다 먼저 실행)
+  calcBtn.addEventListener('click', function(e){
+    if(currentTab !== 'performance') return;
+    const files = cur().uploadedFiles;
+    if(!files.length) return;
+    const items = [];
+    let allPerf = true;
+    files.forEach(function(f){
+      f.workbook.SheetNames.forEach(function(sn){
+        const grid = XLSX.utils.sheet_to_json(f.workbook.Sheets[sn], { header:1, defval:null, raw:true });
+        const cls = bulkClassify(grid);
+        if(cls && cls.kind === 'performance') items.push({ file:{ name:f.name }, sheet:sn, grid:grid, cls:cls }); else allPerf = false;
+      });
+    });
+    if(!allPerf || items.length === 0) return;   // 일반 명렬표면 기존 방식 그대로
+    e.stopImmediatePropagation();
+    const msgs = [], okLines = [];
+    const kept = files.slice();
+    if(!bulkCalcPerformance(items, msgs, okLines, kept)){
+      uploadWarn.innerHTML = msgs.map(function(m){ return '<div class="warn">' + m + '</div>'; }).join('');
+      return;
+    }
+    if(combinedStore.results.length){ combinedStore.results = []; msgs.push('ℹ️ 수행평가가 새로 계산돼서 예전 학기말 종합 결과는 지웠어요. 학기말 탭에서 다시 계산해 주세요.'); }
+    resultTitle.textContent = '2️⃣ 수행평가 계산 결과 (전체 학년 통합 기준)';
+    renderResults();
+    renderDownloadButtons();
+    resultCard.style.display = 'block';
+    downloadCard.style.display = 'block';
+    renderTabBar();
+    saveToStorage();
+    renderBulkStatus();
+    uploadWarn.innerHTML = '<div class="metabanner">' + okLines.join('<br>') + '</div>' + msgs.map(function(m){ return '<div class="warn">' + m + '</div>'; }).join('');
+    resultCard.scrollIntoView({behavior:'smooth'});
+  }, true);
+
+  // ---------- 지금 들어가 있는 자료 현황 (한 번에 올리기 칸 아래, 항상 표시) ----------
+  function renderBulkStatus(){
+    const el = document.getElementById('bulkStatus');
+    if(!el) return;
+    const lines = [];
+    [['midterm','중간고사'],['final','기말고사'],['performance','수행평가']].forEach(function(p){
+      const st = store[p[0]], m = st.examMeta || {};
+      if(!st.results || st.results.length === 0){ lines.push('<div class="no">⬜ ' + p[1] + ': 아직 없음</div>'); return; }
+      let t = '✅ ' + p[1] + ': ' + st.results.length + '명 · ' + escHtml(achCore(m.subject) || '과목 미확인') + ' · 만점 ' + st.fullMark;
+      if(p[0] === 'performance'){
+        if(m.areas && m.areas.length){
+          t += '<br>&nbsp;&nbsp;&nbsp;영역 ' + m.areas.length + '개 합산: ' + m.areas.map(function(a){ return escHtml(a.name) + '(' + (a.max || '?') + ')'; }).join(' + ');
+        } else {
+          lines.push('<div class="no">⚠️ ' + p[1] + ': ' + st.results.length + '명 · 영역 합산 기능이 생기기 전에 계산된 결과라 <b>영역 하나만 들어가 있을 수 있어요.</b> 수행평가 일람표들을 위 칸에 다시 끌어다 놓아 주세요.</div>');
+          return;
+        }
+      }
+      lines.push('<div class="ok">' + t + '</div>');
+    });
+    lines.push(combinedStore.results && combinedStore.results.length ? '<div class="ok">✅ 학기말 종합: ' + combinedStore.results.length + '명</div>' : '<div class="no">⬜ 학기말 종합: 아직 계산 전 (학기말 탭에서 반영비율 입력 후 계산)</div>');
+    const kinds = [['midterm','중간'],['final','기말'],['performance','수행'],['combined','학기말']];
+    const have = kinds.filter(function(k){ return achCutsFor(k[0]); }).map(function(k){ return k[1]; });
+    const anyCuts = kinds.some(function(k){ return Object.keys(achCuts[k[0]] || {}).length > 0; });
+    lines.push(have.length ? '<div class="ok">✅ 성취도 분할점수: ' + have.join(' · ') + (have.length < 4 ? ' <span style="font-weight:400;">(없는 것: ' + kinds.filter(function(k){ return have.indexOf(k[1]) < 0; }).map(function(k){ return k[1]; }).join(' · ') + ')</span>' : '') + '</div>'
+      : '<div class="no">⬜ 성취도 분할점수: ' + (anyCuts ? '올렸지만 이 과목(' + escHtml(achCore((achMeta()||{}).subject) || '?') + ') 행을 못 찾았어요' : '아직 없음') + '</div>');
+    el.innerHTML = '<b>📋 지금 들어가 있는 자료</b><br>' + lines.join('');
+  }
+
+  async function bulkHandle(fileList){
+    const files = Array.from(fileList || []);
+    if(files.length === 0) return;
+    if(typeof XLSX === 'undefined'){ alert('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.'); return; }
+    bulkSum.innerHTML = '⏳ 파일을 읽는 중이에요...';
+    const read = await Promise.all(files.map(bulkReadFile));
+    const msgs = [];
+    const found = { midterm: [], final: [], performance: [] };
+
+    const cutLines = [];
+    const fileLines = [];
+    read.forEach(f=>{
+      if(f.error){ msgs.push(`⚠️ "${escHtml(f.name)}" 파일을 읽을 수 없어요 (엑셀 파일인지 확인해 주세요).`); return; }
+      const cf = bulkTryCutFile(f);
+      if(cf){ fileLines.push('📄 ' + escHtml(f.name) + ' → 성취수준 분할점수 (' + ({midterm:'중간고사',final:'기말고사',performance:'수행평가',combined:'학기말'})[cf.kind] + ')'); const cl = ({midterm:'중간고사',final:'기말고사',performance:'수행평가',combined:'학기말'})[cf.kind]; if(cutLines.indexOf(cl) < 0) cutLines.push(cl); return; }
+      let used = false;
+      f.workbook.SheetNames.forEach(sn=>{
+        const grid = XLSX.utils.sheet_to_json(f.workbook.Sheets[sn], { header:1, defval:null, raw:true });
+        const cls = bulkClassify(grid);
+        if(!cls) return;
+        used = true;
+        found[cls.kind].push({ file: f, sheet: sn, grid, cls });
+        if(cls.kind !== 'performance') fileLines.push('📄 ' + escHtml(f.name) + ' → ' + (cls.kind === 'midterm' ? '중간고사' : '기말고사') + ' (' + escHtml(achCore(cls.meta.subject) || '과목 미확인') + ', 만점 ' + (cls.meta.fullMark || '?') + ')');
+      });
+      if(!used) fileLines.push('📄 ' + escHtml(f.name) + ' → ❌ 인식 못함');
+      if(!used) msgs.push(`⚠️ "${escHtml(f.name)}"은(는) 나이스 일람표(중간·기말·수행평가)로 인식하지 못했어요. 탭별로 직접 올려 주세요.`);
+    });
+
+    const already = ['midterm','final','performance'].filter(function(k){ return found[k].length > 0 && store[k].results.length > 0; })
+      .map(function(k){ return TABS.find(function(t){ return t.id === k; }).label; });
+    if(already.length > 0 && !confirm('이미 계산한 결과가 있어요 (' + already.join(', ') + ').\n새 파일로 덮어쓸까요?')){
+      bulkSum.innerHTML = '<div class="no">취소했어요. 기존 결과는 그대로예요.</div>';
+      return;
+    }
+    const savedTab = currentTab;
+    const okLines = [];
+    if(cutLines.length) okLines.push('✅ 성취수준 분할점수 인식: ' + cutLines.join(' · ') + ' (수학 과목은 일람표의 과목명으로 자동 선택)');
+
+    // 중간·기말: 해당 탭에 파일을 넣고 기존 계산 로직(parseAll → computeRanks)을 그대로 사용
+    try{
+    ['midterm','final'].forEach(k=>{
+      if(found[k].length === 0) return;
+      const seen = {};
+      const uniq = [];
+      found[k].forEach(x=>{
+        if(seen[x.file.name]) return;
+        seen[x.file.name] = true;
+        uniq.push({ name: x.file.name, workbook: x.file.workbook });
+      });
+      if(uniq.length > 1) msgs.push(`⚠️ ${TABS.find(t=>t.id===k).label} 파일이 ${uniq.length}개예요. 같은 시험이 맞는지 확인해 주세요 (전부 합쳐서 계산했어요).`);
+      const prevStore = store[k];
+      store[k] = newExamStore();
+      store[k].uploadedFiles = uniq;
+      currentTab = k;
+      uploadWarn.innerHTML = '';
+      parseAll();
+      const warn = uploadWarn.textContent.replace(/⚠️/g,'').trim();
+      if(cur().students.length === 0){
+        store[k] = prevStore;
+        msgs.push(`⚠️ ${TABS.find(t=>t.id===k).label}: 계산할 수 있는 학생을 못 찾았어요 (기존 결과는 그대로 뒀어요).`);
+        return;
+      }
+      cur().results = computeRanks(cur().students);
+      cur().sortState = { key:'studentId', asc:true };
+      if(cur().examMeta && cur().examMeta.fullMark) cur().fullMark = parseFloat(cur().examMeta.fullMark) || 100;
+      okLines.push(`✅ ${TABS.find(t=>t.id===k).label}: ${cur().results.length}명 (만점 ${cur().fullMark})`);
+      if(warn) msgs.push(`ℹ️ ${TABS.find(t=>t.id===k).label}: ${escHtml(warn)}`);
+    });
+    }catch(err){
+      msgs.push('⚠️ 계산 중 오류가 났어요: ' + escHtml(err && err.message || err));
+    }finally{
+      uploadWarn.innerHTML = '';
+      currentTab = savedTab;
+    }
+
+    if(found.performance.length > 0) bulkCalcPerformance(found.performance, msgs, okLines);
+
+    // 시험 점수가 새로 들어오면 예전 학기말 종합 결과는 맞지 않으니 비움 (다시 계산하도록)
+    if(okLines.some(function(l){ return /^✅ (중간고사|기말고사|수행평가):/.test(l); }) && combinedStore.results.length){ combinedStore.results = []; msgs.push('ℹ️ 점수가 새로 들어와서 예전 학기말 종합 결과는 지웠어요. 학기말 탭에서 다시 계산해 주세요.'); }
+    renderCombineStatus();
+    switchTab(savedTab);
+    saveToStorage();
+    const tip = okLines.length ? '<br>👉 위쪽 탭을 눌러 결과를 확인하고, <b>학기말(종합)</b> 탭에서 반영비율을 정하면 돼요.' : '';
+    renderBulkStatus();
+    // 경고(⚠️)만 바로 보이고, 나머지 처리 기록은 접어 둠 → 아래 현황판이 주인공
+    const warnOnly = msgs.filter(m=> m.indexOf('⚠️') === 0);
+    const infoOnly = msgs.filter(m=> m.indexOf('⚠️') !== 0);
+    const failCnt = fileLines.filter(l=> l.indexOf('❌') >= 0).length;
+    const head = `📂 방금 올린 파일 ${read.length}개 처리 완료` + (failCnt ? ` · <span style="color:#b45309;">인식 못한 파일 ${failCnt}개</span>` : '');
+    const detail = (fileLines.length ? `<div style="margin:6px 0;">` + fileLines.join('<br>') + '</div>' : '') + okLines.map(l=>`<div class="ok">${l}</div>`).join('') + infoOnly.map(m=>`<div class="no">${m}</div>`).join('');
+    bulkSum.innerHTML = warnOnly.map(m=>`<div class="no" style="font-weight:600;">${m}</div>`).join('') +
+      `<details style="font-size:12.5px;"><summary style="cursor:pointer;font-weight:600;color:var(--main-dark);">${head} <span style="font-weight:400;color:var(--sub);">▸ 자세히</span></summary>${detail}</details>`;
+  }
+
   // ---------- 학기말(종합) 반영비율 ----------
   const wMidterm = document.getElementById('wMidterm');
   const wFinal = document.getElementById('wFinal');
@@ -1175,6 +1447,10 @@
     drawTable();
     updateSortArrows();
     renderGradeDistribution(st.results);
+    renderGradeCuts();
+    applyAchievementUI();
+    renderMcsBox();
+    renderBandBox();
 
     document.querySelectorAll('thead th').forEach(th=>{
       th.onclick = ()=>{
@@ -1211,6 +1487,338 @@
 
     distBody.innerHTML = rows.join('');
   }
+
+  // ---------- 성취도(A~E) : 나이스 "교과별 분할점수" 엑셀 → 학생별 성취도 ----------
+  const ACH_KEY = 'cheonr_grade_cuts_v1';
+  let achCuts = { midterm:{}, final:{}, performance:{}, combined:{} };
+  try{ const raw = localStorage.getItem(ACH_KEY); if(raw){ const o = JSON.parse(raw); ['midterm','final','performance','combined'].forEach(function(k){ if(o[k]) achCuts[k] = o[k]; }); } }catch(e){}
+  function achSave(){ try{ localStorage.setItem(ACH_KEY, JSON.stringify(achCuts)); }catch(e){} }
+  function achCore(sub){ return String(sub||'').split(':').pop().replace(/\(\d+\)/g,'').replace(/\s/g,''); }
+  // 분할점수 파일이면 읽어서 저장하고 {kind,count} 반환, 아니면 null
+  function bulkTryCutFile(f){
+    let kind = null, count = 0;
+    f.workbook.SheetNames.forEach(function(sn){
+      const grid = XLSX.utils.sheet_to_json(f.workbook.Sheets[sn], { header:1, defval:null, raw:true });
+      const title = String((grid[0]||[]).join(' '));
+      if(title.indexOf('분할점수') < 0) return;
+      const g = (sn.match(/(\d+)\s*학년/) || title.match(/(\d+)\s*학년/) || [])[1];
+      if(!g) return;
+      const k = title.indexOf('중간고사') >= 0 ? 'midterm' : title.indexOf('기말고사') >= 0 ? 'final' : title.indexOf('수행평가') >= 0 ? 'performance' : 'combined';
+      kind = k;
+      grid.slice(3).forEach(function(row){
+        if(!row || typeof row[0] !== 'string') return;
+        const nums = row.slice(1).filter(function(v){ return typeof v === 'number' && !isNaN(v); });
+        if(nums.length < 2) return;
+        achCuts[k][g + '|' + achCore(row[0])] = nums;
+        count++;
+      });
+    });
+    if(kind === null) return null;
+    achSave();
+    return { kind: kind, count: count };
+  }
+  function achMeta(){
+    return [store.midterm, store.final, store.performance].map(function(x){ return x.examMeta; }).filter(function(m){ return m && m.subject; })[0] || null;
+  }
+  function achCutsFor(kind){
+    const m = achMeta(); if(!m) return null;
+    const core = achCore(m.subject), tbl = achCuts[kind] || {};
+    if(tbl[m.grade + '|' + core]) return tbl[m.grade + '|' + core];
+    const hit = Object.keys(tbl).filter(function(key){ const nm = key.split('|')[1]; return key.split('|')[0] == m.grade && nm && (nm.indexOf(core) >= 0 || core.indexOf(nm) >= 0); });
+    return hit.length === 1 ? tbl[hit[0]] : null;
+  }
+  function achLetters(cuts){ return cuts.length >= 5 ? ['A','B','C','D','E','I'] : ['A','B','C','D','E'].slice(0, cuts.length + 1); }
+  function achLevel(score, cuts){ let i = 0; while(i < cuts.length && score < cuts[i]) i++; return achLetters(cuts)[i]; }
+  function achKindOfTab(){ return currentTab; }
+  const ACH_COLOR = { A:'#2e9e6b', B:'#5aa86b', C:'#d6a21c', D:'#e07b2c', E:'#d9534f', I:'#888' };
+  function achBadge(l){ return '<span class="badge" style="background:' + (ACH_COLOR[l]||'#888') + ';color:#fff;">' + l + (l === 'I' ? '(미도달)' : '') + '</span>'; }
+
+  let achObs = null, achBusy = false;
+  function achDecorateRows(){
+    if(achBusy) return;
+    const cuts = achCutsFor(achKindOfTab());
+    const tr = resultBody.closest('table').querySelector('thead tr');
+    if(!tr) return;
+    achBusy = true;
+    try{
+      const hideGrade = currentTab === 'performance' && !!cuts;
+      const gth = tr.querySelector('th[data-key="grade"]');
+      if(gth) gth.style.display = hideGrade ? 'none' : '';
+      let ath = document.getElementById('achTh');
+      if(cuts && !ath){
+        ath = document.createElement('th'); ath.id = 'achTh'; ath.style.cursor = 'pointer'; ath.innerHTML = '성취도<span id="achArrow" style="margin-left:2px;"></span>'; tr.appendChild(ath);
+        // 성취도 정렬: 성취도는 점수 순서와 같으므로 점수로 정렬 (첫 클릭 A→I, 다시 누르면 I→A)
+        ath.addEventListener('click', function(){
+          const st = activeStore();
+          const nextAsc = st.sortState && st.sortState.key === 'score' && st.sortState.ach ? !st.sortState.achAsc : true;
+          st.sortState = { key:'score', asc: !nextAsc, ach: true, achAsc: nextAsc };
+          sortRows(); drawTable(); updateSortArrows();
+        });
+        // 다른 머리칸(반·번호·점수 등)을 누르면 성취도 정렬 표시를 끔
+        tr.addEventListener('click', function(e){ const t = e.target.closest('th'); if(t && t.dataset.key){ const st = activeStore(); if(st.sortState) st.sortState.ach = false; } }, true);
+      }
+      const aar = document.getElementById('achArrow');
+      if(aar){ const ss = activeStore().sortState || {}; aar.textContent = (ss.ach && ss.key === 'score') ? (ss.achAsc ? '▲' : '▼') : ''; }
+      if(ath) ath.style.display = cuts ? '' : 'none';
+      const rows = resultBody.querySelectorAll('tr');
+      const results = activeStore().results || [];
+      rows.forEach(function(row, i){
+        let td = row.querySelector('td.achTd');
+        if(row.children[7]) row.children[7].style.display = hideGrade ? 'none' : '';
+        if(!cuts){ if(td) td.style.display = 'none'; return; }
+        if(!td){ td = document.createElement('td'); td.className = 'achTd'; row.appendChild(td); }
+        td.style.display = '';
+        td.innerHTML = results[i] ? achBadge(achLevel(results[i].score, cuts)) : '';
+      });
+    } finally { achBusy = false; }
+  }
+  function applyAchievementUI(){
+    if(!achObs){
+      achObs = new MutationObserver(function(){ achDecorateRows(); });
+      achObs.observe(resultBody, { childList: true });
+    }
+    achDecorateRows();
+    const kind = achKindOfTab();
+    const cuts = achCutsFor(kind);
+    const box = document.getElementById('achBox');
+    const distTable = distBody.closest('.tablewrap');
+    const distTitle = distTable ? distTable.previousElementSibling : null;
+    const cutBoxEl = document.getElementById('cutBox');
+    const cutTitle = cutBoxEl ? cutBoxEl.previousElementSibling : null;
+    const hideGrade = currentTab === 'performance' && !!cuts;
+    [distTable, distTitle, cutBoxEl, cutTitle].forEach(function(el){ if(el) el.style.display = hideGrade ? 'none' : ''; });
+    if(!box) return;
+    if(!cuts){
+      const hint = currentTab === 'performance' ? '<div class="metabanner">💡 성취도(A~E)는 "교과별 분할점수" 엑셀을 위쪽 <b>한 번에 올리기</b> 칸에 함께 올리면 자동으로 나와요.</div>' : '';
+      box.innerHTML = hint; box.style.display = hint ? 'block' : 'none';
+      return;
+    }
+    const results = activeStore().results || [];
+    const letters = achLetters(cuts);
+    const classes = [...new Set(results.map(function(r){ return r.classNo; }))].sort(function(a,b){ return a-b; });
+    const cutRow = letters.map(function(l, i){
+      return '<td>' + (i < cuts.length ? '<b>' + cuts[i] + '</b>' + '<small style="display:block;font-size:11px;color:var(--sub);">' + (i === 0 ? '이상' : '이상') + '</small>' : '-') + '</td>';
+    }).join('');
+    const head = '<tr><th style="cursor:default;">' + (cuts.length >= 5 ? '' : '') + '구분</th>' + letters.map(function(l){ return '<th style="cursor:default;">' + achBadge(l) + '</th>'; }).join('') + '<th style="cursor:default;">합계</th></tr>';
+    const cutLine = '<tr style="background:#F7F5FC;"><td><b>분할점수</b></td>' + letters.map(function(l, i){ return '<td>' + (i < cuts.length ? '<b>' + cuts[i] + '</b>↑' : '<span style="color:var(--sub);">그 미만</span>') + '</td>'; }).join('') + '<td></td></tr>';
+    const clsRows = classes.map(function(c){
+      const cr = results.filter(function(r){ return r.classNo === c; });
+      return '<tr><td><b>' + c + '반</b></td>' + letters.map(function(l){ return '<td>' + cr.filter(function(r){ return achLevel(r.score, cuts) === l; }).length + '</td>'; }).join('') + '<td><b>' + cr.length + '</b></td></tr>';
+    }).join('');
+    const tot = '<tr style="background:#F7F5FC;"><td><b>전체</b></td>' + letters.map(function(l){ return '<td><b>' + results.filter(function(r){ return achLevel(r.score, cuts) === l; }).length + '</b></td>'; }).join('') + '<td><b>' + results.length + '</b></td></tr>';
+    const pct = '<tr style="background:#F7F5FC;"><td><b>비율</b></td>' + letters.map(function(l){ const n = results.filter(function(r){ return achLevel(r.score, cuts) === l; }).length; return '<td><b style="color:var(--main-dark);">' + (results.length ? (n / results.length * 100).toFixed(1) : '0.0') + '%</b></td>'; }).join('') + '<td><b>100%</b></td></tr>';
+    box.innerHTML = '<div class="disttitle" style="font-size:13px;font-weight:600;color:var(--main-dark);margin:4px 0 8px;">🎯 성취도 분포 (분할점수 기준)</div>' +
+      '<div class="tablewrap"><table><thead>' + head + '</thead><tbody>' + cutLine + clsRows + tot + pct + '</tbody></table></div>' +
+      '<div style="font-size:11.5px;color:var(--sub);margin-top:6px;">분할점수 이상이면 위 성취도예요 (예: A는 ' + cuts[0] + '점 이상). 나이스에서 받은 "교과별 분할점수" 파일 기준이에요.</div>';
+    box.style.display = 'block';
+  }
+
+  // ---------- 최소 성취수준 보장지도(최성보) 대상 명단 : 학기말 종합 미도달(I) 학생 ----------
+  function mcsList(){
+    const cuts = achCutsFor('combined');
+    const res = combinedStore.results || [];
+    if(!cuts || cuts.length < 5 || res.length === 0) return null;
+    const pick = function(k, id){ const r = (store[k].results || []).find(function(x){ return x.studentId === id; }); return r ? r.score : '-'; };
+    const list = res.filter(function(r){ return achLevel(r.score, cuts) === 'I'; }).slice().sort(function(a, b){ return (a.classNo - b.classNo) || (a.no - b.no); }).map(function(r){
+      return { classNo: r.classNo, no: r.no, studentId: r.studentId, name: r.name || '', mid: pick('midterm', r.studentId), fin: pick('final', r.studentId), perf: pick('performance', r.studentId), score: r.score };
+    });
+    const pre = [['midterm','중간'],['final','기말'],['performance','수행']].map(function(p){
+      const c = achCutsFor(p[0]); const rs = store[p[0]].results || [];
+      if(!c || c.length < 5 || rs.length === 0) return null;
+      return p[1] + ' 미도달 ' + rs.filter(function(x){ return achLevel(x.score, c) === 'I'; }).length + '명';
+    }).filter(Boolean);
+    return { cut: cuts[4], list: list, pre: pre, hasName: list.some(function(s){ return s.name && s.name !== '(이름없음)'; }) };
+  }
+  function mcsHead(m){ return ['반','번호','학번'].concat(m.hasName ? ['이름'] : []).concat(['중간','기말','수행(' + store.performance.fullMark + ')','종합','성취도']); }
+  function mcsCells(m, s){ return [s.classNo + '반', s.no + '번', s.studentId].concat(m.hasName ? [s.name] : []).concat([s.mid, s.fin, s.perf, s.score, 'I']); }
+  function renderMcsBox(){
+    const box = document.getElementById('mcsBox');
+    if(!box) return;
+    const m = currentTab === 'combined' ? mcsList() : null;
+    if(!m || m.list.length === 0){ box.style.display = 'none'; box.innerHTML = ''; return; }
+    const head = mcsHead(m);
+    const rows = m.list.map(function(s){
+      return '<tr>' + mcsCells(m, s).map(function(v, i){
+        if(i === head.length - 1) return '<td>' + achBadge('I') + '</td>';
+        if(i === head.length - 2) return '<td><b>' + escHtml(v) + '</b></td>';
+        return '<td>' + escHtml(v) + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    box.innerHTML = '<div style="border:2px solid #EB5757;background:#FFF7F7;border-radius:16px;padding:16px 18px;">' +
+      '<div style="font-size:16px;font-weight:700;color:#c0392b;margin-bottom:4px;">🚨 최소 성취수준 보장지도 대상 <span class="badge" style="background:#EB5757;">' + m.list.length + '명</span></div>' +
+      '<div style="font-size:12.5px;color:var(--sub);margin-bottom:10px;">학기말 종합 점수가 E/I 분할점수(' + m.cut + '점) 미만인 학생이에요. 보충지도를 이수하면 성취도 E를 받아요.</div>' +
+      '<div class="tablewrap"><table><thead><tr>' + head.map(function(h){ return '<th style="cursor:default;">' + escHtml(h) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      (m.pre.length ? '<div style="margin-top:10px;font-size:12.5px;color:var(--main-dark);">📋 예방지도 참고 — ' + m.pre.join(' · ') + ' (각 탭에서 성취도 칸을 눌러 정렬하면 볼 수 있어요)</div>' : '') +
+      '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn ghost small" id="mcsXlsBtn">📥 명단 엑셀</button></div></div>';
+    box.style.display = 'block';
+    document.getElementById('mcsXlsBtn').onclick = downloadMcs;
+  }
+  function downloadMcs(){
+    const m = mcsList(); if(!m || m.list.length === 0) return;
+    const aoa = [mcsHead(m)].concat(m.list.map(function(s){ return mcsCells(m, s); }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), '최성보 대상');
+    XLSX.writeFile(wb, fileLabel() + '_최성보_대상명단.xlsx');
+  }
+
+  // ---------- 점수 분포 (만점의 10% 단위 구간 · 인원/비율/누적) ----------
+  function renderBandBox(){
+    const box = document.getElementById('bandBox');
+    if(!box) return;
+    const st = activeStore();
+    const res = st.results || [];
+    if(res.length === 0){ box.innerHTML = ''; return; }
+    const fm = currentTab === 'combined' ? 100 : (st.fullMark || 100);
+    const bands = [9,8,7,6,5,4,3,2,1,0].map(function(k){
+      const lo = Math.round(fm * k) / 10, hi = Math.round(fm * (k + 1)) / 10;
+      const n = res.filter(function(x){ return x.score >= (k === 0 ? -Infinity : lo) && (k === 9 || x.score < hi); }).length;
+      return { label: k === 9 ? lo + '점 이상' : (k === 0 ? hi + '점 미만' : lo + '~' + hi + '점 미만'), n: n };
+    });
+    const mx = Math.max.apply(null, bands.map(function(b){ return b.n; })) || 1;
+    let cum = 0;
+    const rows = bands.map(function(b){
+      cum += b.n;
+      return '<tr><td><b>' + b.label + '</b></td><td style="width:40%;"><div style="background:#F3F0FA;border-radius:6px;height:16px;overflow:hidden;"><div style="width:' + (b.n / mx * 100) + '%;height:100%;background:var(--main);border-radius:6px;"></div></div></td><td><b>' + b.n + '명</b></td><td>' + (b.n / res.length * 100).toFixed(1) + '%</td><td style="color:var(--main-dark);">' + cum + '명 (' + (cum / res.length * 100).toFixed(1) + '%)</td></tr>';
+    }).join('');
+    box.innerHTML = '<div class="disttitle" style="font-size:13px;font-weight:600;color:var(--main-dark);margin:4px 0 8px;">📈 점수 분포 (만점 ' + fm + ')</div>' +
+      '<div class="tablewrap"><table><thead><tr><th style="cursor:default;">점수 구간</th><th style="cursor:default;">분포</th><th style="cursor:default;">인원</th><th style="cursor:default;">비율</th><th style="cursor:default;">누적 (위에서부터)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div style="font-size:11.5px;color:var(--sub);margin-top:6px;">누적은 위 구간부터 더한 인원이에요 (예: 80~90점 미만 줄의 누적 = 80점 이상 인원). 출력은 위 🖨️ 등급컷 출력에 함께 들어가요.</div>';
+  }
+
+  // ---------- 등급컷 표 (등급별 최저점·최고점·인원) : 시험 탭은 그 시험만, 종합 탭은 영역별 전부 ----------
+  function renderGradeCuts(){
+    const box = document.getElementById('cutBox');
+    if(!box) return;
+    const cols = [];
+    if(currentTab === 'combined'){
+      [['midterm','중간고사'],['final','기말고사'],['performance','수행평가']].forEach(function(p){
+        const st = store[p[0]];
+        if(p[0] === 'performance' && achCutsFor('performance')){
+          if(st.results && st.results.length > 0){ const pc = achCutsFor('performance'); const pl = achLetters(pc); cols.push({ label: '수행평가 (만점 ' + st.fullMark + ')', note: '등급 없이 성취도로 봐요 · ' + pc.map(function(c, i){ return pl[i] + ' ' + c + '↑'; }).join(' · ') }); }
+          return;
+        }
+        if(st.results && st.results.length > 0) cols.push({ label: p[1] + ' (만점 ' + st.fullMark + ')', results: st.results });
+      });
+      const cw = combinedStore.weights;
+      cols.push({ label: '학기말 종합 (100점 환산)', sub: '중간 ' + cw.midterm + '% + 기말 ' + cw.final + '% + 수행 ' + cw.performance + '% 반영', results: combinedStore.results });
+    } else {
+      const st = store[currentTab];
+      cols.push({ label: TABS.find(function(t){ return t.id === currentTab; }).label + ' (만점 ' + st.fullMark + ')', results: st.results });
+    }
+    const grades = [1,2,3,4,5];
+    const head = '<tr><th style="cursor:default;">영역 <span style="font-weight:400;font-size:11px;">(점수 이상)</span></th>' + grades.map(function(g){ return '<th style="cursor:default;"><span class="badge g' + g + '">' + g + '등급</span></th>'; }).join('') + '</tr>';
+    const body = cols.map(function(c){
+      if(c.note) return '<tr><td style="white-space:nowrap;"><b>' + escHtml(c.label) + '</b></td><td colspan="5" style="color:var(--sub);font-size:12px;">' + escHtml(c.note) + '</td></tr>';
+      const tds = grades.map(function(g){
+        const sc = (c.results || []).filter(function(r){ return r.grade === g; }).map(function(r){ return r.score; });
+        if(sc.length === 0) return '<td style="color:var(--sub);">-</td>';
+        const mn = Math.min.apply(null, sc), mx = Math.max.apply(null, sc);
+        return '<td title="' + mn + '~' + mx + '점 · ' + sc.length + '명"><b>' + mn + '</b><br><span style="font-size:11px;color:var(--sub);">' + sc.length + '명</span></td>';
+      }).join('');
+      return '<tr><td style="white-space:nowrap;"><b>' + escHtml(c.label) + '</b>' + (c.sub ? '<br><span style="font-size:11px;color:var(--sub);font-weight:400;">' + escHtml(c.sub) + '</span>' : '') + '</td>' + tds + '</tr>';
+    }).join('');
+    box.innerHTML = '<div class="tablewrap"><table><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' +
+      '<div style="font-size:11.5px;color:var(--sub);margin-top:6px;">등급컷 = 그 등급을 받은 학생 중 가장 낮은 점수예요. 동점자는 같은 등급이라 컷이 정확한 경계와 약간 다를 수 있어요.</div>';
+  }
+
+  // ---------- 등급컷 출력 (중간·기말·수행평가·학기말 한 장 통합표) ----------
+  function printGradeCuts(){
+    const rowsDef = [
+      { k:'midterm', label:'중간고사' }, { k:'final', label:'기말고사' }, { k:'performance', label:'수행평가' }
+    ];
+    const rows = [];
+    rowsDef.forEach(function(d){
+      const st = store[d.k];
+      if(d.k === 'performance' && achCutsFor('performance')){
+        if(st.results && st.results.length > 0) rows.push({ label: d.label, sub: '만점 ' + st.fullMark + (combinedStore.results.length > 0 && combinedStore.weights.performance ? ' · 반영 ' + combinedStore.weights.performance + '%' : ''), note: '등급 없이 성취도로 봐요 (아래 표)', results: [] });
+        return;
+      }
+      if(st.results && st.results.length > 0){
+        const w = combinedStore.weights[d.k];
+        rows.push({ label: d.label, sub: '만점 ' + st.fullMark + (combinedStore.results.length > 0 && w ? ' · 반영 ' + w + '%' : ''), results: st.results });
+      }
+    });
+    if(combinedStore.results && combinedStore.results.length > 0){
+      const pw = combinedStore.weights;
+      rows.push({ label: '학기말 종합', sub: '중간 ' + pw.midterm + '% + 기말 ' + pw.final + '% + 수행 ' + pw.performance + '% → 100점 환산', results: combinedStore.results });
+    }
+    // 성취도 분할점수 표 (분할점수 파일을 올렸을 때만)
+    const achRows = [['midterm','중간고사'],['final','기말고사'],['performance','수행평가'],['combined','학기말 종합']].map(function(p){
+      const c = achCutsFor(p[0]);
+      const has = p[0] === 'combined' ? (combinedStore.results && combinedStore.results.length > 0) : (store[p[0]].results && store[p[0]].results.length > 0);
+      return (c && has) ? { label: p[1], cuts: c, results: (p[0] === 'combined' ? combinedStore.results : store[p[0]].results) } : null;
+    }).filter(Boolean);
+    if(rows.length === 0 && achRows.length === 0){ alert('출력할 등급컷이 없어요. 먼저 계산을 해 주세요.'); return; }
+    const meta = [store.midterm, store.final, store.performance].map(function(x){ return x.examMeta; }).filter(Boolean)[0] || {};
+    const grades = [1,2,3,4,5];
+    const d = new Date();
+    const dateStr = d.getFullYear() + '.' + (d.getMonth()+1) + '.' + d.getDate();
+    const body = rows.map(function(r){
+      const tds = grades.map(function(g){
+        const sc = r.results.filter(function(x){ return x.grade === g; }).map(function(x){ return x.score; });
+        if(sc.length === 0) return '<td>-</td>';
+        return '<td><b>' + Math.min.apply(null, sc) + '</b><small>' + sc.length + '명</small></td>';
+      }).join('');
+      if(r.note) return '<tr><td class="l">' + escHtml(r.label) + '<small>' + escHtml(r.sub) + '</small></td><td colspan="5" class="nt">' + escHtml(r.note) + '</td></tr>';
+      return '<tr><td class="l">' + escHtml(r.label) + '<small>' + escHtml(r.sub) + '</small></td>' + tds + '</tr>';
+    }).join('');
+    const achHtml = achRows.length === 0 ? '' :
+      '<h2>🎯 성취도 분할점수 · 비율</h2><table><thead><tr><th class="l">영역</th>' + ['A','B','C','D','E'].map(function(l, i){ return '<th><span class="pill p' + (i+1) + '">' + l + '</span></th>'; }).join('') + '<th><span class="pill p6">I 미도달</span></th></tr></thead><tbody>' +
+      achRows.map(function(r){
+        const tot = r.results.length;
+        const lv = achLetters(r.cuts);
+        const cntOf = function(l){ const n = r.results.filter(function(x){ return achLevel(x.score, r.cuts) === l; }).length; return '<small class="r">' + n + '명 · ' + (tot ? (n / tot * 100).toFixed(1) : '0.0') + '%</small>'; };
+        return '<tr><td class="l">' + escHtml(r.label) + '<small>' + tot + '명</small></td>' + [0,1,2,3,4].map(function(i){
+          if(i >= r.cuts.length) return '<td>-</td>';
+          return '<td><b>' + r.cuts[i] + '</b><small>점 이상</small>' + cntOf(lv[i]) + '</td>';
+        }).join('') + '<td>' + (r.cuts.length >= 5 ? '<b>' + r.cuts[4] + '</b><small>점 미만</small>' + cntOf('I') : '-') + '</td></tr>';
+      }).join('') + '</tbody></table>' + (achRows.some(function(r){ return r.cuts.length >= 5; }) ? '<div class="n">※ E 분할점수 미만은 미도달(I)이에요.</div>' : '');
+    const gradeHtml = rows.length === 0 ? '' :
+      '<table><thead><tr><th class="l">영역</th>' + grades.map(function(g){ return '<th><span class="pill p' + g + '">' + g + '등급</span></th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody></table>' +
+      '<div class="n">※ 표의 숫자는 각 등급의 최저점(그 점수 이상이 해당 등급)이고, 아래 작은 글씨는 인원이에요.<br>※ 동점자는 같은 등급이라 실제 경계와 약간 다를 수 있어요. 전체 학년 통합 기준이에요.</div>';
+    // 점수 분포 (만점의 10% 단위 구간 · 영역별 인원/비율/누적)
+    const distCols = [['midterm','중간고사'],['final','기말고사'],['performance','수행평가']].map(function(p){
+      const st = store[p[0]];
+      return (st.results && st.results.length > 0) ? { label: p[1], fm: st.fullMark || 100, results: st.results } : null;
+    }).filter(Boolean);
+    if(combinedStore.results && combinedStore.results.length > 0) distCols.push({ label: '학기말 종합', fm: 100, results: combinedStore.results });
+    const distHtml = distCols.length === 0 ? '' : (function(){
+      const cum = distCols.map(function(){ return 0; });
+      const trs = [9,8,7,6,5,4,3,2,1,0].map(function(k){
+        const lab = k === 9 ? '90점 이상' : (k === 0 ? '10점 미만' : (k * 10) + '~' + ((k + 1) * 10) + '점 미만');
+        return '<tr><td class="l">' + lab + '</td>' + distCols.map(function(c, ci){
+          const lo = Math.round(c.fm * k) / 10, hi = Math.round(c.fm * (k + 1)) / 10;
+          const n = c.results.filter(function(x){ return x.score >= (k === 0 ? -Infinity : lo) && (k === 9 || x.score < hi); }).length;
+          cum[ci] += n;
+          const tot = c.results.length;
+          return '<td><b>' + n + '명</b> <span class="pc">' + (tot ? (n / tot * 100).toFixed(1) : '0.0') + '%</span> <span class="cu">누적 ' + cum[ci] + '명 (' + (tot ? (cum[ci] / tot * 100).toFixed(1) : '0.0') + '%)</span></td>';
+        }).join('') + '</tr>';
+      }).join('');
+      const odd = distCols.filter(function(c){ return c.fm !== 100; });
+      return '<h2>📈 점수 분포</h2><table class="dist"><thead><tr><th class="l">점수 구간</th>' + distCols.map(function(c){ return '<th>' + escHtml(c.label) + '<small>만점 ' + c.fm + (c.fm !== 100 ? ' · 비율로 환산' : '') + '</small></th>'; }).join('') + '</tr></thead><tbody>' + trs + '</tbody></table>' +
+        '<div class="n">※ 누적은 위 구간부터 더한 인원이에요 (예: 80~90점 미만 줄의 누적 = 80점 이상 인원).' + (odd.length ? '<br>※ ' + odd.map(function(c){ return escHtml(c.label) + '는 만점 ' + c.fm + '점이라 같은 비율 구간(' + (Math.round(c.fm * 9) / 10) + '점 이상, ' + (Math.round(c.fm * 8) / 10) + '~' + (Math.round(c.fm * 9) / 10) + '점 미만 …)'; }).join(', ') + '으로 셌어요.' : '') + '</div>';
+    })();
+    const html = '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>등급컷</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@1.3.9/dist/web/static/pretendard.css"><style>' +
+      '@page{size:A4 portrait;margin:9mm 10mm}html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'body{font-family:"Pretendard","Malgun Gothic",sans-serif;color:#2d2a3a;margin:0}' +
+      'h1{font-size:19px;margin:0 0 2px}h2{font-size:14px;margin:12px 0 6px;color:#7C6DAE}p{margin:0 0 8px;font-size:12px;color:#777}' +
+      'table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid #DDD8EC;border-radius:10px;overflow:hidden;page-break-inside:avoid;break-inside:avoid}' +
+      'th,td{padding:5px 6px;text-align:center;font-size:15px;border-bottom:1px solid #EEEAF6}tbody tr:last-child td{border-bottom:none}' +
+      'thead th{background:#F7F5FC;color:#7C6DAE;font-size:13px}th.l,td.l{text-align:left;width:24%;font-size:14px;white-space:nowrap}td.l{background:#F7F5FC;font-weight:700}' +
+      'td.nt{font-size:12px;color:#888}small{display:block;font-size:10px;color:#888;font-weight:400;margin-top:1px}.n{font-size:10.5px;color:#888;margin-top:5px;line-height:1.5}' +
+      '.pill{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:700;color:#fff}.p1{background:#6FCF97}.p2{background:#9AD3A0}.p3{background:#F2C94C;color:#5c4600}.p4{background:#F2994A}.p5{background:#EB5757}.p6{background:#888}small.r{color:#7C6DAE;font-weight:600}.pc{font-size:11px;color:#7C6DAE;font-weight:600}table.dist td{padding:4px 6px;font-size:13px;white-space:nowrap}table.dist td.l{font-size:13px}.cu{font-size:10.5px;color:#888;margin-left:2px}' +
+      '</style></head><body><h1>📝 등급컷 안내</h1><p>' + escHtml((meta.grade ? meta.grade + '학년 ' : '') + (meta.subject || '')) + ' · 2022 개정 5등급제 · ' + dateStr + '</p>' +
+      (gradeHtml ? '<h2>📊 등급컷</h2>' : '') + gradeHtml + achHtml + distHtml + '</body></html>';
+    const fr = document.createElement('iframe');
+    fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
+    document.body.appendChild(fr);
+    fr.contentDocument.open(); fr.contentDocument.write(html); fr.contentDocument.close();
+    setTimeout(function(){
+      try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ alert('인쇄 창을 열지 못했어요.'); }
+      setTimeout(function(){ if(fr.parentNode) fr.parentNode.removeChild(fr); }, 60000);
+    }, 300);
+  }
+  document.getElementById('cutPrintBtn').addEventListener('click', printGradeCuts);
 
   function updateSortArrows(){
     const sortState = activeStore().sortState;
@@ -1255,10 +1863,19 @@
 
   // ---------- 다운로드 (공통) ----------
   function toSheetData(rows){
-    return rows.map(r=>({
+    const base = rows.map(r=>({
       '반': r.classNo, '번호': r.no, '학번': r.studentId, '이름': r.name,
       '점수': r.score, '등수': r.rank, '백분위(%)': r.percentile, '등급': r.grade
     }));
+    // 성취도: 분할점수 파일이 있으면 열 추가 (수행평가는 등급 열 대신 성취도)
+    const cuts = achCutsFor(currentTab);
+    if(!cuts) return base;
+    return base.map((o, i)=>{
+      const out = Object.assign({}, o);
+      if(currentTab === 'performance') delete out['등급'];
+      out['성취도'] = achLevel(rows[i].score, cuts);
+      return out;
+    });
   }
 
   function fileLabel(){
@@ -1305,6 +1922,8 @@
   loadFromStorage();
   renderTabBar();
   switchTab('midterm');
+  renderBulkStatus();
+  ['clearStorageBtn','resetBtn','calcBtn','combineBtn'].forEach(function(id){ const b = document.getElementById(id); if(b) b.addEventListener('click', function(){ setTimeout(renderBulkStatus, 50); }); });
 })();
 </script>
 <script>
@@ -1364,10 +1983,10 @@
       document.head.appendChild(s);
     });
   }
-  function regCall(params){
+  function regCall(params, ms){
     if(!REGISTRY_URL) return Promise.reject(new Error('등록부 주소가 없어요'));
     var q=new URLSearchParams(Object.assign({app:APP_KEY},params)).toString();
-    return jsonp(REGISTRY_URL+'?'+q).then(function(r){
+    return jsonp(REGISTRY_URL+'?'+q, ms).then(function(r){
       if(!r || r.ok===false) throw new Error((r && r.error) || '등록부 응답 오류');
       return r;
     });
@@ -1603,8 +2222,9 @@
     }).catch(function(){});
   }
   function ownerLoad(){
+    var _sl0=g('dxShareLink'); if(_sl0) _sl0.value=shareUrl();   // 공유 링크는 등록부 응답과 상관없이 바로 보여요
     setMsg('dxOwnMsg','불러오는 중…',true);
-    regCall({action:'ownerList', id:installId}).then(function(r){ own=r; setMsg('dxOwnMsg',''); ownerRender(); }).catch(function(e){ setMsg('dxOwnMsg',e.message); });
+    regCall({action:'ownerList', id:installId}, 30000).then(function(r){ own=r; setMsg('dxOwnMsg',''); ownerRender(); }).catch(function(e){ setMsg('dxOwnMsg',e.message); });
   }
   function ownerRender(){
     var _sl=g('dxShareLink'); if(_sl) _sl.value=shareUrl();

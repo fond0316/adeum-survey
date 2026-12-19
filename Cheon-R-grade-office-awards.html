@@ -4116,6 +4116,182 @@ window.addEventListener('load',()=>{
 init();
 initAttend();
 initVerify();
+/* ===================== 🛠️ 점검 보완 (2026-12-15) =====================
+   기존 코드는 그대로 두고, 점검에서 나온 오류 5가지를 여기서만 보완해요.
+   1) 교과우수상 엑셀: 병합된 칸 / 학번·성명이 빈 둘째 줄 → 위 학생 것으로 채워 읽기
+   2) 개근상 엑셀: 학급 "1-3", "3반", 병합된 반 칸 → 바르게 읽기
+   3) 학번 "1-01-02" 같은 형식 → 숫자만 뽑아 읽기, 그래도 못 읽은 줄은 경고
+   4) 상장번호 부여·붙여넣기·메일머지 엑셀 → 체크한(출력할) 학생만
+   5) 교과우수상 탭 "모두 초기화" → 개근상 명단·설정은 그대로 두기 */
+(function(){
+  const fxSkipNm=/^(합\s*계|소\s*계|총\s*계|계|총|합|비\s*고)/;
+  // 병합된 칸의 값을 병합 범위의 모든 칸에 채운 복사본 (원본 시트는 그대로)
+  function fxUnmerge(ws){
+    if(!ws||!ws['!merges']||!ws['!merges'].length)return ws;
+    const c=Object.assign({},ws);
+    ws['!merges'].forEach(m=>{
+      if(m.s.c!==m.e.c)return;   // 가로로 합친 칸(예: 인원표의 "총 인원")은 채우지 않기 → 세로 병합(학번·성명·반)만 채움
+      const a=ws[XLSX.utils.encode_cell(m.s)];if(!a)return;
+      for(let r=m.s.r;r<=m.e.r;r++)for(let k=m.s.c;k<=m.e.c;k++){
+        if(r===m.s.r&&k===m.s.c)continue;
+        c[XLSX.utils.encode_cell({r,c:k})]=Object.assign({},a);
+      }
+    });
+    return c;
+  }
+  const fxNorm=row=>row.map(x=>String(x).replace(/\s/g,''));
+  const fxNameLike=nm=>/^[가-힣A-Za-z]{2,6}$/.test(nm);          // 메모·서명 줄(띄어쓰기·기호 포함)은 학생으로 보지 않기
+  const fxSubLike=sub=>!/\d+\s*(건|명)|합\s*계|총/.test(sub);       // "4건", "총 3명" 같은 합계 줄은 과목으로 보지 않기
+
+  /* ---------- 1·3) 교과우수상 시트 읽기 보완 ---------- */
+  const _parseSheet=parseSheet;
+  parseSheet=function(ws){
+    const rows=XLSX.utils.sheet_to_json(fxUnmerge(ws),{header:1,raw:true,defval:''});
+    let hr=-1,cId=-1,cNm=-1,cSub=-1;   // 머리글 찾기 (원래 parseSheet와 같은 규칙)
+    for(let r=0;r<Math.min(rows.length,20);r++){
+      const row=fxNorm(rows[r]);
+      const i1=row.findIndex(x=>x==='학번'),i2=row.findIndex(x=>x==='성명'||x==='이름');
+      if(i1>=0&&i2>=0){hr=r;cId=i1;cNm=i2;cSub=row.findIndex(x=>/과목/.test(x));if(cSub<0)cSub=row.findIndex((x,i)=>/교과|수상/.test(x)&&!/교과명|인원|연번/.test(x)&&i!==i1&&i!==i2);break}
+    }
+    if(hr<0||cSub<0)return _parseSheet(ws);
+    const fx={filled:0,fixed:0,skipped:[]};
+    let prev=null;
+    for(let r=hr+1;r<rows.length;r++){
+      const row=rows[r];
+      let id=String(row[cId]).trim().replace(/\.0+$/,'');
+      const nm=String(row[cNm]).trim(),sub=String(row[cSub]).trim();
+      if(id&&!/^\d{4,6}$/.test(id)){const d=id.replace(/[\s\-–—_.·]/g,'');if(/^\d{4,6}$/.test(d)){row[cId]=d;id=d;fx.fixed++}}
+      if(/^\d{4,6}$/.test(id)){if(nm&&sub){prev={id,nm,r}}else prev=null;continue}
+      if(!id&&!nm&&sub&&fxSubLike(sub)&&prev&&prev.r===r-1){row[cId]=prev.id;row[cNm]=prev.nm;prev.r=r;fx.filled++;continue}
+      prev=null;
+      if(sub&&(id||nm)&&!fxSkipNm.test(id.replace(/\s/g,''))&&!fxSkipNm.test(nm.replace(/\s/g,'')))fx.skipped.push(`${r+1}행 ${nm||id}`);
+    }
+    const p=_parseSheet(XLSX.utils.aoa_to_sheet(rows));
+    if(p)p.fx=fx;
+    return p;
+  };
+  const _loadWorkbook=loadWorkbook;
+  loadWorkbook=function(wb,fname){
+    const res=_loadWorkbook(wb,fname);
+    if(res&&!res.err&&res.sheet){
+      const p=parseSheet(wb.Sheets[res.sheet]);const fx=p&&p.fx;
+      if(fx){
+        if(fx.filled)res.msgs.push({t:'ok',m:`✅ 학번·성명이 비어 있거나 병합된 줄 ${fx.filled}줄은 바로 위 학생의 과목으로 읽었어요.`});
+        if(fx.fixed)res.msgs.push({t:'ok',m:`✅ 학번에 "-"·띄어쓰기가 섞인 ${fx.fixed}줄은 숫자만 뽑아 읽었어요.`});
+        if(fx.skipped.length)res.msgs.push({t:'warn',m:`⚠️ 학번을 읽지 못해 빠진 줄이 ${fx.skipped.length}줄 있어요: ${fx.skipped.slice(0,5).join(', ')}${fx.skipped.length>5?' …':''} → 엑셀에서 학번(숫자 5자리)을 확인해 주세요.`});
+      }
+    }
+    return res;
+  };
+
+  /* ---------- 2) 개근상 시트 읽기 보완 ---------- */
+  function fxCls(v){
+    const s=String(v==null?'':v).trim().replace(/^(\d+)\.0+$/,'$1');if(!s)return s;
+    let m=/(\d+)\s*반/.exec(s);if(m)return m[1];                 // "1학년 3반", "3반"
+    m=/^\d+\s*[-–—_.·]\s*(\d+)/.exec(s);if(m)return m[1];        // "1-3", "1-12"
+    return s;
+  }
+  const _parseAttendSheet=parseAttendSheet;
+  parseAttendSheet=function(ws){
+    const rows=XLSX.utils.sheet_to_json(fxUnmerge(ws),{header:1,raw:true,defval:''});
+    let hr=-1,cNm=-1,cCl=-1,cId=-1;   // 머리글 찾기 (원래 parseAttendSheet와 같은 규칙)
+    for(let r=0;r<Math.min(rows.length,20);r++){
+      const row=fxNorm(rows[r]);
+      const n=row.findIndex(x=>x==='성명'||x==='이름');if(n<0)continue;
+      const cl=row.findIndex(x=>x==='반'||x==='학급'),id=row.findIndex(x=>x==='학번');
+      if(cl<0&&id<0)continue;
+      hr=r;cNm=n;cCl=cl;cId=id;break;
+    }
+    if(hr<0)return _parseAttendSheet(ws);
+    const skipped=[];let prevCls=null;
+    for(let r=hr+1;r<rows.length;r++){
+      const row=rows[r];const nm=String(row[cNm]).trim();
+      if(cId>=0){const id=String(row[cId]).trim().replace(/\.0+$/,'');if(id&&!/^\d{5}$/.test(id)){const d=id.replace(/[\s\-–—_.·]/g,'');if(/^\d{5}$/.test(d))row[cId]=d}}
+      if(cCl>=0){
+        row[cCl]=fxCls(row[cCl]);
+        const idOk=cId>=0&&/^\d{5}$/.test(String(row[cId]).trim().replace(/\.0+$/,''));
+        if(String(row[cCl]).trim()===''&&fxNameLike(nm)&&!idOk&&prevCls!=null&&!fxSkipNm.test(nm))row[cCl]=prevCls;   // 반 칸이 비면(병합 등) 바로 위 학생의 반
+        const v=parseInt(String(row[cCl]).replace(/[^\d]/g,''),10);
+        prevCls=(nm&&!isNaN(v))?row[cCl]:null;
+      }
+      if(fxNameLike(nm)&&!fxSkipNm.test(nm)){
+        const hasCls=cCl>=0&&!isNaN(parseInt(String(row[cCl]).replace(/[^\d]/g,''),10));
+        const hasId=cId>=0&&/^\d{5}$/.test(String(row[cId]).trim().replace(/\.0+$/,''));
+        if(!hasCls&&!hasId)skipped.push(`${r+1}행 ${nm}`);
+      }
+    }
+    const p=_parseAttendSheet(XLSX.utils.aoa_to_sheet(rows));
+    if(p)p.fxSkipped=skipped;
+    return p;
+  };
+  const _aLoadWorkbook=aLoadWorkbook;
+  aLoadWorkbook=function(wb,fname){
+    const res=_aLoadWorkbook(wb,fname);
+    if(res&&!res.err&&res.sheet){
+      const p=parseAttendSheet(wb.Sheets[res.sheet]);const sk=(p&&p.fxSkipped)||[];
+      if(sk.length)res.msgs.push({t:'warn',m:`⚠️ 반을 읽지 못해 빠진 줄이 ${sk.length}줄 있어요: ${sk.slice(0,5).join(', ')}${sk.length>5?' …':''} → 엑셀에서 반 칸을 확인해 주세요.`});
+    }
+    return res;
+  };
+
+  /* ---------- 4) 번호 부여·붙여넣기·메일머지: 체크한 학생만 ---------- */
+  function fxRange(list,f){const a=list.filter(s=>s.inc).map(s=>f(s.num)).filter(Boolean);return a.length?`${a[0]} ~ ${a[a.length-1]}`:''}
+  autoNumber=function(start){
+    const m=/^(\d+)$/.exec(String(start).trim());if(!m)return false;
+    let n=parseInt(m[1],10);students.forEach(s=>{s.num=s.inc?String(n++):''});return true;
+  };
+  $('#btnAuto').textContent='시작번호로 부여 (체크한 학생만)';
+  $('#btnAuto').onclick=()=>{
+    if(!students.length){toast('먼저 명단을 올려주세요');return}
+    if(!students.some(s=>s.inc)){toast('체크한 학생이 없어요');return}
+    if(!autoNumber($('#numStart').value)){toast('시작 번호는 숫자로 입력해 주세요 (예: 275)');return}
+    renderStu();renderSel();renderPreview();toast(`${fxRange(students,fmtNum)} 부여 완료 (체크한 학생만)`);
+  };
+  $('#btnPaste').onclick=()=>{
+    const lines=$('#pasteNum').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    if(!lines.length)return;
+    const tg=students.filter(s=>s.inc);
+    if(lines.length!==tg.length&&!confirm(`붙여넣은 번호는 ${lines.length}개, 체크한 학생은 ${tg.length}명이에요. 앞에서부터 채울까요?`))return;
+    tg.forEach((s,i)=>{if(i<lines.length)s.num=lines[i]});students.forEach(s=>{if(!s.inc)s.num=''});
+    renderStu();renderSel();renderPreview();toast('번호를 적용했어요 (체크한 학생만)');
+  };
+  $('#aBtnAuto').textContent='시작번호로 부여 (체크한 학생만)';
+  $('#aBtnAuto').onclick=()=>{
+    if(!astudents.length){toast('먼저 명단을 올려주세요');return}
+    if(!astudents.some(s=>s.inc)){toast('체크한 학생이 없어요');return}
+    const m=/^(\d+)$/.exec($('#aNumStart').value.trim());
+    if(!m){toast('시작 번호는 숫자로 입력해 주세요 (예: 809)');return}
+    let n=parseInt(m[1],10);astudents.forEach(s=>{s.num=s.inc?String(n++):''});
+    aRenderStu();aRenderSel();aRenderPreview();toast(`${fxRange(astudents,afmtNum)} 부여 완료 (체크한 학생만)`);
+  };
+  $('#aBtnPaste').onclick=()=>{
+    const lines=$('#aPasteNum').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(!lines.length)return;
+    const tg=astudents.filter(s=>s.inc);
+    if(lines.length!==tg.length&&!confirm(`붙여넣은 번호는 ${lines.length}개, 체크한 학생은 ${tg.length}명이에요. 앞에서부터 채울까요?`))return;
+    tg.forEach((s,i)=>{if(i<lines.length)s.num=lines[i]});astudents.forEach(s=>{if(!s.inc)s.num=''});aRenderStu();aRenderSel();aRenderPreview();toast('번호를 적용했어요 (체크한 학생만)');
+  };
+  // 메일머지 엑셀: 원래 함수를 그대로 쓰되, 체크 해제한 학생은 잠깐 빼고 만들어요
+  function fxOnlyInc(get,set,fn,label){
+    const all=get();if(!all.length){toast('먼저 명단을 올려주세요');return}
+    const tg=all.filter(s=>s.inc);if(!tg.length){toast('체크한 학생이 없어요');return}
+    const miss=tg.filter(s=>!String(s.num||'').trim()).length;
+    if(miss&&!confirm(`상장번호가 비어 있는 학생이 ${miss}명 있어요.\n번호 칸이 빈 채로 메일머지 엑셀을 만들까요?`))return;
+    set(tg);try{fn()}finally{set(all)}
+    if(tg.length<all.length)toast(`${label} 체크한 ${tg.length}명만 엑셀에 넣었어요`);
+  }
+  $('#btnMM').onclick=()=>fxOnlyInc(()=>students,v=>{students=v},exportMM,'교과우수상');
+  $('#aBtnMM').onclick=()=>fxOnlyInc(()=>astudents,v=>{astudents=v},aExportMM,'개근상');
+
+  /* ---------- 5) 교과우수상 탭 "모두 초기화": 개근상은 그대로 ---------- */
+  $('#btnResetAll').onclick=()=>{
+    if(!confirm('교과우수상 명단과 저장된 설정(학기·날짜·문구·위치·협의록 내용)을 처음 상태로 되돌릴까요?\n\n· 개근상 탭의 명단·설정은 그대로 남아요.\n· 직인 이미지는 두 탭이 같이 쓰는 거라 원래 직인으로 돌아가요.'))return;
+    const keepAtt=S.att,keepMode=S.mode;
+    S=defSettings();S.att=keepAtt;S.mode=keepMode;saveS();
+    students=[];subjectOrder=[];summaryOrder=[];curIdx=0;loadedName='';renderLoad._last=null;sheetSummary=null;
+    $('#numStart').value='';$('#pasteNum').value='';$('#q').value='';$('#file').value='';
+    renderPh();syncInputs();refreshAll();aRenderPreview();showTab('t1');toast('교과우수상을 초기화했어요 ♻️ (개근상은 그대로)');
+  };
+})();
 window.__appA={get S(){return S},get astudents(){return astudents},aLoadWorkbook,attHTML,aMinData,aMinText,aMinHTML,aRefreshAll};
 window.__rg={RGS,rgGet,rgSet,RG_K,rgCheck,rgBoot,rgPureUrl};
 window.__app={get S(){return S},get students(){return students},get subjectOrder(){return subjectOrder},minData,certHTML,autoNumber,loadWorkbook,renderStu,refreshAll};

@@ -34,14 +34,18 @@ paths:
 - `.clasprc.json`(clasp 로그인 정보)은 절대 커밋 금지 (`.gitignore` 처리됨).
 - clasp 로그인 계정: 아듬샘 개인 계정
 
+## GAS 프로젝트 제목 (2026-12-17 아듬샘 ㅇㅋ · 💡#16)
+- 새 GAS 프로젝트 제목은 **앱 HTML 파일명에서 `.html`을 뺀 이름과 똑같이** 한다. 예: `Cheon-R-class-board.html` → GAS 제목 `Cheon-R-class-board`. 아듬샘께 묻지 않는다.
+
 ## clasp 등록 앱 목록
 | 앱 | HTML | GAS 폴더 | 스크립트 ID | 웹앱 배포 ID (수정 배포용) |
 |---|---|---|---|---|
 | 수학여행 원정대 | `Cheon-R-field-trip-mission.html` | `gas/field-trip-mission/` | `1_8AlKEDH0Cyl8L7_JW1_EYZVoVBEzT1OCGOZJ-goaFfc77BIoJahHQRL` | `AKfycbxGEq0QsCsomLXIcskkfBoCKCCeeocvriW5pXQl0aZQmd4_ILDIL_Wz5cAz8T5GAJSJ5A` (@7 기준) |
 | 사용자 등록부 (공용) | 여러 앱 (`Cheon-R-registry-GAS.gs`) | `gas/registry/` | `1G2a0L_xdk6QijrdFPyEmgZupq7kD41HFv0DyzMFfQzc__Odj9cfQD24Y` | `AKfycbzrgeAlZhEGyvp7vo_j0hgesVoIoI6T_GMayKJCfvOFaV5Sb3wO1xvackSeQLc3HQxsnQ` |
-| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@22 기준) |
+| ACTIVITY CHECK | `Cheon-R-activity-check.html`, `-admin.html` | `gas/activity-check/` | `1Kvpj0j6Dn7bCc3rKAhSFQ3LBILsEMA82kgRx-FKGW3a1VJZ0s_gfdhYF` | `AKfycbxcq-l3dh_FjXE5UY_A8nAXT0ZQqVh2ezPJmQn_ONd-PO5PHDJ6twh5SCAkuMEujQLxrw` (@23 기준, 12-18) |
 | 학년부보드 | `Cheon-R-grade-board.html` | `gas/grade-board/` | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` (@1 기준) |
 | 수행평가 서명부 | `Cheon-R-student-score-signbook.html` | `gas/student-score-signbook/` | `1PNAYICx1nrD4CPpTyEUZ2Xug9LjC7YOOoc9nYxhcxtqvbhgBCFgx-WHB` | `AKfycbyb_zKdBHWbBU8RC04Ckn-k6V-vKLnMFtVAlo9tgPi1F9bx9APnV1NAC5nxCc7Ak6sV6A` (@1 기준) |
+| CLASS BOARD (클래스보드) | `Cheon-R-class-board.html`, `-admin.html` | `gas/class-board/` | `13fg8qOKdL7SKBOVDSeePoQGwzio_iGjoOyyKzkIjB_LyNeioA4ZNW1uC` | `AKfycbzERKwAKTMf0pczTMmSpj2-jf905cyUQVKA6WoukJ6M5mmEdULhlPHCQ7H3NVzAcuVe` (@29 기준, GAS v11) |
 
 ## GAS 작업 때 먼저 알려줄 것
 - 앱 GAS 작업을 시작할 때 docs/앱-GAS-목록.md에 스크립트 ID가 비어 있으면: "그 앱 시트 → 확장 프로그램 → Apps Script → 편집기 주소창을 통째로 복사해서 붙여 주세요"라고 안내하고, 주소에서 ID를 뽑아 표를 채운다.

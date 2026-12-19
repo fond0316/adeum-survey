@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>🌟 아듬's 생기부 AI</title>
+<title>📋 아듬's 생기부 기초자료 설문</title>
 <style>
 @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
 :root {
@@ -1725,6 +1725,7 @@ function applyRemoteQuestions(st) {
 
 // 학생 폰: 아듬샘이 저장한 기본설정(학년도·학기·수학교과 등)을 받아서 적용
 function applyRemoteBasicSettings(b) {
+  if (b) window._svBasicFromGas = true; // ★ 이번 접속에서 선생님 설정(학기·교과)을 받았음 → 수학 제출 허용
   if (!b || _adminPw) return;
   try {
     let cur = {};
@@ -1739,6 +1740,7 @@ function applyRemoteBasicSettings(b) {
     });
     if (b.math) { setV('set-math', b.math); if (typeof updateMath === 'function') updateMath(); }
     applyBasicSettings(merged);
+    svResetMathDraftIfTermChanged(); // ★ 학기·수학교과가 바뀌었으면 이전 학기 수학 답 비우기
   } catch(e) {}
 }
 
@@ -2358,8 +2360,16 @@ function submitFormSection(tabLabel) {
   const gasUrl = getGasUrl();
   if(!gasUrl){ alert('⚠️ 선생님이 구글 시트 연동을 아직 설정하지 않았어요.'); return; }
 
+  // ★ 수학: 이번 접속에서 선생님 설정(학기·교과)을 아직 못 받았으면 제출 막기 (지난 학기 시트로 잘못 들어가는 것 방지)
+  if (tabLabel === '수학' && !_adminPw && !window._svBasicFromGas) {
+    alert('⏳ 선생님 설정을 아직 불러오지 못했어요.\n인터넷 연결을 확인하고 잠시 뒤 다시 제출해 주세요.');
+    fetchNoticeSettingsFromGas();
+    return;
+  }
+
   // 탭별 submit key (자율/진로/행발은 각각 독립)
-  const submitKey = 'adum_submitted_' + grade + '_' + ban + '_' + num + '_' + name + '_' + tabLabel;
+  // ★ 수학은 학기·교과까지 구분 → 1학기에 낸 기록 때문에 2학기에 '덮어써져요' 팝업이 뜨지 않게
+  const submitKey = 'adum_submitted_' + grade + '_' + ban + '_' + num + '_' + name + '_' + tabLabel + (tabLabel === '수학' ? '_' + svMathTermTag() : '');
   const alreadySubmitted = localStorage.getItem(submitKey);
   if (alreadySubmitted) {
     showResubmitConfirm(name, () => doSubmitSection(tabLabel, name, grade, ban, num, gasUrl, submitKey));
@@ -2576,6 +2586,40 @@ function getSheetName() {
     const semester = s.semester || '1학기';
     return '아듬_생기부_' + year + '학년도_' + grade + '_' + semester;
   } catch(e) { return '설문제출'; }
+}
+
+// ★ 수학 교과 학기·교과 표시 (예: '2학기_공통수학2') — 1학기 공통수학1 ↔ 2학기 공통수학2 기록이 섞이지 않게
+function svMathTermTag() {
+  try {
+    const s = JSON.parse(localStorage.getItem('adum_basic_settings') || '{}');
+    return (s.semester || '1학기') + '_' + (s.math || '');
+  } catch(e) { return '1학기_'; }
+}
+// ★ 학기·교과가 바뀌었으면: 이 폰에 남은 이전 학기 수학 답(화면 + 임시저장)만 비움. 학급·동아리 답은 그대로.
+function svResetMathDraftIfTermChanged() {
+  const cur  = svMathTermTag();
+  const prev = localStorage.getItem('adum_draft_math_term');
+  localStorage.setItem('adum_draft_math_term', cur);
+  if (prev === null || prev === cur) return;
+  // 화면의 수학 입력칸 비우기
+  document.querySelectorAll('[id^="math_form_"]').forEach(el => {
+    if (el.type === 'checkbox' || el.type === 'radio') el.checked = false;
+    else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.value = '';
+  });
+  document.querySelectorAll('input[type="radio"][name^="math_form_"]').forEach(el => { el.checked = false; });
+  // 임시저장에서 수학 문항 답만 지우기 (다른 폼과 제목이 같은 문항은 건드리지 않음)
+  try {
+    const d = JSON.parse(localStorage.getItem('adum_form_draft') || 'null');
+    if (!d) return;
+    const mathLabels = new Set(), otherLabels = new Set();
+    Object.entries(questionLabelMap).forEach(([id, lbl]) => {
+      const set = id.indexOf('math_form_') === 0 ? mathLabels : otherLabels;
+      set.add(lbl); set.add(String(lbl).replace(/_\d+$/, ''));
+    });
+    mathLabels.forEach(lbl => { if (!otherLabels.has(lbl)) delete d[lbl]; });
+    Object.keys(d).forEach(k => { if (k.indexOf('math_form_') === 0) delete d[k]; });
+    localStorage.setItem('adum_form_draft', JSON.stringify(d));
+  } catch(e) {}
 }
 
 function getGasUrl() {
@@ -3028,12 +3072,14 @@ window.addEventListener('load', () => {
         if (allDone) localStorage.removeItem('adum_form_draft');
       } else {
         // 수학·동아리 — cat 자체가 탭명
-        if (localStorage.getItem(base + '_' + cat)) {
+        if (localStorage.getItem(base + '_' + cat + (cat === '수학' ? '_' + svMathTermTag() : ''))) {
           localStorage.removeItem('adum_form_draft');
         }
       }
     } catch(e) {}
   })();
+
+  if (localStorage.getItem('adum_draft_math_term') === null) localStorage.setItem('adum_draft_math_term', svMathTermTag()); // ★ 이 폰의 현재 학기·교과 기록
 
   loadDraft();
   initDashboard();
@@ -3044,6 +3090,204 @@ window.addEventListener('load', () => {
   applyNoticeSettings();
   fetchNoticeSettingsFromGas();
 });
+
+// ═══════════════════════════════════════════════════════
+//  ★ 2학기 공통수학2 질문으로 바꾸기 (관리자 · 질문 편집기)
+//  지금 질문(구글에 저장된 것)을 그대로 두고 예시 문구만 공통수학2로 바꾸고, 수행평가·진로연계·성장 질문을 끼워 넣어요.
+//  아듬샘이 직접 고친 문구(심화탐구 안내, 하고 싶은 말 필수 등)는 그대로 살아요. 저장을 눌러야 학생 폰에 반영돼요.
+// ═══════════════════════════════════════════════════════
+const SV_TERM2_HINTS = {
+  m2:  '📝 단원명 + 어떤 개념을 잘 이해했는지 구체적으로 써주세요.\n예) 원의 방정식에서 중심과 반지름을 바로 파악할 수 있으며, 원과 직선의 위치 관계를 판별식과 점과 직선 사이의 거리 두 가지 방법으로 설명할 수 있음. 특히 유리함수 그래프의 점근선과 평행이동을 연결해 그래프 개형을 그리는 것에 자신 있음.',
+  m2b: '💡 발표, 토론, 문제풀이, 탐구활동 중 특별히 기억에 남는 순간을 구체적으로 써주세요. (최소 4줄)\n예) 명제 단원에서 대우를 이용한 증명을 발표했을 때, 직접 증명보다 대우가 더 쉬운 이유를 친구들과 토론하며 논리의 힘을 느낀 순간이 기억에 남음.',
+};
+const SV_TERM2_NEW = {
+  afterM3c: [
+    { id: 'm9a', title: '세특에 담을 수행평가 선택', subtitle: '두 수행평가 중 하나만 골라 작성해요', type: 'radio', required: true,
+      hint: '📌 더 자신 있게 설명할 수 있는 수행평가 하나를 골라 주세요.',
+      placeholder: '', rows: 1, options: ['🎨 도형의 방정식 로고 디자인', '📈 함수로 표현하는 인생그래프'] },
+    { id: 'm9b', title: '[로고 디자인] 내가 한 활동', subtitle: '음슴체로, 최소 4줄', type: 'long', required: true,
+      hint: '🎨 ① 로고로 무엇을 표현했는지 ② 사용한 도형의 방정식(원·직선·포물선 등)과 대칭·평행이동 ③ 알지오매스로 어떻게 해결했는지 순서로 써주세요.\n예) 우리 반의 단합을 원 3개가 겹치는 모양으로 표현함. 원의 방정식 3개와 직선의 방정식으로 도안을 만들고, 알지오매스에서 y축 대칭이동을 식으로 입력해 좌우 대칭을 정확하게 완성함.',
+      placeholder: '로고의 의미 → 사용한 도형의 방정식·이동 → 알지오매스 활용', rows: 5, options: [],
+      showIf: { id: 'm9a', value: '🎨 도형의 방정식 로고 디자인' } },
+    { id: 'm9c', title: '[인생그래프] 내가 한 활동', subtitle: '음슴체로, 최소 4줄', type: 'long', required: true,
+      hint: '📈 ① 그래프로 그린 인물과 고른 이유 ② 정의역을 어떤 사건 기준으로 나눴는지 ③ 일차함수 말고 어떤 함수를 어느 사건에 왜 썼는지 써주세요.\n예) 꿈을 이룬 과정이 인상 깊어 ○○○를 선택함. 정의역을 6개 구간으로 나눴고, 노력에 비해 성과가 천천히 오르던 시기를 무리함수로, 급격한 성장기를 이차함수로 표현함.',
+      placeholder: '인물과 이유 → 정의역 나누기 → 사용한 함수와 이유', rows: 5, options: [],
+      showIf: { id: 'm9a', value: '📈 함수로 표현하는 인생그래프' } },
+  ],
+  afterM4: [
+    { id: 'm10', title: '진로와 연결한 공통수학2 탐구 주제', subtitle: '했던 것 또는 해보고 싶은 것', type: 'long', required: true,
+      hint: '🔍 공통수학2 개념 하나 + 내 진로를 연결해 주세요. (최소 3줄)\n예) 건축가 희망 → 도형의 방정식과 대칭이동이 건물 평면도·로고 설계에 어떻게 쓰이는지 조사하고, 알지오매스로 직접 평면도 일부를 식으로 그려 보고 싶음.',
+      placeholder: '공통수학2 개념 → 내 진로와의 연결 → 탐구 방법', rows: 4, options: [] },
+    { id: 'm11', title: '1학기와 비교해 성장한 점', subtitle: '선택', type: 'long', required: false,
+      hint: '🌱 공부 습관, 개념 이해, 문제를 대하는 태도 등 1학기 공통수학1 때보다 나아진 점을 써주세요.',
+      placeholder: '1학기에는 … → 2학기에는 …', rows: 3, options: [] },
+  ],
+};
+function svBuildMathTerm2(cur) {
+  const qs = deepCopy(cur || []);
+  const have = new Set(qs.map(q => q.id));
+  qs.forEach(q => {
+    if (SV_TERM2_HINTS[q.id]) q.hint = SV_TERM2_HINTS[q.id];
+    if (q.id === 'm4' && q.hint) q.hint = q.hint.replace('특히 1학년 탐구활동과', '특히 1학기 공통수학1 탐구활동과');
+  });
+  const insertAfter = (afterId, items) => {
+    const add = items.filter(q => !have.has(q.id)).map(q => deepCopy(q));
+    if (!add.length) return;
+    let at = qs.findIndex(q => q.id === afterId);
+    at = at < 0 ? qs.length : at + 1;
+    qs.splice(at, 0, ...add);
+    add.forEach(q => have.add(q.id));
+  };
+  insertAfter('m3c', SV_TERM2_NEW.afterM3c);
+  insertAfter('m4', SV_TERM2_NEW.afterM4);
+  return qs;
+}
+function svApplyMathTerm2() {
+  if (!confirm('📐 수학 교과 질문을 2학기 공통수학2용으로 바꿀까요?\n\n· 예시 문구를 공통수학2 내용으로 바꿔요\n· 수행평가(로고 디자인·인생그래프 중 택1), 진로 연계 탐구, 1학기 대비 성장 질문이 추가돼요\n· 직접 고쳐 둔 다른 문구는 그대로예요\n\n바꾼 뒤 아래 [💾 설정 저장]을 눌러야 학생 폰에 반영돼요.')) return;
+  svStashMath(); // ★ 지금(1학기 공통수학1) 질문은 공통수학1 세트로 그대로 보관
+  const svBase = (editingQuestions.mathSets && editingQuestions.mathSets['공통수학1']) || editingQuestions.math;
+  editingQuestions.math = svBuildMathTerm2(svBase);
+  editingQuestions.mathSubj = '공통수학2';
+  editingQuestions.mathSets['공통수학2'] = deepCopy(editingQuestions.math);
+  const svSel = document.getElementById('set-math'); // ★ 수학 교과명도 공통수학2로 맞춤 (저장할 때 다른 교과로 되돌아가지 않게)
+  if (svSel && svSel.value !== '공통수학2') { svSel.value = '공통수학2'; if (typeof updateMath === 'function') updateMath(); }
+  svRenderMathSetsInfo();
+  renderBuilder('math');
+  const tab = [...document.querySelectorAll('.q-section-tab')].find(t => t.textContent.indexOf('수학') >= 0);
+  if (tab) switchQSection('math', tab, 'purple');
+  showToast('✅ 바꿨어요! 아래 [💾 설정 저장]을 눌러야 학생 폰에 반영돼요');
+}
+
+// ★ 수학 교과 서술형 칸: 글자 수 표시 + 너무 짧으면 제출 전에 한 번 확인 (제출은 막지 않음)
+const SV_MIN_LONG = 50;
+function svMathLongCount(ta) {
+  let el = ta.nextElementSibling;
+  if (!el || !el.classList || !el.classList.contains('sv-cnt')) {
+    el = document.createElement('div');
+    el.className = 'sv-cnt';
+    el.style.cssText = 'text-align:right;font-size:11px;color:var(--gray-400);margin-top:4px;';
+    ta.insertAdjacentElement('afterend', el);
+  }
+  const n = ta.value.trim().length;
+  el.textContent = n + '자' + (n > 0 && n < SV_MIN_LONG ? ' · 조금 더 자세히 써 볼까요? ✍️' : '');
+  el.style.color = (n > 0 && n < SV_MIN_LONG) ? '#F59E0B' : 'var(--gray-400)';
+}
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t && t.tagName === 'TEXTAREA' && t.id && t.id.indexOf('math_form_') === 0) svMathLongCount(t);
+});
+// 임시저장을 불러온 뒤에도 글자 수가 바로 보이게 (페이지 처음 열 때 한 번)
+window.addEventListener('load', () => setTimeout(() => {
+  document.querySelectorAll('textarea[id^="math_form_"]').forEach(t => { if (t.value.trim()) svMathLongCount(t); });
+}, 0));
+// ═══════════════════════════════════════════════════════
+//  ★ 수학 교과별 질문 세트 보관 (공통수학1·공통수학2·대수 … 교과마다 따로 저장)
+//  학생 화면은 지금처럼 questions.math(지금 교과 질문)만 써요. 교과별 원본은 questions.mathSets에 같이 저장돼요.
+//  ⚙️ 수학 교과명을 바꾸면 그 교과의 질문 세트를 편집기에 불러오고, 💾 저장하면 그 교과 세트로 보관돼요.
+// ═══════════════════════════════════════════════════════
+// ★ 2026 1학기 공통수학1 수학 교과 질문 원본 (구글 설정에서 그대로 옮겨 둔 것) — 공통수학1 세트가 없으면 이걸로 채워요
+const SV_MATH_SET_G1 = [{"id": "m1", "title": "진로 / 관심분야", "subtitle": "", "type": "short", "required": true, "hint": "🎯 구체적일수록 좋아요. 예) 데이터 사이언티스트 / AI 연구원 / 의대 진학", "placeholder": "진로가 명확하지 않으면 관심분야 작성", "rows": 1, "options": []}, {"id": "m2", "title": "가장 자신 있는 내용", "subtitle": "음슴체로, 최대한 자세히 (최소 5줄)", "type": "long", "required": true, "hint": "📝 단원명 + 어떤 개념을 잘 이해했는지 구체적으로 써주세요.\n예) 지수함수에서 정의역·치역 파악에 무리가 없으며, 로그의 성질을 활용한 방정식 풀이에 능숙함. 특히 지수·로그 그래프의 평행이동과 대칭을 시각적으로 분석하는 것을 즐김.", "placeholder": "자신 있는 단원/개념과 이유를 구체적으로 작성하세요. (5줄이상)", "rows": 10, "options": []}, {"id": "m2b", "title": "수업 중 인상적이었던 순간", "subtitle": "세특 차별화에 가장 중요한 항목이에요", "type": "long", "required": true, "hint": "💡 발표, 토론, 문제풀이, 탐구활동 중 특별히 기억에 남는 순간을 구체적으로 써주세요. (최소 4줄)\n예) 이차방정식 단원 모둠 토론에서 판별식의 기하학적 의미를 직접 그래프로 설명했을 때, 친구들이 \"아!\" 하는 반응이 기억에 남음.", "placeholder": "언제, 어떤 활동에서, 어떤 생각이 들었는지 구체적으로 작성하세요.(5줄 이상)", "rows": 10, "options": []}, {"id": "m3", "title": "어려웠던 부분 + 극복 방법 + 얻은 점", "subtitle": "", "type": "long", "required": true, "hint": "💡 3단계로 나눠 각각 2줄 이상 작성하세요. (최소 6줄)\n어려웠던 점 → 어떻게 극복했는지 → 그 과정에서 얻은 역량", "placeholder": "어려웠던 부분→ 극복 방법→ 얻은 점 (5줄 이상)", "rows": 10, "options": []}, {"id": "m3b", "title": "조별활동에서 맡은 역할", "subtitle": "", "type": "radio", "required": true, "hint": "", "placeholder": "", "rows": 1, "options": ["👑 팀장", "🤝 팀원"]}, {"id": "m3c", "title": "조별활동 역할 상세", "subtitle": "팀장/팀원으로서 구체적으로 무엇을 했는지", "type": "long", "required": true, "hint": "📌 내가 맡은 파트, 기여한 내용, 팀에서의 역할을 구체적으로 써주세요. (최소 3줄)\n예) 팀장으로서 역할 분배를 주도하고, 발표 자료 PPT 초안을 직접 제작함.", "placeholder": "조별활동에서 내가 한 일을 구체적으로 작성하세요. (5줄 이상)", "rows": 10, "options": []}, {"id": "m4", "title": "세특에 꼭 넣고 싶은 내용", "subtitle": "", "type": "long", "required": true, "hint": "📌 수행평가, 심화탐구활동, 발표, 조별활동 중 생기부에 꼭 남기고 싶은 내용을 작성하세요. (최소 5줄)\n특히 1학년 탐구활동과 연결되는 내용이 있다면 반드시 작성!", "placeholder": "자신이 활동한 내용 위주로 자세히 작성하세요. ", "rows": 6, "options": []}, {"id": "m5", "title": "심화탐구 발표 의향", "subtitle": "", "type": "radio", "required": true, "hint": "심화탐구 발표 희망자는 있음에 체크, 희망하지 않는경우 없음에 체크\n희망하는 경우 심화탐구보고서1장 추가 제출예정(세특에 심화내용 실을 예정)\n발표자료는 수행평가 PPT 그대로 사용 가능 or 수정 보완 가능", "placeholder": "", "rows": 1, "options": ["⭕ 있음", "❌ 없음"]}, {"id": "m7", "title": "스타터 발표 여부", "subtitle": "", "type": "radio", "required": true, "hint": "⚠️ 발표를 했더라도 해성에듀에 내용을 게시하지 않으면 생기부에 반영되지 않아요!", "placeholder": "", "rows": 1, "options": ["✅ 했음", "❌ 안 했음"]}, {"id": "m7b", "title": "스타터 발표 — 해성에듀 게시 여부", "subtitle": "발표를 한 경우에만 작성", "type": "radio", "required": false, "hint": "📌 해성에듀에 게시되지 않은 발표는 생기부에 반영할 수 없어요. 반드시 게시 후 체크해주세요!", "placeholder": "", "rows": 1, "options": ["✅ 게시 완료", "❌ 아직 미게시"], "showIf": {"id": "m7", "value": "✅ 했음"}}, {"id": "m8", "title": "Step2 문제 발표 여부", "subtitle": "", "type": "radio", "required": true, "hint": "⚠️ 발표를 했더라도 해성에듀에 내용을 게시하지 않으면 생기부에 반영되지 않아요!", "placeholder": "", "rows": 1, "options": ["✅ 했음", "❌ 안 했음"]}, {"id": "m8b", "title": "Step2 문제 발표 — 해성에듀 게시 여부", "subtitle": "발표를 한 경우에만 작성", "type": "radio", "required": false, "hint": "📌 해성에듀에 게시되지 않은 발표는 생기부에 반영할 수 없어요. 반드시 게시 후 체크해주세요!", "placeholder": "", "rows": 1, "options": ["✅ 게시 완료", "❌ 아직 미게시"], "showIf": {"id": "m8", "value": "✅ 했음"}}, {"id": "m6", "title": "선생님께 하고 싶은 말", "subtitle": "", "type": "long", "required": true, "hint": "선생님께 하고싶은말 자유롭게 작성하세요.", "placeholder": "자유롭게 작성하세요 😊", "rows": 10, "options": []}];
+function svCurMathSubj() { return (document.getElementById('set-math')?.value || '').trim(); }
+function svEnsureMathSets() {
+  const q = editingQuestions;
+  if (!q.mathSets || typeof q.mathSets !== 'object') q.mathSets = {};
+  if (!q.mathSubj) {
+    // 처음 한 번: 지금 질문이 어느 교과 것인지 표시 (2학기 문항이 있으면 공통수학2, 없으면 1학기 공통수학1)
+    const isTerm2 = (q.math || []).some(x => x && x.id === 'm9a');
+    q.mathSubj = isTerm2 ? '공통수학2' : '공통수학1';
+  }
+  if (!q.mathSets[q.mathSubj] && Array.isArray(q.math)) q.mathSets[q.mathSubj] = deepCopy(q.math);
+  if (!q.mathSets['공통수학1']) q.mathSets['공통수학1'] = deepCopy(SV_MATH_SET_G1); // ★ 공통수학1 세트가 덮여 사라졌으면 1학기 원본으로 되살림
+}
+function svStashMath() {
+  svEnsureMathSets();
+  if (editingQuestions.mathSubj && Array.isArray(editingQuestions.math)) editingQuestions.mathSets[editingQuestions.mathSubj] = deepCopy(editingQuestions.math);
+}
+// 편집기를 이 교과 질문으로 바꾸기. 저장된 세트가 없으면 지금 질문을 복사해서 시작
+function svSwitchMathSet(subj, quiet) {
+  if (!subj) return;
+  svStashMath();
+  const sets = editingQuestions.mathSets;
+  let msg;
+  if (sets[subj]) { editingQuestions.math = deepCopy(sets[subj]); msg = '📐 ' + subj + ' 질문 세트를 불러왔어요'; }
+  else { msg = '📐 ' + subj + '은(는) 저장된 질문이 없어 지금 질문을 복사해 시작해요 (💾 저장하면 ' + subj + ' 세트로 보관)'; }
+  editingQuestions.mathSubj = subj;
+  renderBuilder('math');
+  svRenderMathSetsInfo();
+  if (!quiet) showToast(msg);
+}
+function svRenderMathSetsInfo() {
+  const el = document.getElementById('sv-mathsets-info');
+  if (!el) return;
+  try { if (editingQuestions && Array.isArray(editingQuestions.math)) svEnsureMathSets(); } catch(e) {} // ★ 보관 세트를 늘 보이게
+  const names = Object.keys((editingQuestions && editingQuestions.mathSets) || {});
+  el.textContent = names.length ? '🗂️ 보관된 교과별 질문 세트: ' + names.join(' · ') + ' (지금 편집 중: ' + (editingQuestions.mathSubj || '-') + ')' : '';
+  // ★ 세트 이름을 눌러서 바로 열어 보기
+  if (names.length) {
+    el.textContent = '🗂️ 보관된 교과별 질문 세트 (눌러서 열기): ';
+    names.forEach(n => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn-sm btn-outline';
+      b.style.cssText = 'margin:2px 4px 2px 0;' + (n === editingQuestions.mathSubj ? 'border-color:var(--primary);color:var(--primary);font-weight:700;' : '');
+      b.textContent = (n === editingQuestions.mathSubj ? '✏️ ' : '📂 ') + n;
+      b.onclick = () => svViewMathSet(n);
+      el.appendChild(b);
+    });
+    const tip = document.createElement('span');
+    tip.textContent = ' 학생 화면은 기본 설정의 수학 교과명(' + (svCurMathSubj() || '-') + ') 질문으로 나가요';
+    el.appendChild(tip);
+  }
+}
+// 보관된 세트를 편집기에 열기 (학생에게 나가는 교과는 기본 설정의 수학 교과명 그대로)
+function svViewMathSet(n) {
+  svSwitchMathSet(n, true);
+  const tab = [...document.querySelectorAll('.q-section-tab')].find(t => (t.getAttribute('onclick') || '').indexOf("'math'") >= 0);
+  if (tab) { switchQSection('math', tab, 'purple'); tab.textContent = '📐 ' + n + (n !== svCurMathSubj() ? ' (보기)' : ''); }
+  showToast(n !== svCurMathSubj() ? '📂 ' + n + ' 질문을 열었어요. 고쳐서 💾 저장해도 학생 화면은 ' + (svCurMathSubj() || '지금 교과') + ' 그대로예요' : '📐 ' + n + ' 질문을 열었어요');
+}
+document.addEventListener('change', e => {
+  if (e.target && e.target.id === 'set-math') svSwitchMathSet(svCurMathSubj());
+});
+// 💾 저장: 지금 수학 질문을 지금 교과 세트로 보관한 뒤 원래 저장 진행
+const _svOrigSaveAllSettings = saveAllSettings;
+saveAllSettings = function() {
+  try {
+    const subj = svCurMathSubj();
+    svStashMath();
+    if (subj && subj !== editingQuestions.mathSubj) svSwitchMathSet(subj, true);
+    if (typeof updateMath === 'function') updateMath(); // 탭 이름도 지금 교과로
+    svStashMath();
+  } catch(e) {}
+  return _svOrigSaveAllSettings.apply(this, arguments);
+};
+window.addEventListener('load', () => setTimeout(() => { try { svRenderMathSetsInfo(); } catch(e) {} }, 0));
+const _svOrigApplyRemoteQuestions = applyRemoteQuestions;
+applyRemoteQuestions = function() { const r = _svOrigApplyRemoteQuestions.apply(this, arguments); try { svRenderMathSetsInfo(); } catch(e) {} return r; };
+const _svOrigSubmitFormSection = submitFormSection;
+submitFormSection = function(tabLabel) {
+  // 이름·학번이 비었거나 필수 칸이 비었으면 원래 검사(경고)가 먼저 나오게 그대로 넘김
+  const svBasicOk = ['f-name','f-grade','f-ban','f-num'].every(id => (document.getElementById(id)?.value || '').trim());
+  const svReqCards = [...document.querySelectorAll('#form-math .q-card[data-required="true"]')].filter(c => c.style.display !== 'none');
+  const svReqEmpty = svReqCards.some(c => { const i = c.querySelector('textarea, input[type="text"]'); return (!i || !i.value.trim()) && !c.querySelector('input:checked'); });
+  if (tabLabel === '수학' && svBasicOk && !svReqEmpty && !noticeIsClosed(noticeSettings.math)) {
+    // 필수 서술형 칸만 확인 (선택 칸은 짧아도 그냥 제출)
+    const shortOnes = svReqCards.map(c => c.querySelector('textarea[id^="math_form_"]')).filter(Boolean)
+      .filter(t => { const n = t.value.trim().length; return n > 0 && n < SV_MIN_LONG; });
+    if (shortOnes.length) {
+      shortOnes[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!confirm('✍️ 짧게 쓴 칸이 ' + shortOnes.length + '개 있어요. (' + SV_MIN_LONG + '자 미만)\n자세히 쓸수록 세특에 잘 담겨요.\n\n그래도 지금 제출할까요?')) return;
+    }
+  }
+  // 택1(수행평가)처럼 숨겨진 서술형 칸의 글은 비우고 제출 → 고르지 않은 쪽 내용이 시트에 섞이지 않게
+  if (tabLabel === '수학') {
+    document.querySelectorAll('#form-math .q-card').forEach(c => {
+      if (c.style.display !== 'none') return;
+      c.querySelectorAll('textarea[id^="math_form_"]').forEach(t => { t.value = ''; });
+    });
+  }
+  return _svOrigSubmitFormSection(tabLabel);
+};
 </script>
 
 
@@ -5604,6 +5848,26 @@ function svXlsxSave(sheetTitle, fname, heads, rows, widths, numCols){
 }
 
 
+// ★ 수행평가 추가발표 희망자 명단 (지금 설정 학기·수학교과, 반·번호 순) → 엑셀
+function svExportPresenters() {
+  const all = (dashState && dashState.data) || [];
+  if (!all.length) { alert('⚠️ 먼저 "📊 구글 시트에서 불러오기"를 눌러주세요.'); return; }
+  let b = {}; try { b = JSON.parse(localStorage.getItem('adum_basic_settings') || '{}'); } catch(e) {}
+  const term = [(b.semester || ''), (b.math || '')].filter(Boolean).join(' ');
+  const keyOf = raw => Object.keys(raw || {}).find(k => k.indexOf('발표 의향') >= 0);
+  const rows = all.filter(r => r.cat === '수학' && (!term || r.subKey === term))
+    .filter(r => { const k = keyOf(r.raw); return k && String(r.raw[k]).indexOf('있음') >= 0; })
+    .sort((x, y) => (parseInt(x.grade)||0) - (parseInt(y.grade)||0) || (parseInt(x.ban)||0) - (parseInt(y.ban)||0) || (parseInt(x.num)||0) - (parseInt(y.num)||0));
+  if (!rows.length) {
+    const other = all.filter(r => r.cat === '수학' && term && r.subKey !== term).filter(r => { const k = keyOf(r.raw); return k && String(r.raw[k]).indexOf('있음') >= 0; }).length;
+    alert('🎤 ' + (term || '수학') + ' 추가발표 희망자가 아직 없어요.' + (other ? '\n(다른 학기·교과에서 희망한 학생 ' + other + '명은 빠졌어요. ⚙️ 설정의 학기·수학 교과명을 확인해 주세요.)' : '')); return;
+  }
+  const pick = (raw, word) => { const k = Object.keys(raw || {}).find(t => t.indexOf(word) >= 0); return k ? String(raw[k] == null ? '' : raw[k]) : ''; };
+  const heads = ['학년', '반', '번호', '이름', '진로 / 관심분야', '세특에 담을 수행평가', '제출시각'];
+  const matrix = rows.map(r => [r.grade, r.ban, r.num, r.name, pick(r.raw, '진로 / 관심분야'), pick(r.raw, '수행평가 선택'), (r.raw && r.raw['제출시각']) || ''].map(v => String(v)));
+  svXlsxSave('추가발표 희망자', '추가발표희망자_' + (term || '수학').replace(/\s+/g, '_'), heads, matrix, [7, 7, 7, 11, 24, 28, 18], 3);
+  showToast('🎤 추가발표 희망자 명단을 저장했어요 (' + rows.length + '명)');
+}
 const SV_FIXED_HEADS = ['학년', '반', '번호', '이름', '구분', '제출시각'];
 function svRows() {
   const list = getFiltered();
@@ -5755,6 +6019,7 @@ function svPrint() {
     <div class="dash-btns" style="flex-wrap:wrap;justify-content:flex-end;">
       <button class="btn-sm btn-outline" onclick="exportCSV()">📥 CSV 다운로드</button>
       <button class="btn-sm btn-outline" onclick="svExportXlsx()">📊 엑셀(.xlsx)</button>
+      <button class="btn-sm btn-outline" onclick="svExportPresenters()" title="지금 설정한 학기·수학교과에서 발표 의향 '있음'인 학생만, 반·번호 순">🎤 추가발표 희망자 명단</button>
       <button class="btn-sm btn-outline" onclick="svCopyTable()">📋 표 복사</button>
       <button class="btn-sm btn-outline" onclick="svPrint()">🖨️ 인쇄</button>
 
@@ -6045,6 +6310,13 @@ function svPrint() {
     <div class="sec-ttl">
       📋 질문 편집기
       <span class="sec-cnt">카드를 클릭하면 편집 가능 · 저장 시 학생 폼에 반영</span>
+    </div>
+
+    <!-- ★ 2학기 공통수학2 질문으로 바꾸기 -->
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px 0 12px;padding:10px 12px;background:var(--gray-50);border:1.5px dashed var(--gray-200);border-radius:var(--radius-sm);">
+      <button type="button" class="btn-sm btn-outline" onclick="svApplyMathTerm2()">📥 2학기 공통수학2 질문 불러오기</button>
+      <span style="font-size:12px;color:var(--gray-500);">수학 교과 질문에 수행평가·진로연계·성장 문항을 넣고 예시를 바꿔요 → 아래 💾 저장</span>
+      <span id="sv-mathsets-info" style="flex-basis:100%;font-size:12px;color:var(--gray-500);"></span>
     </div>
 
     <!-- 섹션 탭 -->
