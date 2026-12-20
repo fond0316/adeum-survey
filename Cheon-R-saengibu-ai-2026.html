@@ -24936,5 +24936,81 @@ async function fit(ask,text){
 })();
 })();
 </script>
+<script>
+/* ══ [발표 2회 이상 최상·상 — 고난도 문항 발표 문구] (추가 모듈, 2026-12-20 · 아듬샘: "최상·상은 보통 발표 2번 이상 한 애들, 문구 15개 만들어 하나씩")
+     - 대상: 교과 최상·상 (공통수학2는 켜기 칸을 켰을 때만 · 2026-12-20 아듬샘 "껐다 켰다 할 수 있게")
+   - 대상(옛 설명): 교과(공통수학2 제외)·최상·상 + 문제발표 칸에 '[발표 횟수: 총 N회' (N≥2, 문제발표 엑셀 올리기가 셈)
+   - 문구 18개(글쓰기 직원 초안, 아듬샘 "다 넣자") · 공통수학2는 그 학생이 1학기에 받은 문구는 피함
+   - (옛) 문구 15개 → 한 명에 하나씩, 이 과목 모든 반에서 덜 쓴 문구부터 (s.presUsed)
+   - 순서: 첫 문장(태도 원문) → 독서탐구보고서 문장 → 이 문구 → 나머지 · 원문 그대로
+   - 글에 이미 '두려움 없이 도전' 같은 문장이 있으면 빼서 겹치지 않게 · 바이트가 넘치면 첫 문장·이 문구 빼고 나머지만 줄임
+   - 생성 마지막 단계(_miniLastFix 맨 바깥)에서만 · 기존 함수는 감싸기만 ══ */
+(function(){
+"use strict";
+var PRES=["처음 보는 유형의 고난도 문항 앞에서도 물러서지 않고 해결의 실마리를 찾아내며, 완성한 풀이를 칠판 앞에서 자청하여 발표하는 데 주저함이 없음", "낯선 조건이 얽힌 문항일수록 오히려 도전 의식을 보이고, 스스로 찾은 해법을 급우들 앞에서 여러 차례 자발적으로 설명하며 학급의 풀이 공유를 이끎", "난도가 높은 문제를 피하지 않고 끝까지 붙들어 해결한 뒤, 그 과정을 손을 들어 직접 발표하는 모습이 학기 내내 반복적으로 관찰됨", "고난도 문항 해결에 대한 두려움이 없어 다양한 문제에 거침없이 도전하며, 해결 과정을 급우들과 나누기 위해 발표에 나서는 데 망설임이 없음", "칠판 앞에 나서 자신의 풀이를 공유하는 일을 부담이 아닌 배움의 기회로 여기며, 까다로운 문항일수록 먼저 발표를 자청하는 적극성이 돋보임", "교사가 제시한 도전 문항에 가장 먼저 손을 드는 일이 잦고, 해결 과정에서 막혔던 지점과 돌파한 방법까지 솔직하게 풀어내어 급우들의 이해를 도움", "발표 기회가 주어질 때마다 망설임 없이 자원하여 다양한 유형의 문제 풀이를 소개하였으며, 정답에 이르지 못한 시도까지도 당당하게 공유하는 도전적 자세를 보임", "어렵다고 알려진 문항에도 위축되지 않고 여러 접근을 시도해 해결하였으며, 그 풀이를 급우 앞에서 조리 있게 펼쳐 보이는 일을 거듭하며 자신감이 단단해짐", "문제의 난도와 관계없이 해결에 뛰어드는 담대함을 지녔으며, 수업 중 풀이 발표에 꾸준히 자원하여 자신의 사고 과정을 공개적으로 검증받는 데 거리낌이 없음", "풀이가 아직 덜 다듬어진 단계에서도 먼저 앞에 나서 생각을 펼치고 급우의 반론을 받아 함께 고쳐 가는 용기를 보이며, 고난도 문항 앞에서도 이러한 태도가 흔들리지 않음", "수업에서 다룬 심화 문항을 스스로 해결하여 여러 번 발표를 맡았으며, 낯선 문제 상황을 마주해도 침착하게 전략을 세우고 그 과정을 막힘없이 설명해 냄", "다양한 유형의 문제를 두루 해결해 보며 쌓은 자신감을 바탕으로 풀이 발표에 거듭 나섰고, 급우들의 질문에도 물러서지 않고 근거를 들어 답하는 모습을 보임", "도전적인 문항을 해결하는 과정 자체를 즐기는 모습이 뚜렷하며, 해결한 내용을 혼자 간직하지 않고 발표를 통해 학급 전체와 나누려는 의지가 여러 차례 행동으로 드러남", "쉽게 손대기 어려운 문항에도 먼저 풀이 방향을 제안하고 칠판에 직접 전개해 보이는 적극성을 지녔으며, 이러한 발표 경험이 쌓이며 수학적 표현력도 함께 성장함", "해결이 까다로운 문제를 만나면 오히려 발표 기회로 삼아 자신의 접근을 소개하는 일이 반복되었으며, 실패에 대한 부담 없이 새로운 문제에 뛰어드는 태도가 분명함", "자발적인 문제 발표에 여러 차례 참여하며 고난도 문항의 해법을 급우들이 따라올 수 있도록 단계별로 풀어 설명하였고, 어려운 문제에 맞서는 자세가 수업에 활력을 더함", "생소한 형태의 문제도 두려워하지 않고 스스로 해석하여 풀이를 완성하는 힘을 갖추었으며, 풀이를 발표하는 자리에서도 주저하는 모습 없이 자신의 생각을 또렷하게 전달함", "손을 들어 풀이를 발표하는 일이 수업의 일상이 될 만큼 참여가 꾸준하며, 고난도 문항에서도 해결을 미루지 않고 도전하여 그 결과를 급우들과 기꺼이 공유함"];
+var LB=["최상","상"];
+function cnt(s){try{var a=(s.input.classActs.acts||[]).find(function(x){return x&&x.type==="problem";});var m=/\[발표 횟수:\s*총\s*(\d+)회/.exec(String(a&&a.content||""));return m?+m[1]:0;}catch(e){return 0;}}
+function allStu(){var r=[];try{getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s){if(s)r.push(s);});});}catch(e){}return r;}
+var C2K="gyogwa_pres_c2_on_v1";
+function c2On(){try{return localStorage.getItem(C2K)==="1";}catch(e){return false;}}
+function sem1Used(s){try{if(curName!=="공통수학2"||typeof window._gCloseSem1!=="function")return null;var x=window._gCloseSem1(activeClass,selStu,s&&s.name);return x&&x.presUsed!=null?x.presUsed:null;}catch(e){return null;}}
+function pickFor(s){
+  if(s.presUsed!=null&&PRES[s.presUsed])return s.presUsed;
+  var u={},av=sem1Used(s);if(av!=null)u[av]=999;allStu().forEach(function(o){if(o!==s&&o.presUsed!=null)u[o.presUsed]=(u[o.presUsed]||0)+1;});
+  var ks=PRES.map(function(_,i){return i;});for(var j=ks.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=ks[j];ks[j]=ks[r];ks[r]=t;}
+  ks.sort(function(a,b){return (u[a]||0)-(u[b]||0);});s.presUsed=ks[0];try{saveClassData();}catch(e){}return ks[0];
+}
+function nbF(){return function(x){x=String(x||"");try{if(x.indexOf("[[")>=0&&typeof buildReadingFixedSentence==="function")x=x.replace(/\[\[독서탐구고정문장\]\]/g,buildReadingFixedSentence()||"");}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;};}
+var DUP=/두려움\s*(이\s*)?없|두려워하지\s*않|주저함\s*(이\s*)?없|망설임\s*(이\s*)?없/;
+var READ=/\[\[독서|독서|읽고|보고서를\s*작성/;
+async function add(ask,text){
+  if(typeof curName!=="string"||(curName==="공통수학2"&&!c2On()))return text;
+  var st=null;try{st=getClsData(activeClass).list[selStu];}catch(e){}if(!st||!st.input)return text;
+  if(LB.indexOf(st.input.learningGrade)<0||cnt(st)<2)return text;
+  if(curName==="공통수학2"&&sem1Used(st)!=null){try{console.log("[발표 2회↑] 1학기에 이미 문구를 받은 학생 → 공통수학2는 넣지 않음 (발표 내용만)");}catch(e){}return text;} /* 2026-12-20 아듬샘: 공통수학1에서 썼으면 빼도 돼 */
+  var ph=String(PRES[pickFor(st)]||"").trim().replace(/\.+$/,"");if(!ph)return text;ph+=".";
+  var ss=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(ss.length<2)return text;
+  if(ss.some(function(x){return x.replace(/\*\*/g,"")===ph;}))return text;
+  var first=ss[0],mid=ss.slice(1).filter(function(x){return !DUP.test(x.replace(/\*\*/g,""));});
+  if(!mid.length)mid=ss.slice(1);
+  var nb=nbF(),goal=typeof window._gByteGoal==="function"?window._gByteGoal():0,mx=goal?Math.round(goal*1.1):0;
+  if(mx&&nb(first)+nb(ph)+nb(mid.join(" "))+2>mx&&mid.length>=2&&typeof ask==="function"){
+    var rest=mid.join(" "),budget=Math.max(goal-nb(first)-nb(ph)-3,Math.round(nb(rest)*0.5));
+    var sys="생활기록부 수학 세특 문단을 줄입니다. [줄일 부분]만 NEIS 기준 약 "+budget+"바이트(한글 1자=3바이트, 영문·숫자·공백 1바이트) 이하로 줄이세요.\n- 사실(활동 이름·주제·개념·도서명·역할)은 빼지 말고 꾸미는 말·겹치는 설명부터 줄임\n- 문장 순서 유지, 새 사실 금지, 명사형 종결(~함/~임/~됨), 마지막 문장 뜻 유지\n- 굵게(**)·[[ ]] 표시는 그대로\n## 출력 (JSON 하나만)\n{\"글\": \"줄인 글\"}";
+    try{var d=await ask([{role:"system",content:sys},{role:"user",content:"[줄일 부분]\n"+rest}],{temperature:0.2,response_format:{type:"json_object"}});
+      var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){}
+      var nr=String(J["글"]||"").replace(/\s+/g," ").trim();if(nr&&!/[.]$/.test(nr))nr+=".";
+      if(nr&&(rest.indexOf("[[")>=0)===(nr.indexOf("[[")>=0)&&nb(nr)<nb(rest)&&nb(nr)>=nb(rest)*0.45)mid=nr.split(/(?<=[.])\s+/).filter(Boolean);
+    }catch(e){}
+  }
+  var at=-1;for(var i=0;i<mid.length;i++)if(READ.test(mid[i]))at=i;
+  mid.splice(at+1,0,ph);
+  try{console.log("[발표 2회↑] "+st.input.learningGrade+" · 문구 "+(st.presUsed+1)+"번 → "+(at>=0?"독서 문장 뒤":"둘째 문장"));}catch(e){}
+  return [first].concat(mid).join(" ");
+}
+window._gPres={list:PRES,count:cnt,c2On:c2On};
+/* 공통수학2 켜기 칸: 작성 화면 머리줄 '작성 제외' 옆 (공통수학2일 때만) — 이 기기에 기억 */
+function tog(){
+  var w=document.getElementById("g-skip-w");if(!w)return;var b=document.getElementById("g-pres-c2");
+  if(typeof curName!=="string"||curName!=="공통수학2"){if(b)b.style.display="none";return;}
+  if(!b){b=document.createElement("label");b.id="g-pres-c2";b.title="공통수학2에서도 최상·상 + 문제발표 2회 이상 학생에게 '고난도 문항 발표' 문구를 넣어요 (1학기에 받은 문구와 다른 것으로)";
+    b.style.cssText="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;border:1px solid #fcd34d;color:#92400e;background:#fffbeb;border-radius:20px;padding:2px 10px;min-height:26px;cursor:pointer;margin-left:6px;";
+    b.innerHTML='<input type="checkbox" style="margin:0;"> 🎤 발표 2회↑ 문구';
+    b.querySelector("input").onchange=function(){try{localStorage.setItem(C2K,this.checked?"1":"0");}catch(e){}};
+    w.parentNode.insertBefore(b,w.nextSibling);}
+  b.style.display="inline-flex";var cb=b.querySelector("input");if(cb.checked!==c2On())cb.checked=c2On();
+}
+setInterval(function(){try{tog();}catch(e){}},1000);
+(function wrap(){
+  var o=window._miniLastFix;if(typeof o!=="function"||!o._whole2)return setTimeout(wrap,400);if(o._pres)return;
+  window._miniLastFix=async function(ask,text,info){
+    var r=await o.apply(this,arguments);
+    try{if(info&&/수학 과목세부능력/.test(String(info.what||""))&&typeof r==="string")r=await add(ask,r);}catch(e){}
+    return r;
+  };
+  window._miniLastFix._whole=1;window._miniLastFix._whole2=1;window._miniLastFix._pres=1;
+})();
+})();
+</script>
 </body>
 </html>
