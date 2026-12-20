@@ -603,7 +603,7 @@ function dxCalc(A){const pt=i=>{const a=A[i],q=dxQ(DXQ[i]);return !a||a.k!=q.a?0
  return{d:new Date().toLocaleDateString('ko-KR',{month:'numeric',day:'numeric'}),total,tb,units,chk,top,right:DXQ.filter((x,i)=>pt(i)==1).length,n:DXQ.length}}
 function dxOpenC(id){const c=CALL.find(x=>x.id==id);if(!C.some(x=>x.id==id))useUnit(c.u[0]);sel=id;V='map';save();modal=null;openCard(id)}
 function dxRatio(b){const p=DX_BAND[b][1];return`<div class="dxbar"><div class="pre" style="flex:${p}">고1 예습 ${p}</div><div class="rev" style="flex:${10-p}">중3 복습 ${10-p}</div></div>`}
-function dxwV(){return `<div class="modal"><div class="card reg dxw"><div class="rhead"><img class="tipchar" src="${CHAR}" alt=""><div><h2>🩺 시작 진단부터 해 볼까요?</h2><div class="sub">약 10분 · ${DXQ.length}문항 · 7개 단원</div></div></div>
+function dxwV(){return `<div class="modal" onclick="if(event.target==this){S.dxSkip=1;save();modal=null;render()}"><div class="card reg dxw"><div class="rhead"><img class="tipchar" src="${CHAR}" alt=""><div><h2>🩺 시작 진단부터 해 볼까요?</h2><div class="sub">약 10분 · ${DXQ.length}문항 · 7개 단원</div></div></div>
  <div class="dxwtx">고1 들어가기 전, <b>지금 내 상태</b>를 먼저 알면 겨울방학 계획이 쉬워져요.<ul><li>단원별 준비도와 <b>고1 예습 : 중3 복습 비율</b>을 알려 줘요.</li><li>꼭 확인할 3가지(<b>인수분해 · 이차방정식 · 이차함수</b>)가 되는지 봐요.</li><li>먼저 복습할 개념을 골라 지도·OX·드릴로 바로 이어 줘요.</li></ul></div>
  <button class="btn big" onclick="dxStart()">🩺 진단 시작</button><button class="btn ghost" style="width:100%;margin-top:8px" onclick="S.dxSkip=1;save();modal=null;render()">그냥 둘러볼게요</button><div class="rfoot">진단은 '내 진단' 탭에서 언제든 다시 할 수 있어요</div></div></div>`}
 function dxV(){const x=DXQ[dxI],q=dxQ(x),u=UNITS.find(v=>v.k==x.u),my=dxA[dxI];
@@ -841,8 +841,8 @@ function settings(){
  if(modal=='img')return `<div class="modal" onclick="if(event.target==this){modal=null;render()}"><div class="card" style="width:min(560px,94%)"><h2 style="font-size:18px;margin-top:0">이 이미지가 저장돼요</h2><img src="${imgURL}" style="width:100%;border:1px solid var(--line);border-radius:10px"><div class="btns"><button class="btn ghost" onclick="modal=null;render()">닫기</button><button class="btn" onclick="dlImg()">저장하기</button></div></div></div>`;
  if(modal=='import'){const d=pendingImp.data,n=Object.keys(d.c).length;return `<div class="modal"><div class="card"><h2 style="font-size:18px;margin-top:0">기록을 불러올까요?</h2><div class="sub">${pendingImp.saved.slice(0,10)}에 저장한 기록이에요 · 점검한 개념 ${n}개<br>지금 이 기기의 기록은 이 파일 내용으로 바뀌어요.</div>
  <div class="btns"><button class="btn ghost" onclick="pendingImp=null;modal='set';render()">취소</button><button class="btn" onclick="S=pendingImp.data;S.wrong=S.wrong||[];S.bw=S.bw||{};pendingImp=null;save();modal=null;toast('기록을 불러왔어요');render()">불러오기</button></div></div></div>`}
- if(modal=='reset')return `<div class="modal"><div class="card"><h2 style="font-size:18px;margin-top:0">전체 초기화할까요?</h2><div class="sub">모든 개념의 점검 기록과 백지 쓰기 내용이 지워져요. 되돌릴 수 없어요.</div>
- <div class="btns"><button class="btn ghost" onclick="modal='set';render()">취소</button><button class="btn" style="background:#E58A8A" onclick="S={color:S.color,c:{},bw:{},wrong:[]};ans={};save();modal=null;toast('처음 상태로 돌렸어요');render()">초기화</button></div></div></div>`;
+ if(modal=='reset')return `<div class="modal"><div class="card"><h2 style="font-size:18px;margin-top:0">전체 초기화할까요?</h2><div class="sub">모든 개념의 점검 기록과 백지 쓰기 내용이 지워져요. 되돌릴 수 없어요. (🩺 시작 진단 결과는 그대로 남아요)</div>
+ <div class="btns"><button class="btn ghost" onclick="modal='set';render()">취소</button><button class="btn" style="background:#E58A8A" onclick="S={color:S.color,c:{},bw:{},wrong:[],dx:S.dx,dxSkip:S.dxSkip};ans={};save();modal=null;toast('처음 상태로 돌렸어요');render()">초기화</button></div></div></div>`;
  return '';
 }
 let tt;function toast(m){clearTimeout(tt);let e=document.querySelector('.toast');if(!e){e=document.createElement('div');e.className='toast';document.body.appendChild(e)}e.textContent=m;tt=setTimeout(()=>e.remove(),2200)}
@@ -951,7 +951,7 @@ function regGo(){regSync();const k=RF.kind,need=k!='기타';
  if(RF.err)return render();
  const edit=!!RG.me;RG.me={kind:k,uid:RF.uid.trim(),region:need?RF.region:'',level:need?RF.level:'',purpose:RF.purpose,at:new Date().toISOString()};RG.sent=false;rsave();   // 기기에 먼저 저장 → 바로 시작
  if(demo){demo=false;S=realS||S;realS=null;useUnit(S.unit||'eq');ans={};hint={};sel=sel0();bwSel=C[0].id}   // 체험하다 등록하면 원래 기록으로 돌아가요
- if(edit){modal=null;render();toast('등록 정보를 고쳤어요')}else{gTab=myTab();modal='guide';render();toast(`반가워요, ${RG.me.uid}! 🙌`)}
+ if(edit){modal=null;render();toast('등록 정보를 고쳤어요')}else{gTab=myTab();if(RG.me.kind=='교사'&&!dxAuto){S.dxSkip=1;save();modal='guide'}else modal=(dxAuto||dxWelcome())?null:'guide';render();toast(`반가워요, ${RG.me.uid}! 🙌`)}   // 등록 뒤 창은 하나만: 교사=가이드, 학생·기타=진단 권유(가이드는 📖 버튼)
  flush().then(ok=>{if(!ok)toast('지금 접속자가 많아요. 등록은 기기에 저장해 두었다가 나중에 보낼게요 🙂')})}
 function regEdit(){const m=RG.me;RF={kind:m.kind,uid:m.uid,region:m.region,level:m.level,purpose:m.purpose,agree:true,err:''};modal='reg';render()}
 
