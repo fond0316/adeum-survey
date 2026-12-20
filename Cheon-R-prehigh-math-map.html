@@ -1162,5 +1162,53 @@ render();if(resumed&&!location.hash&&RG.me)toast('지난번에 보던 곳에서 
 setTimeout(flush,800+Math.random()*3200);   // 밀린 등록·접속·후기는 무작위로 조금 기다렸다가 보내요 (모두가 한꺼번에 보내지 않게)
 if(location.hash=='#admin')adOpen();
 </script>
+<!-- ===== 🖥️ 수업 모드 개념 영상 (2026-12-20): 왼쪽 영상 · 오른쪽 카드 · V 열고 닫기 ===== -->
+<style>
+body.class .ytn.cm{font-size:13px;line-height:22px;padding:0 8px;border-radius:6px;margin-left:8px;font-weight:800;letter-spacing:.02em}
+.cmh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px}
+.cmbtn{display:inline-flex;align-items:center;gap:10px;background:#fff;color:var(--deep);border:2.5px solid var(--deep);border-radius:999px;padding:7px 10px 7px 20px;min-height:50px;font:800 19px Pretendard,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(60,40,120,.15);white-space:nowrap}
+.cmbtn.on{background:var(--deep);color:#fff;box-shadow:none}
+.cmbtn kbd{font:700 13px Pretendard,sans-serif;border:1.5px solid currentColor;border-radius:6px;padding:1px 7px;opacity:.55}
+/* 수업 모드 카드: 오른쪽 아래 수업 도구 막대와 안 겹치게 위아래 여백 (태블릿 가로 1180×820에서 맨 아래 버튼 줄이 가려지던 것) */
+body.class .modal:has(.cfoot){padding:56px 0 96px;box-sizing:border-box}
+body.class .modal:has(.cfoot) .card{max-height:calc(100vh - 152px)!important}
+/* C 칠판 나란히: 영상을 열면 카드가 넓어지고 왼쪽 영상 · 오른쪽 공식·예시 */
+body.class .modal .card:has(.cmv-c.open){width:min(1720px,96vw)!important}
+.cmv-c.open .cmgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:32px;align-items:start;margin-top:12px}
+.cmv-c.open .cmleft{position:sticky;top:0}
+.cmv-c.open .cmleft .ytbox{margin:0;border-radius:14px;background:#000}
+.cmv-c.open .cmleft .cmnote{font-size:15px;color:#8C87A0;margin-top:10px}
+.cmv-c.open .cmright{border-left:2px dashed var(--line);padding-left:28px}
+.cmv-c.open .cmright .core{margin-top:0}
+/* 영상은 화면 위 한 자리(#cmfly)에서 재생해요 → 스페이스로 펼치거나 펜을 켜서 화면을 다시 그려도 멈춘 자리 그대로 */
+#cmfly{position:fixed;z-index:51;border-radius:14px;overflow:hidden;background:#000}
+#cmfly iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+</style>
+<script>
+let cmOpen=false,cmFor=0;
+function cmToggle(){cmOpen=!cmOpen;render()}
+const _st=st;st=function(id){if(classMode)return YT[id]&&!locked(id)?'<span class="ytn cm" title="개념 영상">▶ 영상</span>':'';return _st(id)};
+const _cardBody=cardBody;
+cardBody=function(c){
+ if(classMode&&cmFor!=c.id){cmFor=c.id;cmOpen=false}   // 다른 카드로 넘어가면 영상은 닫혀요
+ if(!classMode||!YT[c.id]||locked(c.id))return _cardBody(c);
+ const o=S.c[c.id],on=cmOpen;
+ const head=`<span class="g-tag">${c.g}</span><h2 class="cmh">${c.name}<button class="cmbtn ${on?'on':''}" onclick="cmToggle()">${on?'✕ 영상 닫기':'▶ 개념 영상'}<kbd>V</kbd></button></h2>`;
+ return `<div class="cmv cmv-c ${on?'open':''}">${head}${on?`<div class="cmgrid"><div class="cmleft"><div class="ytbox" id="cmslot"></div><div class="cmnote">영상을 멈추고 오른쪽 카드를 스페이스로 하나씩 펼쳐요</div></div><div class="cmright">${cardRest(c,o,false)}</div></div>`:cardRest(c,o,false)}</div>`};
+const _openCard=openCard;openCard=function(id){cmOpen=false;return _openCard(id)};   // 카드를 새로 열면 영상은 닫힌 채로
+function cmPos(){const f=document.getElementById('cmfly'),s=document.getElementById('cmslot');if(!f||!s)return;const r=s.getBoundingClientRect(),k=(s.closest('.card')||s).getBoundingClientRect();
+ f.style.left=r.left+'px';f.style.top=r.top+'px';f.style.width=r.width+'px';f.style.height=r.height+'px';
+ f.style.clipPath=`inset(${Math.max(0,k.top-r.top)}px 0 ${Math.max(0,r.bottom-k.bottom)}px 0)`}   // 카드를 내려도 카드 밖으로 안 삐져나오게
+function cmSync(){const s=document.getElementById('cmslot'),c=classMode&&modal=='card'&&cmOpen&&s?CALL.find(x=>x.id==popId):null;let f=document.getElementById('cmfly');
+ if(!c||!YT[c.id]){if(f)f.remove();return}   // 영상 닫기·다른 카드·카드 닫기·수업 끝 → 영상째 지워서 소리도 멈춰요
+ if(!f||f.dataset.v!=YT[c.id]){if(f)f.remove();f=document.createElement('div');f.id='cmfly';f.dataset.v=YT[c.id];f.innerHTML=`<iframe src="https://www.youtube-nocookie.com/embed/${YT[c.id]}?rel=0&autoplay=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="개념 영상"></iframe>`;document.body.appendChild(f)}
+ cmPos();requestAnimationFrame(cmPos)}
+const _render=render;render=function(){_render.apply(this,arguments);cmSync()};
+addEventListener('scroll',cmPos,true);addEventListener('resize',cmPos);
+/* 영상을 눌러 멈춘 뒤에도 V·스페이스·←→·Esc가 바로 먹게 (키가 영상 안으로 들어가지 않게 돌려받아요) */
+addEventListener('blur',()=>setTimeout(()=>{const a=document.activeElement;if(classMode&&a&&a.tagName=='IFRAME'&&a.closest('#cmfly')){a.blur();window.focus()}},0));
+addEventListener('keydown',e=>{if(e.repeat&&/^[vVㅍ]$/.test(e.key))return;if(!classMode||modal!='card'||e.ctrlKey||e.metaKey||e.altKey)return;const c=CALL.find(x=>x.id==popId);if(!c||!YT[c.id]||locked(c.id))return;const tg=(e.target.tagName||'');if(tg=='INPUT'||tg=='TEXTAREA')return;
+ if(e.key=='v'||e.key=='V'||e.key=='ㅍ'){cmToggle()}else if(e.key=='Escape'&&cmOpen){cmOpen=false;render()}else return;e.preventDefault();e.stopImmediatePropagation()},true);
+</script>
 </body>
 </html>
