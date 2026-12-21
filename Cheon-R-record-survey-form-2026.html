@@ -3176,6 +3176,142 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t && t.tagName === 'TEXTAREA' && t.id && t.id.indexOf('math_form_') === 0) svMathLongCount(t);
 });
+// ═══════════════════════════════════════════════════════
+//  ★ 쓰던 글 파일로 내려받기 / 불러오기 (태블릿이 바뀌거나 초기화돼도 이어 쓰기)
+//  임시저장은 그 기기 안에만 있어요 → 파일(.json)로 내려받아 드라이브·카톡 '나에게 보내기'에 두면, 다른 기기에서 불러와 이어 쓸 수 있어요.
+//  서버·구글 시트에는 아무것도 올리지 않아요. 제출은 [제출하기]를 눌러야 해요.
+// ═══════════════════════════════════════════════════════
+const SV_FILE_APP = 'adum-record-survey';
+const SV_FORM_PREFIX = { hakgup: ['auto_form_', 'career_form_', 'hakgup_form_'], math: ['math_form_'], club: ['club_form_'] };
+const SV_FORM_NAME = { hakgup: '학급', math: '수학', club: '동아리' };
+function svFormEls(formKey) {
+  const pre = SV_FORM_PREFIX[formKey] || [];
+  return [...document.querySelectorAll('[id*="_form_"], input[type="radio"][name*="_form_"]')]
+    .filter(el => pre.some(p => (el.type === 'radio' ? el.name : el.id).indexOf(p) === 0));
+}
+function svBasicNow() {
+  let b = {}; try { b = JSON.parse(localStorage.getItem('adum_basic_settings') || '{}'); } catch(e) {}
+  return { year: String(b.year || ''), grade: b.grade || '', semester: b.semester || '1학기', math: b.math || '' };
+}
+function svDraftExport(formKey) {
+  const name = document.getElementById('f-name')?.value.trim() || '';
+  const entries = [];
+  const seenRadio = new Set(), seenCb = new Set();
+  svFormEls(formKey).forEach(el => {
+    if (el.type === 'radio') {
+      if (seenRadio.has(el.name)) return; seenRadio.add(el.name);
+      const c = document.querySelector('input[type="radio"][name="' + el.name + '"]:checked');
+      if (c) entries.push({ k: 'r', label: questionLabelMap[el.name] || el.name, v: c.value });
+    } else if (el.type === 'checkbox') {
+      const base = (questionLabelMap[el.id] || el.id).replace(/_\d+$/, '');
+      if (seenCb.has(base)) return; seenCb.add(base);
+      const opts = [];
+      svFormEls(formKey).forEach(o => {
+        if (o.type !== 'checkbox' || !o.checked) return;
+        if ((questionLabelMap[o.id] || o.id).replace(/_\d+$/, '') !== base) return;
+        const lb = document.querySelector('label[for="' + o.id + '"]');
+        opts.push(lb ? lb.textContent.trim() : '');
+      });
+      if (opts.length) entries.push({ k: 'c', label: base, v: opts });
+    } else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      if (el.value.trim()) entries.push({ k: 't', label: questionLabelMap[el.id] || el.id, v: el.value });
+    }
+  });
+  if (!entries.length && !name) { alert('✏️ 아직 쓴 내용이 없어요. 조금 쓰고 다시 눌러 주세요.'); return; }
+  const info = {
+    app: SV_FILE_APP, ver: 1, form: formKey, savedAt: new Date().toISOString(), term: svBasicNow(),
+    student: { name, grade: document.getElementById('f-grade')?.value.trim() || '', ban: document.getElementById('f-ban')?.value.trim() || '', num: document.getElementById('f-num')?.value.trim() || '' },
+    entries,
+  };
+  const st = info.student;
+  const fname = ['생기부설문', SV_FORM_NAME[formKey], st.grade && st.ban && st.num ? st.grade + '-' + st.ban + '-' + st.num : '', name, new Date().toLocaleDateString('sv-SE')]
+    .filter(Boolean).join('_').replace(/[\\/:*?"<>|\s]+/g, '_') + '.json';
+  const blob = new Blob([JSON.stringify(info)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = fname;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  showToast('📥 파일로 저장했어요. 드라이브나 카톡 "나에게 보내기"에도 보관해 두세요! (안 열리면 크롬·사파리로 열어 주세요)');
+}
+function svDraftImportPick(formKey) {
+  let inp = document.getElementById('sv-import-file');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file'; inp.id = 'sv-import-file'; inp.style.display = 'none'; // accept를 안 걸어야 안드로이드에서 카톡·드라이브 파일이 회색으로 안 나와요
+    document.body.appendChild(inp);
+  }
+  inp.value = '';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => svDraftImportApply(formKey, String(r.result || ''));
+    r.onerror = () => alert('❌ 파일을 읽지 못했어요. 다시 선택해 주세요.');
+    r.readAsText(f);
+  };
+  inp.click();
+}
+function svDraftImportApply(formKey, text) {
+  let d; try { d = JSON.parse(text); } catch(e) { d = null; }
+  if (!d || d.app !== SV_FILE_APP || !Array.isArray(d.entries)) { alert('❌ 이 앱에서 내려받은 파일이 아니에요.'); return; }
+  if (d.form !== formKey) { alert('❌ 이 파일은 "' + (SV_FORM_NAME[d.form] || d.form) + '" 설문에서 저장한 파일이에요.\n"' + (SV_FORM_NAME[formKey] || formKey) + '" 설문이 아니라 해당 설문에서 불러와 주세요.'); return; }
+  const now = svBasicNow(), t = d.term || {};
+  const diff = t.semester !== now.semester || (formKey === 'math' && (t.math || '') !== (now.math || ''));
+  if (diff && !confirm('⚠️ 이 파일은 ' + [t.semester, formKey === 'math' ? t.math : ''].filter(Boolean).join(' ') + ' 때 쓴 글이에요.\n지금은 ' + [now.semester, formKey === 'math' ? now.math : ''].filter(Boolean).join(' ') + ' 설문이에요.\n\n그래도 불러올까요?')) return;
+  const els = svFormEls(formKey);
+  const hasText = els.some(el => (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text')) && el.value.trim());
+  const st = d.student || {};
+  const stText = [st.grade && st.ban && st.num ? st.grade + '학년 ' + st.ban + '반 ' + st.num + '번' : '', st.name].filter(Boolean).join(' ');
+  const curName = document.getElementById('f-name')?.value.trim() || '';
+  const otherPerson = curName && st.name && curName !== st.name;
+  if ((hasText || otherPerson) && !confirm('📤 불러올 파일: ' + (stText || '(이름 없음)') + (d.savedAt ? ' · ' + new Date(d.savedAt).toLocaleString('ko-KR') : '') + (otherPerson ? '\n⚠️ 지금 입력된 이름(' + curName + ')과 달라요. 다른 사람 파일이 아닌지 확인해 주세요.' : '') + '\n\n파일에 들어 있는 칸이 파일 내용으로 바뀌어요.\n불러올까요?')) return;
+  [['f-name', st.name], ['f-grade', st.grade], ['f-ban', st.ban], ['f-num', st.num]].forEach(([id, v]) => {
+    const el = document.getElementById(id); if (el && v) el.value = v;
+  });
+  let ok = 0, miss = 0;
+  const byLabel = lbl => els.filter(el => (el.type === 'radio' ? (questionLabelMap[el.name] || el.name) : (questionLabelMap[el.id] || el.id)) === lbl);
+  d.entries.forEach(en => {
+    if (en.k === 't') {
+      const el = els.find(e => (e.tagName === 'TEXTAREA' || e.tagName === 'INPUT') && e.type !== 'radio' && e.type !== 'checkbox' && (questionLabelMap[e.id] || e.id) === en.label);
+      if (el) { el.value = en.v; ok++; } else miss++;
+    } else if (en.k === 'r') {
+      const rs = byLabel(en.label).filter(e => e.type === 'radio');
+      if (rs.length) { rs.forEach(r => { r.checked = (r.value === en.v); }); ok++; } else miss++;
+    } else if (en.k === 'c') {
+      const cbs = els.filter(e => e.type === 'checkbox' && (questionLabelMap[e.id] || e.id).replace(/_\d+$/, '') === en.label);
+      if (cbs.length) { cbs.forEach(c => { const lb = document.querySelector('label[for="' + c.id + '"]'); c.checked = en.v.indexOf(lb ? lb.textContent.trim() : '') >= 0; }); ok++; } else miss++;
+    }
+  });
+  // 보이기 조건(showIf) 카드 다시 계산
+  document.querySelectorAll('[data-show-if-input]').forEach(card => {
+    const trig = card.dataset.showIfInput; if (!trig) return;
+    const c = document.querySelector('input[type="radio"][name="' + trig + '"]:checked');
+    card.style.display = (c && c.value === card.dataset.showIfValue) ? '' : 'none';
+  });
+  document.querySelectorAll('textarea[id^="math_form_"]').forEach(t2 => { if (t2.value.trim() && typeof svMathLongCount === 'function') svMathLongCount(t2); });
+  try { autoSave(); } catch(e) {}
+  showToast('📤 불러왔어요 (' + ok + '개 문항)' + (miss ? ' · 질문이 바뀌어 못 채운 ' + miss + '개' : ''));
+}
+// 각 설문의 저장 줄 아래에 [📥 파일로 내려받기] [📤 파일 불러오기] 버튼 + 안내 한 줄
+window.addEventListener('load', () => {
+  document.querySelectorAll('.save-bar').forEach(bar => {
+    const m = /manualSave\('(\w+)'\)/.exec((bar.innerHTML || ''));
+    if (!m || bar.nextElementSibling?.classList.contains('sv-file-bar')) return;
+    const key = m[1];
+    const row = document.createElement('div');
+    row.className = 'sv-file-bar';
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:-4px 0 12px;';
+    const mk = (txt, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.onclick = fn;
+      b.style.cssText = 'font-size:12px;font-weight:700;padding:8px 14px;min-height:36px;background:#fff;color:var(--primary-dark,#6b5fa8);border:1.5px solid var(--primary,#9B8EC4);border-radius:20px;cursor:pointer;white-space:nowrap;'; return b; };
+    row.appendChild(mk('📥 파일로 내려받기', () => svDraftExport(key)));
+    row.appendChild(mk('📤 파일 불러오기', () => svDraftImportPick(key)));
+    const tip = document.createElement('span');
+    tip.style.cssText = 'font-size:11px;color:var(--gray-500,#6b7280);line-height:1.5;flex-basis:100%;';
+    tip.textContent = '💡 폰·태블릿이 바뀌거나 초기화돼도 이어 쓰려면: 파일로 내려받아 구글 드라이브나 카톡 "나에게 보내기"에 보관해 두세요. 공용 기기에서는 쓴 뒤 파일을 지워 주세요.';
+    row.appendChild(tip);
+    bar.insertAdjacentElement('afterend', row);
+  });
+});
+
 // 임시저장을 불러온 뒤에도 글자 수가 바로 보이게 (페이지 처음 열 때 한 번)
 window.addEventListener('load', () => setTimeout(() => {
   document.querySelectorAll('textarea[id^="math_form_"]').forEach(t => { if (t.value.trim()) svMathLongCount(t); });
