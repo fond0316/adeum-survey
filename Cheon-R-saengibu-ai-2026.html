@@ -25137,5 +25137,37 @@ function strip(text){
 window._gSelf1={strip:strip,feels:feels};
 })();
 </script>
+<script>
+/* ══ [결과 수정 창 끌어서 옮기기] (추가 모듈, 2026-12-21 · 아듬샘: "이 창 옆으로 이동되게 해줘, 뒤에 내용 보면서 수정해야 하는데 안 보여 불편해")
+   - 교과(#resultModal)·담임(#d-result-modal)·동아리(#c-result-modal) 결과 수정 창: 제목줄(맨 윗줄)을 잡고 끌면 창이 따라 움직임 (마우스·터치)
+   - 한 번 옮기면 뒤 어두운 막이 아주 옅어져서 뒤 내용이 보임 · 제목줄 두 번 누르면 가운데로 돌아감 · 옮긴 자리는 다시 열어도 유지(이번 접속 동안)
+   - 제목줄의 버튼·체크박스를 누를 땐 끌지 않음 · 기존 함수·마크업은 그대로 ══ */
+(function(){
+"use strict";
+var IDS=[["resultModal",".result-popup"],["d-result-modal",null],["c-result-modal",null]];
+function parts(id,sel){var ov=document.getElementById(id);if(!ov)return null;var box=sel?ov.querySelector(sel):ov.firstElementChild;if(!box)return null;var hdr=box.firstElementChild;return hdr?{ov:ov,box:box,hdr:hdr}:null;}
+function setPos(p,x,y){p.box.style.transform=(x||y)?"translate("+x+"px,"+y+"px)":"";p.box._gx=x;p.box._gy=y;
+  if(x||y){if(p.ov._gBg==null)p.ov._gBg=p.ov.style.background||"";p.ov.style.background="rgba(0,0,0,.06)";}
+  else if(p.ov._gBg!=null){p.ov.style.background=p.ov._gBg;p.ov._gBg=null;}}
+function bind(id,sel){
+  var p=parts(id,sel);if(!p||p.hdr._gDrag)return;p.hdr._gDrag=1;
+  p.hdr.style.cursor="move";p.hdr.style.userSelect="none";p.hdr.style.touchAction="none";p.hdr.title="여기를 잡고 끌면 창을 옮길 수 있어요 · 두 번 누르면 가운데로";
+  p.hdr.addEventListener("pointerdown",function(e){
+    if(e.button!==0||e.target.closest("button,input,label,select,textarea,a"))return;
+    var sx=e.clientX,sy=e.clientY,bx=p.box._gx||0,by=p.box._gy||0,r=p.box.getBoundingClientRect();
+    try{p.hdr.setPointerCapture(e.pointerId);}catch(x){}
+    function mv(ev){var nx=bx+ev.clientX-sx,ny=by+ev.clientY-sy;
+      var L=r.left+(nx-bx),T=r.top+(ny-by);if(L<-r.width+80)nx+=(-r.width+80-L);if(L>innerWidth-80)nx-=(L-(innerWidth-80));if(T<0)ny-=T;if(T>innerHeight-50)ny-=(T-(innerHeight-50));
+      setPos(p,nx,ny);}
+    function up(){p.hdr.removeEventListener("pointermove",mv);p.hdr.removeEventListener("pointerup",up);p.hdr.removeEventListener("pointercancel",up);}
+    p.hdr.addEventListener("pointermove",mv);p.hdr.addEventListener("pointerup",up);p.hdr.addEventListener("pointercancel",up);
+    e.preventDefault();
+  });
+  p.hdr.addEventListener("dblclick",function(e){if(e.target.closest("button,input,label,select,textarea,a"))return;setPos(p,0,0);});
+}
+function all(){IDS.forEach(function(a){try{bind(a[0],a[1]);}catch(e){}});}
+all();setInterval(all,1500);
+})();
+</script>
 </body>
 </html>
