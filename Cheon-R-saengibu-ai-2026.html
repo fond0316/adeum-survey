@@ -25683,5 +25683,34 @@ window._gStarVocab={slots:SLOTS,pick:pickWords,enrich:enrichStar};
   setInterval(tick,500);
 })();
 </script>
+<script>
+/* ══ [선택 카드 복사] 참여도·태도 선택 창 / 성취기준 선택 창: 카드마다 📋 복사 버튼 (선택은 그대로, 추가만) ══ */
+(function(){
+  var CFG=[{box:'att-modal-body',card:'div[onclick^="toggleAttitude"]',txt:function(c){return c.lastElementChild;}},
+           {box:'std-modal-items',card:'label',txt:function(c){var d=c.querySelectorAll('div[style*="line-height:1.6"]');return d[0]||null;}}];
+  var st=document.createElement('style');
+  st.textContent='.cc-copy{flex-shrink:0;align-self:flex-start;margin-left:auto;border:1px solid #d1d5db;background:#fff;color:#6b7280;border-radius:7px;font-size:11px;font-weight:700;padding:3px 8px;min-height:26px;cursor:pointer;font-family:inherit;white-space:nowrap}.cc-copy:hover{background:#f3f4f6}';
+  document.head.appendChild(st);
+  function copy(t,btn){
+    var done=function(){var o=btn.textContent;btn.textContent='✓ 복사됨';setTimeout(function(){btn.textContent='📋 복사';},1200);};
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,function(){fb(t);done();});}else{fb(t);done();}
+  }
+  function fb(t){var a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0;';document.body.appendChild(a);a.select();try{document.execCommand('copy');}catch(e){}a.remove();}
+  function decorate(cfg,box){
+    box.querySelectorAll(cfg.card).forEach(function(c){
+      if(c.querySelector('.cc-copy'))return;
+      var tx=cfg.txt(c);if(!tx)return;
+      var b=document.createElement('button');b.type='button';b.className='cc-copy';b.textContent='📋 복사';b.title='이 문구를 복사해요 (선택은 그대로)';
+      b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();copy((tx.textContent||'').replace(/\s+/g,' ').trim(),b);});
+      c.appendChild(b);
+    });
+  }
+  CFG.forEach(function(cfg){
+    var box=document.getElementById(cfg.box);if(!box)return;
+    new MutationObserver(function(){decorate(cfg,box);}).observe(box,{childList:true,subtree:true});
+    decorate(cfg,box);
+  });
+})();
+</script>
 </body>
 </html>
