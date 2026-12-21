@@ -3312,6 +3312,202 @@ window.addEventListener('load', () => {
   });
 });
 
+// ═══════════════════════════════════════════════════════
+//  ★ 임시저장 복원 고치기 + 내 제출 내용 보기(제출 사본)
+//  ① 다시 열었을 때 쓰던 글·선택이 다시 채워지게 (설문별·칸 번호 기준으로 따로 저장 → 질문 제목이 같아도 섞이지 않아요)
+//  ② 제출한 뒤에도 [📄 내 제출 내용 보기]로 내가 낸 답을 보고 복사·파일로 저장할 수 있어요 (이 기기 안에서만 만들어져요)
+// ═══════════════════════════════════════════════════════
+function svCollectEntries(formKey, pre, visibleOnly) {
+  const prefixes = pre || SV_FORM_PREFIX[formKey] || [];
+  const els = [...document.querySelectorAll('[id*="_form_"], input[type="radio"][name*="_form_"]')]
+    .filter(el => prefixes.some(p => (el.type === 'radio' ? el.name : el.id).indexOf(p) === 0))
+    .filter(el => !visibleOnly || !(el.closest('.q-card') && el.closest('.q-card').style.display === 'none'));
+  const entries = [], seenRadio = new Set(), seenCb = new Set();
+  els.forEach(el => {
+    if (el.type === 'radio') {
+      if (seenRadio.has(el.name)) return; seenRadio.add(el.name);
+      const c = document.querySelector('input[type="radio"][name="' + el.name + '"]:checked');
+      if (c) entries.push({ k: 'r', label: questionLabelMap[el.name] || el.name, v: c.value });
+    } else if (el.type === 'checkbox') {
+      const base = (questionLabelMap[el.id] || el.id).replace(/_\d+$/, '');
+      if (seenCb.has(base)) return; seenCb.add(base);
+      const opts = [];
+      els.forEach(o => {
+        if (o.type !== 'checkbox' || !o.checked) return;
+        if ((questionLabelMap[o.id] || o.id).replace(/_\d+$/, '') !== base) return;
+        const lb = document.querySelector('label[for="' + o.id + '"]');
+        opts.push(lb ? lb.textContent.trim() : '');
+      });
+      if (opts.length) entries.push({ k: 'c', label: base, v: opts });
+    } else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+      if (el.value.trim()) entries.push({ k: 't', label: questionLabelMap[el.id] || el.id, v: el.value });
+    }
+  });
+  return entries;
+}
+function svApplyEntries(formKey, entries) {
+  const els = svFormEls(formKey);
+  entries.forEach(en => {
+    if (en.k === 't') {
+      const el = els.find(e => (e.tagName === 'TEXTAREA' || e.tagName === 'INPUT') && e.type !== 'radio' && e.type !== 'checkbox' && (questionLabelMap[e.id] || e.id) === en.label);
+      if (el) el.value = en.v;
+    } else if (en.k === 'r') {
+      const rs = els.filter(e => e.type === 'radio' && (questionLabelMap[e.name] || e.name) === en.label);
+      rs.forEach(r => { r.checked = (r.value === en.v); });
+    } else if (en.k === 'c') {
+      els.filter(e => e.type === 'checkbox' && (questionLabelMap[e.id] || e.id).replace(/_\d+$/, '') === en.label).forEach(c => {
+        const lb = document.querySelector('label[for="' + c.id + '"]');
+        c.checked = en.v.indexOf(lb ? lb.textContent.trim() : '') >= 0;
+      });
+    }
+  });
+  document.querySelectorAll('[data-show-if-input]').forEach(card => {
+    const trig = card.dataset.showIfInput; if (!trig) return;
+    const c = document.querySelector('input[type="radio"][name="' + trig + '"]:checked');
+    card.style.display = (c && c.value === card.dataset.showIfValue) ? '' : 'none';
+  });
+  document.querySelectorAll('textarea[id^="math_form_"]').forEach(t2 => { if (t2.value.trim() && typeof svMathLongCount === 'function') svMathLongCount(t2); });
+}
+let svV2Ready = false; // 처음 복원이 끝나기 전에는 저장하지 않아요 (빈 화면으로 덮어쓰기 방지)
+function svV2Save() {
+  if (!svV2Ready) return;
+  const g = id => document.getElementById(id)?.value.trim() || '';
+  const student = { name: g('f-name'), grade: g('f-grade'), ban: g('f-ban'), num: g('f-num') };
+  Object.keys(SV_FORM_PREFIX).forEach(k => {
+    const entries = svCollectEntries(k), key = 'adum_draft_v2_' + k;
+    try {
+      if (entries.length) localStorage.setItem(key, JSON.stringify({ term: svBasicNow(), student, savedAt: new Date().toISOString(), entries }));
+      else localStorage.removeItem(key);
+    } catch(e) {}
+  });
+}
+function svRestoreV2() {
+  const now = svBasicNow();
+  Object.keys(SV_FORM_PREFIX).forEach(k => {
+    const key = 'adum_draft_v2_' + k;
+    let d = null; try { d = JSON.parse(localStorage.getItem(key) || 'null'); } catch(e) {}
+    if (!d || !Array.isArray(d.entries)) return;
+    const t = d.term || {};
+    if (t.semester !== now.semester || (k === 'math' && (t.math || '') !== (now.math || ''))) { localStorage.removeItem(key); return; } // 지난 학기·다른 교과 글은 버려요
+    const st = d.student || {};
+    [['f-name', st.name], ['f-grade', st.grade], ['f-ban', st.ban], ['f-num', st.num]].forEach(([id, v]) => {
+      const el = document.getElementById(id); if (el && v && !el.value.trim()) el.value = v;
+    });
+    svApplyEntries(k, d.entries);
+  });
+  svV2Ready = true;
+  try { updateProgress(); } catch(e) {}
+  try { svCopyRefresh(); } catch(e) {}
+}
+const _svOrigAutoSave = autoSave;
+autoSave = function() { const r = _svOrigAutoSave.apply(this, arguments); try { svV2Save(); } catch(e) {} return r; };
+const _svOrigLoadDraft = loadDraft;
+loadDraft = function() { const r = _svOrigLoadDraft.apply(this, arguments); try { svRestoreV2(); } catch(e) {} return r; };
+
+// ── 내 제출 내용 보기 ──
+const SV_COPY_TABS = {
+  auto:      { tab: '자율',   title: '자율활동',   form: 'hakgup', pre: ['auto_form_'] },
+  career:    { tab: '진로',   title: '진로활동',   form: 'hakgup', pre: ['career_form_'] },
+  haengbal:  { tab: '행발',   title: '행동발달',   form: 'hakgup', pre: ['hakgup_form_'] },
+  math:      { tab: '수학',   title: '수학 교과',  form: 'math',   pre: ['math_form_'] },
+  club:      { tab: '동아리', title: '동아리',     form: 'club',   pre: ['club_form_'] },
+};
+function svCopySubmitKey(sec) {
+  const g = id => document.getElementById(id)?.value.trim() || '';
+  if (!g('f-name') || !g('f-grade') || !g('f-ban') || !g('f-num')) return '';
+  const c = SV_COPY_TABS[sec];
+  return 'adum_submitted_' + g('f-grade') + '_' + g('f-ban') + '_' + g('f-num') + '_' + g('f-name') + '_' + c.tab + (c.tab === '수학' ? '_' + svMathTermTag() : '');
+}
+function svCopyText(sec) {
+  const c = SV_COPY_TABS[sec], g = id => document.getElementById(id)?.value.trim() || '';
+  const b = svBasicNow();
+  const when = localStorage.getItem(svCopySubmitKey(sec));
+  const lines = ['[' + c.title + ' 제출 내용]', '이름: ' + g('f-name'), '학번: ' + g('f-grade') + '학년 ' + g('f-ban') + '반 ' + g('f-num') + '번',
+    '설문: ' + [b.year && b.year + '학년도', b.grade, b.semester, c.tab === '수학' ? b.math : ''].filter(Boolean).join(' ') + ' · ' + c.title];
+  if (when) lines.push('제출 시각: ' + new Date(when).toLocaleString('ko-KR'));
+  lines.push('※ 이 기기에 남아 있는 내용이에요. 제출 뒤에 고쳤다면 다시 제출해야 선생님께 반영돼요.', '');
+  svCollectEntries(c.form, c.pre, true).forEach(en => {
+    const v = en.k === 'c' ? en.v.join(', ') : en.v;
+    lines.push('■ ' + en.label, String(v).trim(), '');
+  });
+  return lines.join('\n');
+}
+function svCopyShow(sec) {
+  const c = SV_COPY_TABS[sec], text = svCopyText(sec);
+  let ov = document.getElementById('sv-copy-ov');
+  if (ov) ov.remove();
+  ov = document.createElement('div'); ov.id = 'sv-copy-ov';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#fff;border-radius:16px;width:min(560px,100%);max-height:88vh;display:flex;flex-direction:column;padding:16px;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.25);';
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:800;font-size:15px;'; h.textContent = '📄 내 제출 내용 · ' + c.title;
+  const ta = document.createElement('textarea'); ta.readOnly = true; ta.value = text;
+  ta.style.cssText = 'flex:1;min-height:240px;width:100%;box-sizing:border-box;font:13px/1.6 Pretendard,system-ui,sans-serif;border:1.5px solid #e5e7eb;border-radius:10px;padding:10px;resize:none;';
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;';
+  const mk = (t, fn, primary) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.onclick = fn;
+    x.style.cssText = 'flex:1;min-width:96px;min-height:44px;border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;border:1.5px solid var(--primary,#9B8EC4);' + (primary ? 'background:var(--primary,#9B8EC4);color:#fff;' : 'background:#fff;color:var(--primary-dark,#6b5fa8);'); return x; };
+  row.appendChild(mk('📋 복사', () => {
+    const done = () => showToast('📋 복사했어요');
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => { ta.select(); try { document.execCommand('copy'); done(); } catch(e) {} });
+    else { ta.select(); try { document.execCommand('copy'); done(); } catch(e) {} }
+  }));
+  row.appendChild(mk('💾 .txt로 저장', () => {
+    const g = id => document.getElementById(id)?.value.trim() || '';
+    const fname = ['제출사본', c.title, g('f-grade') + '-' + g('f-ban') + '-' + g('f-num'), g('f-name'), new Date().toLocaleDateString('sv-SE')].join('_').replace(/[\\/:*?"<>|\s]+/g, '_') + '.txt';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' })); a.download = fname;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    showToast('💾 저장했어요. 공용 기기라면 쓴 뒤 파일을 지워 주세요.');
+  }));
+  row.appendChild(mk('🗑 이 기기에서 지우기', () => svWipeDevice()));
+  row.appendChild(mk('닫기', () => ov.remove(), true));
+  box.appendChild(h); box.appendChild(ta); box.appendChild(row); ov.appendChild(box);
+  ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+}
+function svCopyBtn(sec) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'sv-copy-btn'; b.textContent = '📄 내 제출 내용 보기';
+  b.style.cssText = 'display:block;margin:8px auto 0;font-size:12px;font-weight:700;padding:8px 16px;min-height:40px;background:#fff;color:var(--primary-dark,#6b5fa8);border:1.5px solid var(--primary,#9B8EC4);border-radius:20px;cursor:pointer;';
+  b.onclick = () => svCopyShow(sec);
+  return b;
+}
+// 제출 직후에는 제출 완료 문구 아래, 다시 열었을 때는 "이미 제출했어요" 줄과 함께 버튼 표시
+function svCopyRefresh() {
+  Object.keys(SV_COPY_TABS).forEach(sec => {
+    const el = document.getElementById('submit-status-' + sec); if (!el) return;
+    const key = svCopySubmitKey(sec), when = key && localStorage.getItem(key);
+    if (el.dataset.svCopy === 'old') {            // 이전에 내가 넣은 줄 → 상태 따라 갱신
+      el.innerHTML = ''; delete el.dataset.svCopy;
+    }
+    if (el.textContent.indexOf('제출 완료') >= 0) { if (!el.querySelector('.sv-copy-btn')) el.appendChild(svCopyBtn(sec)); return; }
+    if (el.textContent.trim() || !when) return;
+    el.dataset.svCopy = 'old';
+    const s = document.createElement('div'); s.style.cssText = 'color:#16a34a;font-weight:700;';
+    s.textContent = '✅ 이 기기에서 ' + new Date(when).toLocaleString('ko-KR') + '에 제출했어요';
+    el.appendChild(s); el.appendChild(svCopyBtn(sec));
+  });
+}
+// 공용 기기용: 이 기기에 남은 내 답·이름·제출 기록 지우기
+function svWipeDevice() {
+  if (!confirm('🗑 이 기기에 저장된 내 이름·학번·쓰던 답·제출 기록을 모두 지울까요?\n\n이미 제출한 내용은 선생님께 그대로 남아 있어요.\n아직 제출하지 않은 글은 사라지니, 필요하면 먼저 "파일로 내려받기"를 해 두세요.')) return;
+  Object.keys(localStorage).filter(k => k.indexOf('adum_draft_v2_') === 0 || k.indexOf('adum_submitted_') === 0 || k === 'adum_form_draft').forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+window.addEventListener('load', () => {
+  document.querySelectorAll('.sv-file-bar').forEach(row => {
+    if (row.querySelector('.sv-wipe-btn')) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'sv-wipe-btn'; b.textContent = '🗑 이 기기에서 내 기록 지우기'; b.onclick = svWipeDevice;
+    b.style.cssText = 'font-size:12px;font-weight:700;padding:8px 14px;min-height:36px;background:#fff;color:#b91c1c;border:1.5px solid #fca5a5;border-radius:20px;cursor:pointer;white-space:nowrap;';
+    row.insertBefore(b, row.querySelector('span'));
+  });
+});
+window.addEventListener('load', () => {
+  Object.keys(SV_COPY_TABS).forEach(sec => {
+    const el = document.getElementById('submit-status-' + sec); if (!el) return;
+    new MutationObserver(() => { if (el.textContent.indexOf('제출 완료') >= 0 && !el.querySelector('.sv-copy-btn')) el.appendChild(svCopyBtn(sec)); }).observe(el, { childList: true, characterData: true, subtree: true });
+  });
+  ['f-name', 'f-grade', 'f-ban', 'f-num'].forEach(id => document.getElementById(id)?.addEventListener('change', () => { try { svCopyRefresh(); } catch(e) {} }));
+});
+
 // 임시저장을 불러온 뒤에도 글자 수가 바로 보이게 (페이지 처음 열 때 한 번)
 window.addEventListener('load', () => setTimeout(() => {
   document.querySelectorAll('textarea[id^="math_form_"]').forEach(t => { if (t.value.trim()) svMathLongCount(t); });
