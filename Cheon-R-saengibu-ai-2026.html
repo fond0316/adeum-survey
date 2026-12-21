@@ -25573,5 +25573,115 @@ window._mg2 = { draw: draw, split: split, isSelf: isSelf, pick: pick };
 #g-gg-board div[style*="grid-template-columns"] > div:not(:first-child) button[onclick*="_ggSet("]{min-width:18px !important;}
 #g-gg-board div[style*="grid-template-columns"] > div:not(:first-child) > div > div{padding:5px 4px !important;gap:2px !important;}
 </style>
+<script>
+/* ══ [⭐ 최최상 어휘 강화 — 활동 문장(발표·팀장/팀원·질문·문제해결)까지] (추가 모듈, 2026-12-21)
+   - 대상: 등급 보드에서 별(⭐)을 붙인 최상 학생 (그냥 최상·상·중은 그대로)
+   - 기존 '어휘 올리기'(최상 4칸)는 그대로 두고, 그 앞에 별 학생 전용 단계를 하나 더 둠:
+     글에 발표·팀장/팀원·질문·문제해결 장면이 있는 문장에만 '활동 표현'(예: 발표 능력이 탁월함 / 팀원 한 명 한 명을 점검하는 리더십이 뛰어남)을 1개씩 넣음
+   - 같은 반에서 덜 쓴 말부터 고름 · 문장 수·내용·금지어 검사 · 통과 못 하면 원래 글 · 최대 3칸
+   콘솔: '[최최상 어휘] …' ══ */
+(function(){
+"use strict";
+var SLOTS=[
+ {id:"발표",on:/발표/,list:["발표 능력이 탁월함","전달력 있는 발표력이 탁월함","설득력 있게 발표하는 능력이 뛰어남","핵심을 짚어 발표하는 능력이 탁월함"]},
+ {id:"팀장",on:/팀장/,list:["팀원 한 명 한 명을 점검하는 리더십이 뛰어남","팀을 이끄는 탁월한 리더십을 보임","팀원의 풀이를 하나하나 점검하는 리더십이 돋보임"]},
+ {id:"팀원",on:/조별|모둠|팀원|협력|협업|친구/,not:/팀장/,list:["팀의 사고를 넓히는 협업 능력이 탁월함","동료의 이해를 돕는 소통력이 뛰어남","논의의 중심에서 생각을 모으는 면모가 돋보임"]},
+ {id:"질문",on:/질문|질의/,list:["본질을 꿰뚫는 질문으로 논의를 이끎","날카로운 질문으로 개념의 경계를 짚음","깊이 있는 질문으로 급우의 사고를 넓힘"]},
+ {id:"해결",on:/해결|풀이|문항/,list:["정교한 풀이로 해결하는 문제해결력이 탁월함","최적의 풀이를 찾아내는 통찰력이 뛰어남","구조적으로 정리해 해결하는 분석력이 돋보임"]}
+];
+function plain(t){return String(t||"").replace(/\*\*/g,"");}
+function split(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function bg(x){x=plain(x).replace(/\s/g,"");var o={},n=0;for(var i=0;i<x.length-1;i++){if(!o[x.substr(i,2)]){o[x.substr(i,2)]=1;n++;}}return {o:o,n:n};}
+function cover(a,b){var A=bg(a),B=bg(b),k,h=0;if(!A.n)return 1;for(k in A.o)if(B.o[k])h++;return h/A.n;}
+function pkey(p){return String(p).replace(/\s+/g," ").trim().split(" ").slice(0,2).join(" ");}
+function classText(){var t="";try{var cd=getClsData(activeClass);(cd.list||[]).slice(0,cd.count||40).forEach(function(s,i){if(i!==selStu&&s&&s.result)t+=" "+plain(s.result);});}catch(e){}return t;}
+function cnt(src,k){var n=0,at=0;if(!k)return 0;while((at=src.indexOf(k,at))>=0){n++;at+=k.length;}return n;}
+function pickWords(text){
+  var cls=classText(),me=plain(text),out=[];
+  SLOTS.forEach(function(sl){
+    if(out.length>=3)return;if(!sl.on.test(me))return;if(sl.not&&sl.not.test(me))return;
+    var arr=sl.list.map(function(p){var k=pkey(p);return {p:p,n:cnt(cls,k),r:Math.random(),in:cnt(me,k)>0};}).filter(function(x){return !x.in;});
+    arr.sort(function(a,b){return a.n-b.n||a.r-b.r;});
+    if(arr.length)out.push({slot:"구절·"+sl.id,w:arr[0].p});
+  });
+  return out;
+}
+async function enrichStar(ask,text,info){
+  var words=pickWords(text);if(!words.length)return text;
+  var ss=split(text);if(ss.length<2)return text;
+  var TOKEN="[[독서탐구고정문장]]";
+  var sys="당신은 고등학교 수학 교사입니다. 다 쓴 생활기록부 수학 세특에 아래 [넣을 구절]만 자연스럽게 넣습니다. 이것 한 가지만 합니다.\n"
+    +"- [넣을 구절]마다 그 장면(발표·팀장·팀원·질문·문제 해결)이 이미 쓰인 문장 한 곳에 1번씩. 그 문장의 평범한 서술어·평가 표현(예: '발표함', '이끎', '질문함', '해결함')을 구절로 바꾸는 방식으로 (구절은 그 문장 내용에 맞게 다듬어도 되지만 핵심 평가어는 그대로). 글 길이는 거의 그대로\n"
+    +"- 그 장면이 문장에 없거나 어색하면 그 구절은 넣지 않고 건너뜀. 새 활동·사실 금지\n"
+    +"- 그 밖의 사실·내용·문장 순서·문장 개수·**굵게**·"+TOKEN+" 는 그대로. 종결은 ~함·~임·~음\n"
+    +"\n## 출력 (JSON 하나만)\n{\"글\": \"고친 전체 글\", \"넣은말\": [\"실제로 넣은 말\"]}";
+  var user="[넣을 구절]\n"+words.map(function(x){return "- "+x.w+" ("+x.slot+")";}).join("\n")+"\n\n[글]\n"+text;
+  try{
+    var d=await ask([{role:"system",content:sys},{role:"user",content:user}],{temperature:0.3,response_format:{type:"json_object"}});
+    var J={};try{J=JSON.parse(String(d.choices[0].message.content||"{}"));}catch(e){return text;}
+    var nt=String(J["글"]||"").trim();if(!nt)return text;
+    var ns=split(nt);
+    if(ns.length!==ss.length)return text;
+    if(text.split(TOKEN).length!==nt.split(TOKEN).length)return text;
+    var L0=plain(text).replace(/\s/g,"").length,L1=plain(nt).replace(/\s/g,"").length;
+    if(L1>Math.max(L0*1.3,L0+words.length*20)||L1<L0*0.92)return text; /* 구절 하나당 20자 안팎까지 늘어도 됨 */
+    for(var i=0;i<ss.length;i++){if(cover(ss[i],ns[i])<0.55)return text;}
+    if(typeof info.ok==="function"&&!info.ok(nt))return text;
+    var got=words.filter(function(x){var k=pkey(x.w);return k&&plain(nt).indexOf(k)>=0&&plain(text).indexOf(k)<0;});
+    if(!got.length)return text;
+    try{console.log("[최최상 어휘] 활동 표현 "+got.length+"/"+words.length+": "+got.map(function(x){return x.w;}).join(" / "));}catch(e){}
+    return nt;
+  }catch(e){return text;}
+}
+(function wrap(){
+  var o=window._miniLastFix;if(typeof o!=="function"||!o._pres)return setTimeout(wrap,600);if(o._star)return;
+  var nf=async function(ask,text,info){
+    try{
+      var i=info||{};
+      if(window._topStarNow&&/등급 \[최상\]/.test(String(i.extra||""))&&String(i.what||"").indexOf("과목세부능력")>=0&&!window._gPolishOff&&typeof text==="string")text=await enrichStar(ask,text,i);
+    }catch(e){}
+    return o.apply(this,[ask,text,info]);
+  };
+  Object.keys(o).forEach(function(k){try{nf[k]=o[k];}catch(e){}});nf._star=1;
+  window._miniLastFix=nf;
+})();
+window._gStarVocab={slots:SLOTS,pick:pickWords,enrich:enrichStar};
+})();
+</script>
+<script>
+/* ══ [점검기 확정 표시] 지금 글이 점검기에서 확정한 글이면 결과 제목 옆에 '🔒 점검기 확정 · 확정 시각' 배지 (추가만)
+   - 학생 자료의 chkLock({at,text})과 지금 글이 같을 때만 표시 · 다르면(어플에서 고침) 사라짐 · 기존 '불러온 글' 배지는 그동안 숨김 */
+(function(){
+  function norm(x){return String(x==null?'':x).replace(/\r\n?/g,'\n').trim();}
+  function fmt(at){var d=new Date(+at);if(!(+at))return '';var p=function(x){return String(x).padStart(2,'0');};return (d.getMonth()+1)+'/'+d.getDate()+' '+p(d.getHours())+':'+p(d.getMinutes());}
+  function cur(app){
+    try{
+      if(app==='g'){var s=getClsData(activeClass).list[selStu];return s?{r:s.result,l:s.chkLock}:null;}
+      if(app==='d'){var d=dStudents[dSelStu];return d?{r:d.results&&d.results[dActiveTab],l:d.chkLock&&d.chkLock[dActiveTab]}:null;}
+      if(app==='c'){var c=cClubs[cSelClub]&&cClubs[cSelClub].students[cSelStu];return c?{r:c.result,l:c.chkLock}:null;}
+    }catch(e){}
+    return null;
+  }
+  var UI={g:{app:'app-gyogwa',p:''},d:{app:'app-damin',p:'d-'},c:{app:'app-club',p:'c-'}};
+  function tick(){
+    Object.keys(UI).forEach(function(app){
+      var u=UI[app],box=document.getElementById(u.app);if(!box||!box.classList.contains('active'))return;
+      var empty=document.getElementById(u.p+'result-empty'),title=empty&&empty.previousElementSibling;if(!title)return;
+      var st=cur(app),ok=!!(st&&st.l&&norm(st.r)&&norm(st.l.text)===norm(st.r));
+      var b=title.querySelector('.ld-lock'),old=title.querySelector('.ld-badge');
+      if(ok){
+        if(!b){b=document.createElement('span');b.className='ld-lock';b.style.cssText='margin-left:8px;font-size:10.5px;font-weight:700;color:#166534;background:#ECFDF3;border:1px solid #A7E3BE;border-radius:12px;padding:2px 8px;white-space:nowrap;vertical-align:middle;';title.appendChild(b);}
+        var t='🔒 점검기 확정'+(fmt(st.l.at)?' · '+fmt(st.l.at):'');
+        if(b.textContent!==t){b.textContent=t;b.title='생기부 점검기에서 확정한 글이에요. 어플에서 고치거나 다시 생성하면 이 표시는 사라져요.';}
+        if(old)old.style.display='none';
+      }else{
+        if(b)b.remove();
+        if(old)old.style.display='';
+      }
+    });
+  }
+  setInterval(tick,500);
+})();
+</script>
 </body>
 </html>
