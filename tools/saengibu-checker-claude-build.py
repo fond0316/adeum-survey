@@ -54,7 +54,8 @@ rep('function saveW(){try{localStorage.setItem("adum_checker_v1",JSON.stringify(
 # 나이스 양식 기억 → 이 브라우저(myTplSaveLocal) + 계정(extra.js의 myTplSave)
 rep('function myTplSave(key){try{localStorage.setItem("adum_checker_tpl_v1"','function myTplSaveLocal(key){try{localStorage.setItem("adum_checker_tpl_v1"')
 # 오래된 동기화본 경고
-rep("(점검기 안에서만 · 나이스 양식으로 받을 수 있어요)':'')+'</div>';}","(점검기 안에서만 · 나이스 양식으로 받을 수 있어요)':'')+'</div>'+staleNote();}")
+rep("(점검기 안에서만 · 나이스 양식으로 받을 수 있어요)':'')+'</div>'+dupMsg;}","(점검기 안에서만 · 나이스 양식으로 받을 수 있어요)':'')+'</div>'+staleNote()+dupMsg;}")
+rep('function saveQuiet(){saveW();}','function saveQuiet(){saveWLocal();}')
 # init replaced
 old_init=s[s.index('function init(){'):s.index('init();\n</script>')]
 new_init=open(EXTRA).read()

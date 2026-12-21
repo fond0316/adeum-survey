@@ -61,6 +61,14 @@ async function cloudInit(){
     CLOUD.uid=await us.id();CLOUD.db=db;return true;}
   catch(e){CLOUD.state="off";cloudBadge();return false;}
 }
+/* 🔒 확정은 반 전체를 통째로 바꾸지 않고 학생 한 명씩 합쳐요: 양쪽 확정을 모두 살리고, 확정을 푼 기록(unlock)이 더 최근일 때만 뺌 */
+function mergeLocks(id,cl,cu){
+  var L=W.lock[id]||{},U=(W.unlock&&W.unlock[id])||{},nos={},out={},un={};cl=cl||{};cu=cu||{};
+  [L,cl,U,cu].forEach(function(o){Object.keys(o).forEach(function(k){nos[k]=1;});});
+  Object.keys(nos).forEach(function(no){var a=L[no],b=cl[no],pick=a&&b?((b.at||0)>(a.at||0)?b:a):(a||b),u=Math.max(U[no]||0,cu[no]||0);
+    if(u)un[no]=u;if(pick&&(pick.at||0)>u)out[no]=pick;});
+  return {lock:out,unlock:un};
+}
 function cloudCol(){return CLOUD.db.collection("data/users/"+CLOUD.uid);}
 async function cloudLoad(){
   if(!(await cloudInit()))return;
@@ -75,11 +83,14 @@ async function cloudLoad(){
         if(o.work)W.work[id]=o.work;else delete W.work[id];
         if(o.ai)W.ai[id]=o.ai;else delete W.ai[id];
         if(o.snap)W.snap[id]=o.snap;else delete W.snap[id];
-        if(o.lock)W.lock[id]=o.lock;else delete W.lock[id];
-        W.unlock=W.unlock||{};if(o.unlock)W.unlock[id]=o.unlock;else delete W.unlock[id];
         W.sent=W.sent||{};if(o.sent)W.sent[id]=o.sent;else delete W.sent[id];
         W.t[id]=o.t||0;}
-      else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
+      else if(W.t[id]>(o.t||0))CLOUD.dirty[id]=1;
+      // 확정은 시각과 상관없이 학생별로 합침 (다른 기기가 확정 없이 열어서 저장해도 확정이 안 풀림)
+      var m=mergeLocks(id,o.lock,o.unlock);W.unlock=W.unlock||{};
+      if(Object.keys(m.lock).length)W.lock[id]=m.lock;else delete W.lock[id];
+      if(Object.keys(m.unlock).length)W.unlock[id]=m.unlock;else delete W.unlock[id];
+      if(JSON.stringify(m.lock)!==JSON.stringify(o.lock||{})||JSON.stringify(m.unlock)!==JSON.stringify(o.unlock||{}))CLOUD.dirty[id]=1;});   // 이 브라우저가 더 최신이면 올리기
     // 이 브라우저에만 있고 계정에 없는 작업·양식은 계정에 올리기 (예전 버전은 계정 저장이 안 됐음)
     [W.work,W.lock,W.ai,W.sent||{}].forEach(function(o){Object.keys(o||{}).forEach(function(id){if(!inCloud[id]){CLOUD.dirty[id]=1;W.t[id]=W.t[id]||Date.now();}});});
     Object.keys(MYTPL).forEach(function(k){if(!tplCloud[k])myTplSave(k);});
@@ -123,21 +134,23 @@ function staleNote(){
 var SAENGIBU_URL="https://fond0316.github.io/adeum-survey/Cheon-R-saengibu-ai-2026.html";
 W.sent=W.sent||{};
 function pendingSets(){
-  var out=[];["g","d","c"].forEach(function(k){(S.sources[k]||[]).forEach(function(src){
+  var out=[];window.__dupSkip=[];["g","d","c"].forEach(function(k){(S.sources[k]||[]).forEach(function(src){
     var work=W.work[src.id]||{},lock=W.lock[src.id]||{},sent=W.sent[src.id]||{},items=[];
     readOriginal(src).forEach(function(o){var text=null,lk=lock[o.no],w=work[o.no];
       if(lk&&typeof lk.text==="string")text=lk.text;else if(w&&w.base===o.orig)text=w.text;
       if(text==null)return;
       if(text===o.orig){if(lk&&!(o.ak&&o.ak.text===text))items.push({no:o.no,base:o.orig,text:text,isNew:true,lk:true,mark:1});return;} // 글은 같고 확정 표시만 생기부어플에 없음
       items.push({no:o.no,base:o.orig,text:text,isNew:sent[o.no]!==text,lk:!!lk});});
-    if(items.length)out.push({src:src,items:items});});});
+    if(items.length){if(src.dup&&dupWinner(src)!==src){window.__dupSkip.push(src);return;} // 같은 반이 두 칸에 있으면 기준 칸만 보냄
+      out.push({src:src,items:items});}});});
   return out;
 }
 function openSend2(){
   var ps=pendingSets();
-  if(!ps.length){openModal("↩️ 생기부어플로 보내기",'<div class="okbox">생기부어플과 다른 글이 없어요. 점검기에서 고친 글은 모두 생기부어플에 들어가 있어요 👍</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
+  var ds=window.__dupSkip||[],dn=ds.length?'<div class="warnbox">⚠️ 같은 반이 두 학기 칸에 있어서 <b>'+ds.map(function(x){return esc(x.subj+" "+x.cls+" ("+x.key.replace("saengiboo_v5_data_","")+" 칸)");}).join(", ")+'</b>은 보내기에서 뺐어요. 확정은 <b>기준 칸 하나로 합쳐서</b> 보내요. 아직 안 합쳤다면 그 반을 열어 <b>🔀 확정 합치기</b>를 한 번 눌러 주세요.</div>':'';
+  if(!ps.length){openModal("↩️ 생기부어플로 보내기",dn+'<div class="okbox">생기부어플과 다른 글이 없어요. 점검기에서 고친 글은 모두 생기부어플에 들어가 있어요 👍</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
   var kinds=["g","d","c"].filter(function(k){return ps.some(function(p){return p.src.id[0]===k;});});
-  var b='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+kinds.map(function(k){var n=ps.filter(function(p){return p.src.id[0]===k;}).length;
+  var b=dn+'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+kinds.map(function(k){var n=ps.filter(function(p){return p.src.id[0]===k;}).length;
       return '<button class="btn sm'+(k===S.kind?' main':'')+'" onclick="psKind(\''+k+'\')">'+KIND_LABEL[k]+' 한 번에 ('+n+'반)</button>';}).join("")+'<span style="font-size:11.5px;color:#6b7280;align-self:center">누르면 그 영역 반만 모두 체크돼요</span></div>'
     +'<div style="margin-bottom:8px">생기부어플과 다른 글만 모았어요. <b>그 뒤로 새로 고친 학생</b>이 있는 묶음만 기본으로 체크돼요.</div>';
   ps.forEach(function(p,i){var nw=p.items.filter(function(x){return x.isNew&&!x.mark;}).length,nm=p.items.filter(function(x){return x.mark;}).length,lk=p.items.filter(function(x){return x.lk;}).length;

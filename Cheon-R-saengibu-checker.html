@@ -151,7 +151,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.18 16:10</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.21 16:00</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -221,6 +221,7 @@ function lockedSkip(list){return list.filter(function(s){return !isLocked(s)&&(!
 var GRADES=["최상","상","중","하","최하"],GR_C={최상:"#2563eb",상:"#0891b2",중:"#16a34a",하:"#d97706",최하:"#dc2626"};
 function grTag(g){return g?'<span class="tag" style="background:'+GR_C[g]+'1a;color:'+GR_C[g]+'">'+esc(g)+'</span>':"";}
 function setGF(g){S.gf=S.gf===g?"":g;var i=S.students.findIndex(function(s){return visibleSt(s)&&hasText(s.cur);});if(i>=0)S.sel=i;renderAll();}
+function saveQuiet(){saveW();}
 function saveW(){try{localStorage.setItem("adum_checker_v1",JSON.stringify(W));}catch(e){toast("⚠️ 저장 공간이 부족해요");}}
 
 function settings(){return lsGet("adum_basic_settings")||{};}
@@ -252,6 +253,9 @@ function scanSources(){
     d.forEach(function(club,ci){if(!club||!Array.isArray(club.students))return;
       var n=club.students.slice(0,club.count||club.students.length).filter(function(s){return s&&hasText(s.result);}).length;
       if(n)src.c.push({id:"c|"+k+"|"+ci,label:(club.name||("동아리"+(ci+1)))+(k===curC?"":" ("+k.replace("club_v1_data_","")+")"),n:n,area:"동아리",key:k,ci:ci});});});
+  // 같은 과목·같은 반이 학기 칸 두 군데에 다 있으면 표시 (학기 설정이 바뀌면서 갈라진 경우)
+  var grp={};src.g.forEach(function(x){var k=x.subj+"|"+x.cls;(grp[k]=grp[k]||[]).push(x);});
+  Object.keys(grp).forEach(function(k){if(grp[k].length>1)grp[k].forEach(function(x){x.dup=grp[k];});});
   S.sources=src;
 }
 function srcById(id){var k=id.split("|")[0];return (S.sources[k]||[]).filter(function(s){return s.id===id;})[0]||null;}
@@ -281,7 +285,7 @@ function loadSource(id){
     var lk=W.lock[id]&&W.lock[id][s.no];if(lk&&typeof lk.text==="string"&&lk.text!==cur)cur=lk.text; // 🔒 확정한 글은 그대로
     return {no:s.no,name:s.name,orig:s.orig,cur:cur,gr:s.gr||""};
   });
-  W.last=id;saveW();
+  W.last=id;saveQuiet(); // 열기만 한 반은 계정 저장 시각을 올리지 않음 (다른 기기의 확정을 덮어쓰지 않게)
   var first=S.students.findIndex(function(s){return hasText(s.cur);});S.sel=first<0?0:first;
   S.editing=false;S.showOrig=false;S.filter="";
   runChecks();renderAll();
@@ -397,9 +401,32 @@ function renderSrc(){
   var tot=S.sources.g.length+S.sources.d.length+S.sources.c.length,L=document.getElementById("linked");
   if(!tot)L.innerHTML='<div class="linked no">⚠️ 생기부어플 결과를 찾지 못했어요. 생기부어플과 <b>같은 브라우저·같은 주소</b>에서 열어 주세요. (생기부어플에서 결과를 만든 뒤 🔄 다시 불러오기)</div>';
   else{var src=srcById(S.srcId);var edited=Object.keys(W.work[S.srcId]||{}).length;
-    L.innerHTML='<div class="linked ok">✅ 생기부어플에서 불러왔어요 · '+esc(KIND_LABEL[S.kind]+" "+(src?src.label:""))+' · 결과 '+S.students.filter(function(s){return hasText(s.cur);}).length+'명'+(edited?' · <b>점검기에서 고친 글 '+edited+'명</b> (생기부어플에는 아직 안 넘어감)':'')+'</div>';}
+    var dupMsg="";if(src&&src.dup){var me=src;dupMsg='<div class="warnbox" style="margin-top:6px">⚠️ <b>'+esc(src.subj+" "+src.cls)+'</b> 반이 학기 칸 두 군데에 있어요: '+src.dup.map(function(x){var lk=Object.keys(W.lock[x.id]||{}).length;return (x.id===me.id?"<b>(지금 보는 칸) ":"")+x.key.replace("saengiboo_v5_data_","")+" · "+x.n+"명 · 🔒"+lk+(x.id===me.id?"</b>":"");}).join(" / ")+'. 생기부어플 학기 설정이 바뀌면서 갈라진 거예요. <b>'+esc(dupWinner(src).key.replace("saengiboo_v5_data_",""))+' 칸</b>(과목 학기에 맞는 칸)을 기준으로 두고, 다른 칸의 🔒 확정을 이쪽으로 합쳐요. 아무것도 지우지 않고, 생기부어플 글도 안 바뀌어요. <button class="btn sm main" onclick="mergeDup()">🔀 확정 합치기</button> <span style="color:#6b7280">그 뒤 보내기는 기준 칸만 가요.</span></div>';}
+    L.innerHTML='<div class="linked ok">✅ 생기부어플에서 불러왔어요 · '+esc(KIND_LABEL[S.kind]+" "+(src?src.label:""))+' · 결과 '+S.students.filter(function(s){return hasText(s.cur);}).length+'명'+(edited?' · <b>점검기에서 고친 글 '+edited+'명</b> (생기부어플에는 아직 안 넘어감)':'')+'</div>'+dupMsg;}
 }
-function srcStat(src){var lk=Object.keys(W.lock[src.id]||{}).length,a=W.ai[src.id];
+/* 같은 반이 두 학기 칸에 있을 때: 과목의 학기에 맞는 칸을 기준(winner)으로 삼음 (공통수학1→1학기, 공통수학2→2학기), 모르면 확정이 많은 칸 */
+var SEM_OF={"공통수학1":"1학기","공통수학2":"2학기"};
+function lockN(x){return Object.keys(W.lock[x.id]||{}).length;}
+function dupWinner(src){if(!src.dup)return src;var sem=SEM_OF[src.subj];
+  if(sem){var w=src.dup.filter(function(x){return x.key.slice(-(sem.length+1))==="_"+sem;})[0];if(w)return w;}
+  return src.dup.slice().sort(function(a,b){return lockN(b)-lockN(a)||b.n-a.n;})[0];}
+/* 다른 칸의 🔒 확정을 기준 칸으로 복사 (번호·이름이 같을 때만, 원본 글·다른 칸 기록은 그대로) */
+function mergeDup(){
+  var src=srcById(S.srcId);if(!src||!src.dup)return;var win=dupWinner(src),cnt=0,skip=[],wmap={};
+  readOriginal(win).forEach(function(o){wmap[o.no]=o;});
+  W.lock[win.id]=W.lock[win.id]||{};
+  src.dup.forEach(function(ls){if(ls.id===win.id)return;
+    readOriginal(ls).forEach(function(o){var lk=(W.lock[ls.id]||{})[o.no];
+      if(!lk&&o.ak&&typeof o.ak.text==="string")lk={at:o.ak.at||Date.now(),text:o.ak.text};
+      if(!lk||typeof lk.text!=="string")return;
+      var w=wmap[o.no];if(!w||norm(w.name)!==norm(o.name)){skip.push(o.no);return;}
+      var ex=W.lock[win.id][o.no];if(ex&&(ex.at||0)>=(lk.at||0))return;
+      W.lock[win.id][o.no]={at:lk.at||Date.now(),text:lk.text,base:w.orig};cnt++;});});
+  if(S.srcId!==win.id){W.last=win.id;saveW();loadSource(win.id);}else{saveW();loadSource(win.id);}
+  toast("🔀 확정 "+cnt+"명을 "+win.key.replace("saengiboo_v5_data_","")+" 칸으로 합쳤어요"+(skip.length?" · 번호·이름이 안 맞아 못 옮긴 "+skip.length+"명 ("+skip.join("·")+"번)":""));
+}
+function srcStat(src){if(src.dup)return " · ⚠️두 칸에 있음"+srcStat0(src);return srcStat0(src);}
+function srcStat0(src){var lk=Object.keys(W.lock[src.id]||{}).length,a=W.ai[src.id];
   var term=(src.id[0]==="g"&&src.key===("saengiboo_v5_data_"+curYear()+"_"+curSem()))?" ("+curYear()+"_"+curSem()+" 칸 · 지금 설정)":""; // 교과: 지금 설정 학기 칸도 칸 이름을 보여 줌
   return term+(a&&a.at?" · 💡점검함":"")+(lk?" · 🔒"+lk+"/"+src.n:"");}
 /* 📋 전체 보기: 모든 반의 확정 진행 상황을 한 표로 (반을 누르면 그 반으로) */
