@@ -4521,6 +4521,71 @@ openDetail = function(id){
   return _openDetFd(id);
 };
 </script>
+<style>
+/* ===== 🙋 내 신청 줄 — 신청 카드 맨 아래에 '내 상태' 한 줄 (v12) ===== */
+.apln{display:flex;align-items:center;gap:9px;margin-top:11px;min-height:46px;border-radius:10px;padding:7px 12px 7px 11px}
+.apln .g{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff}
+.apln .g svg{width:14px;height:14px}
+.apln .w{flex:1;min-width:0}
+.apln .w b{display:block;font-size:16px;font-weight:700;line-height:1.3;word-break:keep-all}
+.apln .w small{display:block;font-size:13px;font-weight:500;line-height:1.4;color:var(--tx2);word-break:keep-all;overflow-wrap:anywhere}
+.apln .w small.it{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.apln .go{flex:none;font-size:13px;font-weight:700;color:var(--tx2);white-space:nowrap}
+.apln.y{background:#E3F4EA}.apln.y .g{background:#2E7D32}.apln.y b{color:#1E6B40}
+.apln.n{background:#F0EEF5}.apln.n .g{background:#6B6680}.apln.n b{color:#4A455C}
+.apln.q{background:#FFEDE7}.apln.q .g{border:2px dashed #C2431F}.apln.q b{color:#A5340F}.apln.q small{color:#8A4A36}
+.apln.q .go{background:#C2431F;color:#fff;border-radius:9px;padding:8px 13px;font-size:14px}
+.apln.e{background:#fff;border:1px dashed #C9C6D4}.apln.e .g{background:#C9C6D4}.apln.e b{color:var(--tx2)}
+.sbox input{width:0;min-width:0}   /* 폰 검색 화면: 검색칸이 안 줄어들어 카드 오른쪽(바꾸기)이 잘리던 것 */
+</style>
+<script>
+/* ===== 🙋 내 신청 줄 (v12) =====
+ * 학번을 등록한 학생에게만, 신청 카드 맨 아래에 무엇을 언제 골랐는지 한 줄로 보여줘요.
+ * 이 줄이 보이는 카드에서는 위쪽 [응답함/응답 필요/신청 마감] 배지를 빼요. 교실 화면·미리보기·학번 미등록은 원래 카드 그대로예요. */
+let apForSid = me ? String(me.sid) : '';   // 지금 가진 '내 응답'이 누구 것인지 (학번을 바꾼 직후 앞사람 상태가 보이지 않게)
+let apAgain = false;
+const _apFetchLn = apFetch;
+apFetch = async function(force){
+  const sid = me ? String(me.sid) : '';
+  if (sid !== apForSid) force = true;                       // 학번이 바뀌면 기다리지 않고 바로 다시 받아요
+  if (apBusy){ if (force) apAgain = true; return; }         // 받는 중에 저장했으면 끝난 뒤 한 번 더 (옛 상태로 되돌아가지 않게)
+  const at0 = apAt;
+  await _apFetchLn(force);
+  if (apAt !== at0 && apForSid !== sid){ apForSid = sid; render(); }
+  if (apAgain){ apAgain = false; return apFetch(true); }
+};
+const apLnIcon = p => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${p}"/></svg>`;
+const AP_LN_IC = { y:apLnIcon('M3 8.6l3.3 3.3L13 4.8'), n:apLnIcon('M3.5 8h9'), q:'', e:apLnIcon('M4.5 4.5l7 7M11.5 4.5l-7 7') };
+/* 상태 계산: k 모양(y 신청 · n 안 함 · q 아직 · e 못 고름) · t 큰 글씨 · it 고른 칸 · s 작은 글씨 · go 오른쪽 말 */
+function apLnState(f){
+  const m = apMineMap[f.nid], closed = apClosed(f), yn = f.kind === 'yn';
+  const full = !!(yn && f.cap && f.count >= f.cap && !(m && m.v === 'Y'));   // 신청 버튼이 잠긴 상태
+  if (!m){
+    if (closed) return { k:'e', t:'응답 없이 마감됐어요' };
+    if (full) return { k:'e', t:'정원이 다 찼어요', s:"'안 함'만 고를 수 있어요", go:'보기 ›' };
+    return { k:'q', t:'아직 안 골랐어요', s:!yn ? '해당하는 칸을 골라요' : apHasFd(f) ? '신청하면 적는 칸이 있어요' : '신청 · 안 함 중에 골라요', go:'고르기' };
+  }
+  const at = String(m.at || '').match(/^\d{4}-(\d{2})-(\d{2}) (\d{2}:\d{2})/);
+  const s = at ? at[1] + '/' + at[2] + ' ' + at[3] + ' 저장' : '';
+  const go = closed || !f.change || full ? '보기 ›' : '바꾸기 ›';
+  if (yn) return m.v === 'Y' ? { k:'y', t:'신청함', s, go } : { k:'n', t:'신청 안 함', s, go };
+  const a = String(m.v == null ? '' : m.v).split(',').filter(x => x !== '');
+  if (!a.length) return { k:'n', t:'신청 없음', s, go };
+  return { k:'y', t:a.length + '개 신청', it:a.map(i => (f.items || [])[+i]).filter(Boolean).join(', '), s, go };
+}
+function apLnHtml(f){
+  const x = apLnState(f);
+  return `<div class="apln ${x.k}"><span class="g">${AP_LN_IC[x.k]}</span><span class="w"><b>${esc(x.t)}</b>${x.it ? `<small class="it">${esc(x.it)}</small>` : ''}${x.s ? `<small>${esc(x.s)}</small>` : ''}</span>${x.go ? `<span class="go">${x.go}</span>` : ''}</div>`;
+}
+const _cardLn = card;
+card = function(n, inSearch){
+  const h = _cardLn(n, inSearch), f = apForms[n.id];
+  if (!f || !me || BOARD || PREVIEW || String(me.sid) !== apForSid) return h;
+  const c = h.replace(/<span class="bd ap-(?:ok|need|end)">[^<]*<\/span>/, ''), i = c.lastIndexOf('</button>');
+  return i < 0 ? h : c.slice(0, i) + apLnHtml(f) + c.slice(i);
+};
+if (loaded) render();   // 이 코드보다 먼저 그려진 카드가 있으면 한 번 맞춰요
+</script>
 <script>
 /* ===== 🖥️ 교실 화면: 새 버전이 올라오면 저절로 새로고침 =====
  * 교실 화면 모드일 때만 5분마다 이 페이지 파일을 새로 받아 처음 받은 것과 비교해요.
