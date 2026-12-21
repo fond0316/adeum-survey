@@ -147,7 +147,7 @@ function pendingSets(){
 }
 function openSend2(){
   var ps=pendingSets();
-  var ds=window.__dupSkip||[],dn=ds.length?'<div class="warnbox">⚠️ 같은 반이 두 학기 칸에 있어서 <b>'+ds.map(function(x){return esc(x.subj+" "+x.cls+" ("+x.key.replace("saengiboo_v5_data_","")+" 칸)");}).join(", ")+'</b>은 보내기에서 뺐어요. 확정은 <b>기준 칸 하나로 합쳐서</b> 보내요. 아직 안 합쳤다면 그 반을 열어 <b>🔀 확정 합치기</b>를 한 번 눌러 주세요.</div>':'';
+  var ds=window.__dupSkip||[],dn=ds.length?'<div class="warnbox">⚠️ 같은 반이 두 학기 칸에 있어서 <b>'+ds.map(function(x){return esc(x.subj+" "+x.cls+" ("+x.key.replace("saengiboo_v5_data_","")+" 칸)");}).join(", ")+'</b>은 보내기에서 뺐어요. 확정은 <b>기준 칸 하나로 합쳐서</b> 보내요.</div>':'';
   if(!ps.length){openModal("↩️ 생기부어플로 보내기",dn+'<div class="okbox">생기부어플과 다른 글이 없어요. 점검기에서 고친 글은 모두 생기부어플에 들어가 있어요 👍</div>','<button class="btn" onclick="closeModal()">닫기</button>');return;}
   var kinds=["g","d","c"].filter(function(k){return ps.some(function(p){return p.src.id[0]===k;});});
   var b=dn+'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">'+kinds.map(function(k){var n=ps.filter(function(p){return p.src.id[0]===k;}).length;

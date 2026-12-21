@@ -151,7 +151,7 @@ table.t td{border-top:1px solid #f3f4f6;padding:5px 7px}
 <div class="wrap">
   <div class="head">
     <h1>🔎 생기부 점검기</h1>
-    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.21 16:00</span>
+    <span class="ver" title="깃허브판·클로드판이 같은 숫자면 둘 다 최신이에요" style="font-size:11px;color:#8a83a3;background:#F4F2FA;border-radius:8px;padding:2px 7px">v12.22 15:50</span>
     <span class="sub">API 키 없이 점검해요 · 생기부어플 결과를 자동으로 불러와요</span>
     <div class="src" id="src"></div>
   </div>
@@ -257,6 +257,7 @@ function scanSources(){
   var grp={};src.g.forEach(function(x){var k=x.subj+"|"+x.cls;(grp[k]=grp[k]||[]).push(x);});
   Object.keys(grp).forEach(function(k){if(grp[k].length>1)grp[k].forEach(function(x){x.dup=grp[k];});});
   S.sources=src;
+  try{autoMergeDups();}catch(e){}
 }
 function srcById(id){var k=id.split("|")[0];return (S.sources[k]||[]).filter(function(s){return s.id===id;})[0]||null;}
 /* 원본 학생 목록 읽기 (저장소에서 매번 새로) → [{no,name,orig}] */
@@ -393,7 +394,7 @@ function runChecks(){
 function renderSrc(){
   var h="";["g","d","c","f"].forEach(function(k){var n=S.sources[k].length;if(k==="f"&&!n)return;h+='<button class="chip'+(S.kind===k?" on":"")+'" '+(n?"":"disabled")+' onclick="pickKind(\''+k+'\')">'+KIND_LABEL[k]+(n?"":" 없음")+'</button>';});
   var list=S.sources[S.kind]||[];
-  if(list.length)h+='<select class="sel" onchange="loadSource(this.value)">'+list.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===S.srcId?" selected":"")+'>'+esc(s.label)+' · '+s.n+'명'+srcStat(s)+'</option>';}).join("")+'</select>';
+  if(list.length)h+='<select class="sel" onchange="loadSource(this.value)">'+list.filter(function(s){return !(s.dup&&dupWinner(s)!==s);}).map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===S.srcId?" selected":"")+'>'+esc(s.label)+' · '+s.n+'명'+srcStat(s)+'</option>';}).join("")+'</select>';
   h+='<button class="btn gray sm" onclick="document.getElementById(\'xlsFile\').click()" title="생기부어플에서 내려받은 엑셀이나 직접 만든 엑셀(번호·이름·세특 열)을 올려요">📂 엑셀 올리기</button>';
   if(S.sources.g.length+S.sources.d.length+S.sources.c.length)h+='<button class="btn gray sm" onclick="openAll()" title="모든 반의 확정·반영·보낼 글을 한 표로 봐요">📋 전체 보기</button>';
   h+='<button class="btn gray sm" onclick="reload()" title="생기부어플에서 새로 만든 결과를 다시 불러와요">🔄 다시 불러오기</button>';
@@ -401,7 +402,7 @@ function renderSrc(){
   var tot=S.sources.g.length+S.sources.d.length+S.sources.c.length,L=document.getElementById("linked");
   if(!tot)L.innerHTML='<div class="linked no">⚠️ 생기부어플 결과를 찾지 못했어요. 생기부어플과 <b>같은 브라우저·같은 주소</b>에서 열어 주세요. (생기부어플에서 결과를 만든 뒤 🔄 다시 불러오기)</div>';
   else{var src=srcById(S.srcId);var edited=Object.keys(W.work[S.srcId]||{}).length;
-    var dupMsg="";if(src&&src.dup){var me=src;dupMsg='<div class="warnbox" style="margin-top:6px">⚠️ <b>'+esc(src.subj+" "+src.cls)+'</b> 반이 학기 칸 두 군데에 있어요: '+src.dup.map(function(x){var lk=Object.keys(W.lock[x.id]||{}).length;return (x.id===me.id?"<b>(지금 보는 칸) ":"")+x.key.replace("saengiboo_v5_data_","")+" · "+x.n+"명 · 🔒"+lk+(x.id===me.id?"</b>":"");}).join(" / ")+'. 생기부어플 학기 설정이 바뀌면서 갈라진 거예요. <b>'+esc(dupWinner(src).key.replace("saengiboo_v5_data_",""))+' 칸</b>(과목 학기에 맞는 칸)을 기준으로 두고, 다른 칸의 🔒 확정을 이쪽으로 합쳐요. 아무것도 지우지 않고, 생기부어플 글도 안 바뀌어요. <button class="btn sm main" onclick="mergeDup()">🔀 확정 합치기</button> <span style="color:#6b7280">그 뒤 보내기는 기준 칸만 가요.</span></div>';}
+    var dupMsg="";if(src&&src.dup){var me=src;dupMsg='<div class="linked ok" style="margin-top:6px">🔀 <b>'+esc(src.subj+" "+src.cls)+'</b> 반이 학기 칸 두 군데에 있었어요 (생기부어플 학기 설정이 바뀌며 갈라짐). ✅ 🔒 확정은 <b>'+esc(dupWinner(src).key.replace("saengiboo_v5_data_",""))+' 칸</b> 하나로 자동으로 합쳤어요. 아무것도 지우지 않았고 생기부어플 글도 안 바뀌어요. 보내기도 이 칸만 가요.</div>';}
     L.innerHTML='<div class="linked ok">✅ 생기부어플에서 불러왔어요 · '+esc(KIND_LABEL[S.kind]+" "+(src?src.label:""))+' · 결과 '+S.students.filter(function(s){return hasText(s.cur);}).length+'명'+(edited?' · <b>점검기에서 고친 글 '+edited+'명</b> (생기부어플에는 아직 안 넘어감)':'')+'</div>'+dupMsg;}
 }
 /* 같은 반이 두 학기 칸에 있을 때: 과목의 학기에 맞는 칸을 기준(winner)으로 삼음 (공통수학1→1학기, 공통수학2→2학기), 모르면 확정이 많은 칸 */
@@ -410,6 +411,29 @@ function lockN(x){return Object.keys(W.lock[x.id]||{}).length;}
 function dupWinner(src){if(!src.dup)return src;var sem=SEM_OF[src.subj];
   if(sem){var w=src.dup.filter(function(x){return x.key.slice(-(sem.length+1))==="_"+sem;})[0];if(w)return w;}
   return src.dup.slice().sort(function(a,b){return lockN(b)-lockN(a)||b.n-a.n;})[0];}
+/* 자동 합치기: 불러올 때마다 두 칸에 있는 반의 🔒 확정을 기준 칸으로 합침 (이미 합친 건 다시 안 건드림, 풀어 둔 학생은 되살리지 않음) */
+function autoMergeDups(){
+  var done={},total=0,skip=0,names=[];
+  (S.sources.g||[]).forEach(function(src){
+    if(!src.dup||done[src.subj+"|"+src.cls])return;done[src.subj+"|"+src.cls]=1;
+    var win=dupWinner(src),wmap={},cnt=0;
+    readOriginal(win).forEach(function(o){wmap[o.no]=o;});
+    W.lock[win.id]=W.lock[win.id]||{};
+    var un=(W.unlock&&W.unlock[win.id])||{};
+    src.dup.forEach(function(ls){if(ls.id===win.id)return;
+      readOriginal(ls).forEach(function(o){var lk=(W.lock[ls.id]||{})[o.no];
+        if(!lk&&o.ak&&typeof o.ak.text==="string")lk={at:o.ak.at||Date.now(),text:o.ak.text};
+        if(!lk||typeof lk.text!=="string")return;
+        var w=wmap[o.no];if(!w||norm(w.name)!==norm(o.name)){skip++;return;}
+        if((un[o.no]||0)>(lk.at||0))return;
+        var ex=W.lock[win.id][o.no];if(ex&&(ex.at||0)>=(lk.at||0))return;
+        W.lock[win.id][o.no]={at:lk.at||Date.now(),text:lk.text,base:w.orig};cnt++;});});
+    if(cnt){total+=cnt;names.push(src.subj+" "+src.cls);}
+    if(S.srcId&&src.dup.some(function(x){return x.id===S.srcId;}))S.srcId=win.id;
+    if(W.last&&src.dup.some(function(x){return x.id===W.last;}))W.last=win.id;
+  });
+  if(total){saveW();setTimeout(function(){toast("🔀 두 칸에 나뉜 확정 "+total+"명을 기준 칸으로 자동으로 합쳤어요 ("+names.join("·")+")"+(skip?" · 번호·이름이 안 맞아 못 옮긴 "+skip+"명":""));},600);}
+}
 /* 다른 칸의 🔒 확정을 기준 칸으로 복사 (번호·이름이 같을 때만, 원본 글·다른 칸 기록은 그대로) */
 function mergeDup(){
   var src=srcById(S.srcId);if(!src||!src.dup)return;var win=dupWinner(src),cnt=0,skip=[],wmap={};
@@ -425,7 +449,7 @@ function mergeDup(){
   if(S.srcId!==win.id){W.last=win.id;saveW();loadSource(win.id);}else{saveW();loadSource(win.id);}
   toast("🔀 확정 "+cnt+"명을 "+win.key.replace("saengiboo_v5_data_","")+" 칸으로 합쳤어요"+(skip.length?" · 번호·이름이 안 맞아 못 옮긴 "+skip.length+"명 ("+skip.join("·")+"번)":""));
 }
-function srcStat(src){if(src.dup)return " · ⚠️두 칸에 있음"+srcStat0(src);return srcStat0(src);}
+function srcStat(src){if(src.dup)return " · 🔀두 칸 합침"+srcStat0(src);return srcStat0(src);}
 function srcStat0(src){var lk=Object.keys(W.lock[src.id]||{}).length,a=W.ai[src.id];
   var term=(src.id[0]==="g"&&src.key===("saengiboo_v5_data_"+curYear()+"_"+curSem()))?" ("+curYear()+"_"+curSem()+" 칸 · 지금 설정)":""; // 교과: 지금 설정 학기 칸도 칸 이름을 보여 줌
   return term+(a&&a.at?" · 💡점검함":"")+(lk?" · 🔒"+lk+"/"+src.n:"");}
