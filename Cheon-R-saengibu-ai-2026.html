@@ -25169,5 +25169,402 @@ function all(){IDS.forEach(function(a){try{bind(a[0],a[1]);}catch(e){}});}
 all();setInterval(all,1500);
 })();
 </script>
+<!-- ══ 공통수학1+2 합치기 · 학생별 문장 카드 화면 (추가 모듈) ══
+     - 학생 한 명씩 공통수학1·2 글을 문장 카드로 보여 주고, 문장을 빼거나 되돌리면 그 과목 결과(.result)에 바로 저장
+     - 저장 위치: 그 과목 학기 칸(공통수학1=1학기, 공통수학2=2학기)에 결과가 있으면 그 칸, 없으면 기존 합치기와 같은 순서
+     - 기존 합치기 표·AI 맞추기는 숨기기만 하고 '옛 화면 보기'로 언제든 되돌림 -->
+<style id="mg2-style">
+#mg2-root{--p:#7c3aed;--pd:#5b21b6;--pl:#c4b5fd;--pbg:#f5f3ff;--line:#e5e7eb;--ink:#111827;--sub:#6b7280;--mute:#9ca3af;--red:#dc2626;--green:#059669;--amber:#b45309;flex:1;min-height:0;overflow:auto;font-family:'Pretendard','Pretendard Variable',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:var(--ink);font-size:13px;-webkit-font-smoothing:antialiased;padding-bottom:24px}
+#mg2-root *{box-sizing:border-box}
+#mg2-root button{font-family:inherit;cursor:pointer}
+#mg2-root .num{font-variant-numeric:tabular-nums}
+#mg2-root .mg2-notice{margin:0 0 12px;font-size:12px;color:var(--sub);display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+#mg2-root .mg2-notice strong{color:var(--ink);font-weight:600}
+#mg2-root .mg2-count{display:inline-flex;gap:12px;font-size:12px}
+#mg2-root .mg2-count b{font-weight:800;font-size:13px;margin-left:3px}
+#mg2-root .st{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:5px;white-space:nowrap}
+#mg2-root .st.over{background:#fef2f2;color:var(--red)}
+#mg2-root .st.ok{background:#ecfdf5;color:var(--green)}
+#mg2-root .st.low{background:#fffbeb;color:var(--amber)}
+#mg2-root .bar{position:relative;height:12px;border-radius:3px;background:#efedf5;overflow:visible}
+#mg2-root .bar .seg{position:absolute;top:0;bottom:0}
+#mg2-root .bar .s1{background:var(--p);border-radius:3px 0 0 3px}
+#mg2-root .bar .s2{background:var(--pl)}
+#mg2-root .bar .ov{position:absolute;top:-3px;bottom:-3px;background:repeating-linear-gradient(135deg,rgba(220,38,38,.85) 0 4px,rgba(220,38,38,.45) 4px 8px);border-radius:0 3px 3px 0}
+#mg2-root .bar .goal{position:absolute;top:-6px;bottom:-6px;width:2px;background:var(--ink)}
+#mg2-root .bar .goal i{position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-style:normal;font-size:10px;font-weight:700;color:var(--ink);white-space:nowrap}
+#mg2-root .key{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--sub)}
+#mg2-root .key::before{content:'';width:9px;height:9px;border-radius:2px;background:var(--p)}
+#mg2-root .key.k2::before{background:var(--pl)}
+#mg2-root .sbadge{display:inline-block;font-size:10.5px;font-weight:700;color:var(--amber);background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:0 5px;margin-right:5px;line-height:17px;vertical-align:1px}
+#mg2-root .x{border:none;background:transparent;color:var(--mute);font-size:15px;line-height:1;padding:2px 4px;border-radius:4px}
+#mg2-root .x:hover{background:#fee2e2;color:var(--red)}
+#mg2-root .undo{border:none;background:transparent;color:var(--p);font-size:11.5px;font-weight:700;padding:2px 4px}
+#mg2-root .btn{padding:7px 12px;border:1px solid var(--line);border-radius:7px;background:#fff;font-size:12px;color:#374151;white-space:nowrap}
+#mg2-root .btn.cp{border-color:var(--green);background:#f0fdf4;color:var(--green);font-weight:600}
+#mg2-root .btn.sm{padding:5px 9px;font-size:11.5px}
+#mg2-root .saved{font-size:11px;color:var(--green);font-weight:600}
+#mg2-root .gB{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}
+#mg2-root .list{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:auto;position:sticky;top:0;max-height:calc(100vh - 170px)}
+#mg2-root .list .lh{padding:14px 14px 10px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:1}
+#mg2-root .list .lh .t{font-size:13px;font-weight:700;margin-bottom:10px}
+#mg2-root .seg3{display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+#mg2-root .seg3 button{flex:1;border:none;background:#fff;font-size:11.5px;padding:6px 0;color:var(--sub);border-right:1px solid var(--line)}
+#mg2-root .seg3 button:last-child{border-right:none}
+#mg2-root .seg3 button.on{background:var(--pbg);color:var(--pd);font-weight:700}
+#mg2-root .it{padding:12px 14px;border-bottom:1px solid #f1f0f5;cursor:pointer}
+#mg2-root .it:last-child{border-bottom:none}
+#mg2-root .it:hover{background:#faf9fd}
+#mg2-root .it.sel{background:var(--pbg)}
+#mg2-root .it .r1{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#mg2-root .it .r1 .n{font-size:12px;color:var(--mute);width:22px}
+#mg2-root .it .r1 .nm{font-size:14px;font-weight:700}
+#mg2-root .it .r1 .v{margin-left:auto;font-size:13px;font-weight:700}
+#mg2-root .it .bar{height:7px}
+#mg2-root .it .bar .goal{top:-3px;bottom:-3px}
+#mg2-root .it .bar .goal i{display:none}
+#mg2-root .it .r3{display:flex;justify-content:space-between;align-items:center;margin-top:7px;font-size:11px;color:var(--mute)}
+#mg2-root .it .r3 .st{padding:1px 7px;font-size:10.5px}
+#mg2-root .lempty{padding:22px 14px;font-size:12px;color:var(--mute);text-align:center}
+#mg2-root .det{background:#fff;border:1px solid var(--line);border-radius:10px;padding:22px 26px 26px;min-width:0}
+#mg2-root .det .top{display:flex;align-items:flex-end;gap:16px}
+#mg2-root .det .top .who{font-size:22px;font-weight:800;letter-spacing:-.3px}
+#mg2-root .det .top .who span{font-size:14px;color:var(--mute);font-weight:600;margin-right:8px}
+#mg2-root .det .top .big{margin-left:auto;text-align:right}
+#mg2-root .det .top .big .v{font-size:34px;font-weight:800;letter-spacing:-1px;line-height:1}
+#mg2-root .det .top .big .v.over{color:var(--red)}
+#mg2-root .det .top .big .v small{font-size:14px;color:var(--mute);font-weight:500;letter-spacing:0;margin-left:4px}
+#mg2-root .det>.bar{height:14px;margin:26px 0 10px}
+#mg2-root .det .legend{display:flex;gap:16px;align-items:center;font-size:11.5px;color:var(--sub);flex-wrap:wrap}
+#mg2-root .det .tools{display:flex;gap:8px;align-items:center;margin:18px 0 4px;padding-top:16px;border-top:1px solid #f1f0f5;flex-wrap:wrap}
+#mg2-root .det .tools .nav{margin-left:auto;display:flex;gap:6px}
+#mg2-root .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:14px}
+#mg2-root .col .ch{display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:2px solid var(--p);margin-bottom:4px}
+#mg2-root .col.c2 .ch{border-bottom-color:var(--pl)}
+#mg2-root .col .ch .t{font-size:15px;font-weight:800}
+#mg2-root .col .ch .hint{font-size:11.5px;color:var(--mute)}
+#mg2-root .col .ch .b{margin-left:auto;font-size:15px;font-weight:800}
+#mg2-root .col .sub2{font-size:11.5px;color:var(--sub);margin:6px 0 4px;min-height:16px}
+#mg2-root .col .sub2.bad{color:var(--red);font-weight:700}
+#mg2-root .sn{display:grid;grid-template-columns:20px minmax(0,1fr) 44px 62px;gap:8px;align-items:start;padding:10px 6px;border-bottom:1px solid #f1f0f5}
+#mg2-root .sn .i{font-size:11px;color:var(--mute);padding-top:3px;font-variant-numeric:tabular-nums}
+#mg2-root .sn .tx{font-size:13.5px;line-height:1.65;color:#1f2937;word-break:keep-all;overflow-wrap:anywhere}
+#mg2-root .sn .tx b{font-weight:700;color:#1e3a8a}
+#mg2-root .sn .by{font-size:12px;font-weight:700;color:var(--sub);text-align:right;padding-top:2px;font-variant-numeric:tabular-nums}
+#mg2-root .sn.self{background:#fffcf2;border:1px solid #fde68a;border-radius:4px}
+#mg2-root .sn .x,#mg2-root .sn .undo{justify-self:start;white-space:nowrap}
+#mg2-root .sn.off .tx{color:var(--mute);text-decoration:line-through;text-decoration-color:#d1d5db}
+#mg2-root .sn.off .tx b{color:var(--mute)}
+#mg2-root .sn.off .by{color:#d1d5db;text-decoration:line-through}
+#mg2-root .sn.off .i{color:#d1d5db}
+#mg2-root .sn .undo{padding-top:2px}
+#mg2-root .none{margin-top:10px;border:1px dashed #d1d5db;border-radius:8px;padding:14px;color:var(--mute);font-size:12.5px}
+#mg2-root .colfoot{display:flex;align-items:center;gap:8px;margin-top:12px}
+#mg2-root .colfoot .fold{border:none;background:none;color:var(--sub);font-size:12px;font-weight:600;padding:4px 0}
+#mg2-root .edit{margin-top:8px}
+#mg2-root .edit textarea{width:100%;border:1px solid #e0e5ed;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.7;resize:vertical;outline:none;font-family:inherit;color:var(--ink)}
+#mg2-root .edit textarea:focus{border-color:var(--p);box-shadow:0 0 0 3px #ede9fe}
+#mg2-root .edit .live{font-size:11.5px;color:var(--sub);margin-top:5px}
+#mg2-root .empty{background:#fff;border:1px solid var(--line);border-radius:10px;padding:40px;text-align:center;color:var(--mute);font-size:12.5px}
+#mg2-switch{border:none;background:none;padding:4px 2px;font-size:11.5px;color:#7c3aed;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-family:inherit}
+#merge-view .mg2-tbbtn{padding:6px 12px;border:1px solid #059669;border-radius:7px;background:#f0fdf4;font-size:12px;cursor:pointer;color:#059669;font-weight:600;font-family:inherit}
+@media (max-width:900px){
+  #mg2-root .gB{grid-template-columns:minmax(0,1fr)}
+  #mg2-root .list{position:static;max-height:280px}
+  #mg2-root .cols{grid-template-columns:minmax(0,1fr)}
+  #mg2-root .det{padding:16px}
+  #mg2-root .det .top .big .v{font-size:28px}
+  #mg2-root .x,#mg2-root .undo{min-height:36px;min-width:36px}
+}
+</style>
+<script>
+(function(){
+"use strict";
+var S1 = "공통수학1", S2 = "공통수학2", SUBJ = { 1: S1, 2: S2 };
+var FILTER = "all", SELN = {}, MODEL = {}, EDIT = {}, ROWS = [], CLS = "", OLD = false, oldEls = [], inited = false, syncTimer = null;
+var VKEY = "adum_mg2_oldview";
+try{ OLD = localStorage.getItem(VKEY) === "1"; }catch(e){}
+
+function $(id){ return document.getElementById(id); }
+function esc(t){ return _esc(t); }
+function clean(t){ t = String(t || ""); if(typeof cleanText === "function") return cleanText(t); return stripBold(t).replace(/\*\*/g, "").replace(/\s+/g, " ").trim(); }
+function nb(t){ return calcBytes(clean(t)); }
+function fmt(n){ return Number(n || 0).toLocaleString("ko-KR"); }
+function norm(t){ return String(t || "").replace(/\s+/g, " ").trim(); }
+function boldHtml(t){ return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, ""); }
+function isSelf(t){ return /(밝힘|언급함|이야기함|말함)\s*[.!]?\s*$/.test(clean(t)); }
+function semKey(sem){ return "saengiboo_v5_data_" + mgYear() + "_" + sem; }
+function homeKey(subj){ var w = (typeof CURRICULUM !== "undefined" && CURRICULUM[subj] && CURRICULUM[subj].semester) || ""; return (w === "1학기" || w === "2학기") ? semKey(w) : ""; }
+function keyLabel(k){ var m = /_(\d학기)$/.exec(k || ""); return m ? m[1] + " 칸" : "작성 탭"; }
+
+/* 과목 결과를 찾을 저장소 순서: 그 과목 학기 칸 → 지금 학기(메모리) → 나머지 학기 칸 */
+function sources(subj){
+  var cur = getGyogwaDataKey(), out = [{ key: cur, obj: classData }];
+  ["1학기", "2학기"].forEach(function(sem){
+    var k = semKey(sem); if(k === cur) return;
+    try{ var raw = localStorage.getItem(k); if(raw){ var o = JSON.parse(raw); if(o && typeof o === "object") out.push({ key: k, obj: o }); } }catch(e){}
+  });
+  var h = homeKey(subj), first = out.filter(function(s){ return s.key === h; });
+  return first.concat(out.filter(function(s){ return s.key !== h; }));
+}
+function pick(subj, cls){
+  var srcs = sources(subj), fb = null;
+  for(var i = 0; i < srcs.length; i++){
+    var l = mgListOf(srcs[i].obj, subj, cls);
+    if(!l) continue;
+    if(l.some(function(s){ return s && s.result; })) return { key: srcs[i].key, list: l };
+    if(!fb) fb = { key: srcs[i].key, list: l };
+  }
+  return fb || { key: "", list: [] };
+}
+function buildRows(cls){
+  var a = pick(S1, cls), b = pick(S2, cls), rows = [], by = {};
+  a.list.forEach(function(s, i){
+    var nm = s && String(s.name || "").trim(); if(!nm || by[nm]) return;
+    var r = { num: i + 1, name: nm, t: { 1: s.result || "", 2: "" }, k: { 1: a.key, 2: b.key } };
+    rows.push(r); by[nm] = r;
+  });
+  b.list.forEach(function(s, i){
+    var nm = s && String(s.name || "").trim(); if(!nm) return;
+    var r = by[nm];
+    if(r){ if(!r.t[2]) r.t[2] = s.result || ""; }
+    else { r = { num: i + 1, name: nm, t: { 1: "", 2: s.result || "" }, k: { 1: a.key, 2: b.key } }; rows.push(r); by[nm] = r; }
+  });
+  rows = rows.filter(function(r){ return clean(r.t[1]) || clean(r.t[2]); });
+  rows.forEach(function(r){ r.b1 = nb(r.t[1]); r.b2 = nb(r.t[2]); r.tot = r.b1 + r.b2; r.st = stat(r.tot); });
+  return rows;
+}
+
+/* 문장 나누기: 마침표(!?)+공백 기준, 굵게(**) 표시가 문장 경계를 넘으면 한 덩어리로 둠 */
+function split(raw){
+  raw = norm(raw); if(!raw) return [];
+  var parts = [], st = 0;
+  for(var i = 0; i < raw.length; i++){
+    if(raw[i] !== " ") continue;
+    var j = i - 1; while(j >= 0 && raw[j] === "*") j--;
+    if(j >= 0 && /[.!?]/.test(raw[j])){ parts.push(raw.slice(st, i)); st = i + 1; }
+  }
+  parts.push(raw.slice(st));
+  var out = [], buf = "";
+  parts.forEach(function(p){ if(!p) return; buf = buf ? buf + " " + p : p; if(((buf.match(/\*\*/g) || []).length % 2) === 0){ out.push(buf); buf = ""; } });
+  if(buf) out.push(buf);
+  return out;
+}
+function mkey(n, r){ return n + "|" + CLS + "|" + r.name; }
+function joinOn(m){ return m.items.filter(function(x){ return !x.off; }).map(function(x){ return x.t; }).join(" "); }
+/* 빼기 상태는 이번 접속 동안 메모리에만 — 저장된 글이 바깥에서 바뀌었으면 새로 나눔 */
+function model(n, r){
+  var k = mkey(n, r), m = MODEL[k];
+  if(!m || norm(joinOn(m)) !== norm(r.t[n])){ m = { items: split(r.t[n]).map(function(t){ return { t: t, off: false }; }) }; MODEL[k] = m; }
+  return m;
+}
+function stat(tot){
+  var d = mgGoal() - tot;
+  if(d < 0) return { c: "over", l: fmt(-d) + "B 초과" };
+  if(d <= 100) return { c: "ok", l: "적정 · " + d + "B 남음" };
+  return { c: "low", l: "여유 " + fmt(d) + "B" };
+}
+function bar(b1, b2){
+  var g = mgGoal(), tot = b1 + b2, sc = Math.max(g * 1.1, tot * 1.02);
+  function p(v){ return (v / sc * 100).toFixed(2) + "%"; }
+  var h = '<div class="bar"><div class="seg s1" style="left:0;width:' + p(b1) + '"></div><div class="seg s2" style="left:' + p(b1) + ';width:' + p(b2) + '"></div>';
+  if(tot > g) h += '<div class="ov" style="left:' + p(g) + ';width:' + p(tot - g) + '"></div>';
+  return h + '<div class="goal" style="left:' + p(g) + '"><i>' + fmt(g) + 'B</i></div></div>';
+}
+
+/* 저장: 고른 저장소 객체의 같은 이름 학생 result만 바꿈 (다른 학기 칸은 지금 JSON을 다시 읽어 고친 뒤 되씀) */
+function syncSoon(){
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(function(){ try{ if(typeof window._syncUploadNow === "function") window._syncUploadNow(); }catch(e){} }, 1500);
+}
+function save(n, r, text){
+  if(window._tabFrozen){ alert("⚠️ 이 창은 저장이 멈춘 옛 창이에요. 생기부 AI 다른 창을 닫고 이 창을 새로고침한 뒤 다시 눌러 주세요."); return false; }
+  var subj = SUBJ[n], key = r.k[n];
+  if(!key){ alert("⚠️ " + subj + " 저장 칸을 찾지 못해 저장하지 않았어요."); return false; }
+  var mem = key === getGyogwaDataKey(), obj = null;
+  if(mem) obj = classData;
+  else { try{ obj = JSON.parse(localStorage.getItem(key) || "null"); }catch(e){ obj = null; } }
+  var list = mgListOf(obj, subj, CLS), stu = null;
+  var same = 0;
+  if(list) for(var i = 0; i < list.length; i++){ if(list[i] && String(list[i].name || "").trim() === r.name){ if(!stu) stu = list[i]; same++; } }
+  if(same > 1){ alert("⚠️ " + subj + " " + CLS + "반에 '" + r.name + "' 이름이 " + same + "명이라 이 화면에서는 저장하지 않았어요.\n작성 탭에서 직접 고쳐 주세요."); return false; }
+  if(stu && !norm(text) && norm(stu.result || "") && !confirm("⚠️ '" + r.name + "' 학생의 " + subj + " 글이 전부 사라져요.\n계속할까요?")) return false;
+  if(!stu){ alert("⚠️ " + subj + " " + CLS + "반에서 '" + r.name + "' 학생을 찾지 못해 저장하지 않았어요.\n작성 탭에서 이름이 바뀌었는지 확인해 주세요."); return false; }
+  var wasFin = stu.finalText != null && stu.finalText === stu.result;
+  stu.result = text;
+  if(wasFin){ stu.finalText = text; stu.finalAt = new Date().toLocaleString(); }
+  if(mem){
+    saveClassData();
+    try{
+      if(typeof curName !== "undefined" && curName === subj && activeClass === CLS){
+        var cd = classData[subj] && classData[subj][CLS];
+        if(cd && cd.list && cd.list[selStu] === stu){ result = text; var ra = $("result-area"); if(ra && text) ra.innerHTML = boldRender(text); }
+      }
+    }catch(e){}
+  } else if(!lsSafeSet(key, JSON.stringify(obj))){
+    alert("⚠️ 저장 공간 문제로 저장하지 못했어요. JSON 백업 후 다시 시도해 주세요."); return false;
+  }
+  r.t[n] = text;
+  syncSoon();
+  return true;
+}
+
+function curRow(){
+  if(!ROWS.length) return null;
+  var nm = SELN[CLS], r = ROWS.filter(function(x){ return x.name === nm; })[0];
+  if(!r){ r = ROWS[0]; SELN[CLS] = r.name; }
+  return r;
+}
+function visible(){ return FILTER === "all" ? ROWS : ROWS.filter(function(r){ return r.st.c === FILTER; }); }
+
+function draw(){
+  var root = $("mg2-root"); if(!root) return;
+  var sel = $("mg-class");
+  CLS = sel && sel.value || "";
+  ROWS = CLS ? buildRows(CLS) : [];
+  var cnt = { over: 0, ok: 0, low: 0 }; ROWS.forEach(function(r){ cnt[r.st.c]++; });
+  var h = '<div class="mg2-notice"><span>여기서 고친 글은 <strong>작성 탭의 공통수학1·2 결과에 바로 저장</strong>돼요. 나이스 내려받기도 과목별로 고친 글이 나가요.</span>'
+    + '<span class="mg2-count"><span style="color:var(--red)">초과<b class="num">' + cnt.over + '</b></span><span style="color:var(--green)">적정<b class="num">' + cnt.ok + '</b></span><span style="color:var(--amber)">여유<b class="num">' + cnt.low + '</b></span></span></div>';
+  if(!ROWS.length){
+    root.innerHTML = h + '<div class="empty">' + (CLS ? "이 반에 공통수학1·2 결과가 아직 없어요. 작성 탭에서 먼저 생성해 주세요." : "공통수학1·2 반이 아직 없어요.") + "</div>";
+    return;
+  }
+  var vis = visible(), r = curRow();
+  h += '<div class="gB"><div class="list"><div class="lh"><div class="t">' + esc(CLS) + "반 · " + ROWS.length + '명</div><div class="seg3">'
+    + [["all", "전체 " + ROWS.length], ["over", "초과 " + cnt.over], ["low", "여유 " + cnt.low]].map(function(f){ return '<button data-a="f" data-v="' + f[0] + '" class="' + (FILTER === f[0] ? "on" : "") + '">' + f[1] + "</button>"; }).join("")
+    + "</div></div>";
+  if(!vis.length) h += '<div class="lempty">해당하는 학생이 없어요.</div>';
+  vis.forEach(function(x){
+    h += '<div class="it' + (x === r ? " sel" : "") + '" data-a="sel" data-n="' + esc(x.name) + '"><div class="r1"><span class="n num">' + x.num + '</span><span class="nm">' + esc(x.name) + '</span><span class="v num" style="color:' + (x.st.c === "over" ? "var(--red)" : "inherit") + '">' + fmt(x.tot) + "B</span></div>"
+      + bar(x.b1, x.b2) + '<div class="r3"><span class="num">1: ' + x.b1 + "B · 2: " + x.b2 + 'B</span><span class="st ' + x.st.c + '">' + x.st.l + "</span></div></div>";
+  });
+  h += "</div>";
+  var m = { 1: model(1, r), 2: model(2, r) }, selfB = 0, selfN = 0;
+  [1, 2].forEach(function(n){ m[n].items.forEach(function(x){ if(!x.off && isSelf(x.t)){ selfB += nb(x.t); selfN++; } }); });
+  h += '<div class="det"><div class="top"><div class="who"><span>' + r.num + "번</span>" + esc(r.name) + '</div><span class="st ' + r.st.c + '" style="margin-bottom:5px">' + r.st.l + "</span>"
+    + '<div class="big"><div class="v num' + (r.st.c === "over" ? " over" : "") + '">' + fmt(r.tot) + "<small>/ " + fmt(mgGoal()) + "B</small></div></div></div>"
+    + bar(r.b1, r.b2)
+    + '<div class="legend"><span class="key">공통수학1 ' + r.b1 + 'B</span><span class="key k2">공통수학2 ' + r.b2 + 'B</span><span style="margin-left:auto" class="saved">작성 탭에 저장됨 · 1 → ' + keyLabel(r.k[1]) + " · 2 → " + keyLabel(r.k[2]) + "</span></div>"
+    + '<div class="tools">' + (selfN ? '<button class="btn" data-a="self"><span class="sbadge">자기평가</span>문장 ' + selfN + '개 모두 빼기 <b class="num" style="color:var(--red);margin-left:4px">−' + selfB + "B</b></button>" : '<span style="font-size:12px;color:var(--mute)">남은 자기평가 문장 없음</span>')
+    + '<span class="nav"><button class="btn" data-a="prev">← 이전 학생</button><button class="btn" data-a="next">다음 학생 →</button></span></div>';
+  h += '<div class="cols">';
+  [1, 2].forEach(function(n){
+    var bn = n === 1 ? r.b1 : r.b2, rem = mgGoal() - r.b1, has = !!clean(r.t[n]), ek = mkey(n, r);
+    h += '<div class="col c' + n + '"><div class="ch"><span class="t">' + SUBJ[n] + '</span><span class="hint">' + (n === 1 ? "나이스 ① 먼저 저장" : "나이스 ② 남은 자리에") + '</span><span class="b num" id="mg2-b' + n + '">' + bn + "B</span>"
+      + (has ? '<button class="btn cp sm" data-a="cp" data-s="' + n + '">복사</button>' : "") + "</div>";
+    if(n === 2) h += '<div class="sub2' + (r.b2 > rem ? " bad" : "") + '">공통수학1을 저장하면 남는 자리 ' + fmt(rem) + "B" + (r.b2 > rem ? " · " + fmt(r.b2 - rem) + "B 넘침" : " · " + fmt(rem - r.b2) + "B 여유") + "</div>";
+    else h += '<div class="sub2">문장 ' + m[1].items.filter(function(x){ return !x.off; }).length + "개</div>";
+    if(!has && !m[n].items.some(function(x){ return x.off; })){
+      h += '<div class="none">아직 작성 안 함 — 작성 탭에서 ' + SUBJ[n] + " 세특을 먼저 만들어 주세요.</div></div>";
+      return;
+    }
+    var k = 0;
+    m[n].items.forEach(function(x, j){
+      var sf = isSelf(x.t); if(!x.off) k++;
+      h += '<div class="sn' + (x.off ? " off" : "") + (sf && !x.off ? " self" : "") + '"><span class="i">' + (x.off ? "–" : k) + '</span><span class="tx">' + (sf && !x.off ? '<span class="sbadge">자기평가</span>' : "") + boldHtml(x.t) + '</span><span class="by num">' + nb(x.t) + "B</span>"
+        + (x.off ? '<button class="undo" data-a="x" data-s="' + n + '" data-j="' + j + '">되돌리기</button>' : '<button class="x" title="이 문장 빼기" data-a="x" data-s="' + n + '" data-j="' + j + '">✕</button>') + "</div>";
+    });
+    h += '<div class="colfoot"><button class="fold" data-a="fold" data-s="' + n + '">' + (EDIT[ek] ? "▾" : "▸") + " 직접 고치기</button></div>";
+    if(EDIT[ek]) h += '<div class="edit"><textarea data-s="' + n + '" rows="' + Math.max(4, Math.ceil(bn / 120 + 1)) + '">' + esc(r.t[n]) + '</textarea><div class="live" id="mg2-live' + n + '">지금 ' + bn + "B · 칸을 벗어나면 저장돼요 (굵게 ** 표시는 입력한 대로)</div></div>";
+    h += "</div>";
+  });
+  h += "</div></div></div>";
+  var st = root.scrollTop;
+  root.innerHTML = h;
+  root.scrollTop = st;
+}
+
+function rowByName(nm){ return ROWS.filter(function(x){ return x.name === nm; })[0]; }
+function onClick(e){
+  var t = e.target.closest ? e.target.closest("[data-a]") : null; if(!t || !$("mg2-root").contains(t)) return;
+  var a = t.getAttribute("data-a"), r = curRow();
+  if(a === "f"){ FILTER = t.getAttribute("data-v"); draw(); return; }
+  if(a === "sel"){ SELN[CLS] = t.getAttribute("data-n"); draw(); return; }
+  if(a === "prev" || a === "next"){
+    var vis = visible(); if(vis.indexOf(r) < 0) vis = ROWS;
+    var i = vis.indexOf(r), L = vis.length; if(!L) return;
+    SELN[CLS] = vis[(i + (a === "next" ? 1 : L - 1)) % L].name; draw(); return;
+  }
+  if(!r) return;
+  if(a === "x"){
+    var n = +t.getAttribute("data-s"), j = +t.getAttribute("data-j"), m = model(n, r), x = m.items[j]; if(!x) return;
+    x.off = !x.off;
+    if(!save(n, r, joinOn(m))) x.off = !x.off;
+    draw(); return;
+  }
+  if(a === "self"){
+    [1, 2].forEach(function(n){
+      var m = model(n, r), ch = [];
+      m.items.forEach(function(x){ if(!x.off && isSelf(x.t)){ x.off = true; ch.push(x); } });
+      if(ch.length && !save(n, r, joinOn(m))) ch.forEach(function(x){ x.off = false; });
+    });
+    draw(); return;
+  }
+  if(a === "fold"){ var ek = mkey(+t.getAttribute("data-s"), r); EDIT[ek] = !EDIT[ek]; draw(); return; }
+  if(a === "cp"){ var n2 = +t.getAttribute("data-s"); mgCopyText(clean(r.t[n2]), "✅ " + r.name + " " + SUBJ[n2] + " 복사했어요."); return; }
+}
+function onInput(e){
+  var ta = e.target; if(!ta || ta.tagName !== "TEXTAREA") return;
+  var n = +ta.getAttribute("data-s"), r = curRow(); if(!r) return;
+  var b = nb(ta.value), other = n === 1 ? r.b2 : r.b1, lv = $("mg2-live" + n), bh = $("mg2-b" + n);
+  if(bh) bh.textContent = b + "B";
+  if(lv) lv.textContent = "지금 " + b + "B · 합계 " + fmt(b + other) + " / " + fmt(mgGoal()) + "B · 칸을 벗어나면 저장돼요";
+}
+function onChange(e){
+  var ta = e.target; if(!ta || ta.tagName !== "TEXTAREA") return;
+  var n = +ta.getAttribute("data-s"), r = curRow(); if(!r) return;
+  var v = ta.value;
+  if(norm(v) === norm(r.t[n])) return;
+  var m = model(n, r), offs = m.items.filter(function(x){ return x.off; });
+  if(!save(n, r, v)){ draw(); return; }
+  MODEL[mkey(n, r)] = { items: split(v).map(function(t){ return { t: t, off: false }; }).concat(offs) };
+  mgMsg("✅ " + r.name + " " + SUBJ[n] + " 저장했어요.");
+  draw();
+}
+function copyAll(n){
+  var lines = [];
+  ROWS.forEach(function(r){ var t = clean(r.t[n]); if(t) lines.push(CLS + "\t" + r.num + "\t" + r.name + "\t" + t); });
+  if(!lines.length){ alert("복사할 학생이 없어요."); return; }
+  mgCopyText(lines.join("\n"), "✅ " + SUBJ[n] + " " + lines.length + "명을 반/번호/이름/세특 순서로 복사했어요.");
+}
+
+function applyMode(){
+  var root = $("mg2-root"), sw = $("mg2-switch");
+  oldEls.forEach(function(el){ el.style.display = OLD ? "" : "none"; });
+  if(root) root.style.display = OLD ? "none" : "block";
+  ["mg2-cp1", "mg2-cp2"].forEach(function(id){ var b = $(id); if(b) b.style.display = OLD ? "none" : ""; });
+  if(sw) sw.textContent = OLD ? "새 화면 보기" : "옛 화면 보기";
+}
+function init(){
+  if(inited) return true;
+  var mv = $("merge-view"), tb = $("mg-tbody"), ai = $("mg-ai-all-btn"), info = $("mg-source-info");
+  if(!mv || !tb || !ai || !info) return false;
+  inited = true;
+  var right = ai.parentNode, wrap = tb.closest("table").parentNode;
+  oldEls = [wrap].concat(Array.prototype.slice.call(right.children));
+  var c1 = document.createElement("button"); c1.id = "mg2-cp1"; c1.className = "mg2-tbbtn"; c1.textContent = "공통수학1 전체 복사"; c1.onclick = function(){ copyAll(1); };
+  var c2 = document.createElement("button"); c2.id = "mg2-cp2"; c2.className = "mg2-tbbtn"; c2.textContent = "공통수학2 전체 복사"; c2.onclick = function(){ copyAll(2); };
+  right.appendChild(c1); right.appendChild(c2);
+  var sw = document.createElement("button"); sw.id = "mg2-switch"; sw.type = "button";
+  sw.onclick = function(){ OLD = !OLD; try{ localStorage.setItem(VKEY, OLD ? "1" : "0"); }catch(e){} applyMode(); if(OLD) _mg2OrigRender(); else draw(); };
+  info.parentNode.insertBefore(sw, info.nextSibling);
+  var root = document.createElement("div"); root.id = "mg2-root";
+  mv.appendChild(root);
+  root.addEventListener("click", onClick);
+  root.addEventListener("input", onInput);
+  root.addEventListener("change", onChange);
+  applyMode();
+  return true;
+}
+
+var _mg2OrigRender = window.mgRender;
+window.mgRender = function(){
+  var res = _mg2OrigRender.apply(this, arguments);
+  try{ if(init() && !OLD) draw(); }catch(e){ try{ console.error("[합치기 새 화면]", e); }catch(_){} }
+  return res;
+};
+window._mg2 = { draw: draw, split: split, isSelf: isSelf, pick: pick };
+})();
+</script>
 </body>
 </html>
