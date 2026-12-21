@@ -8297,6 +8297,15 @@ body.tdemo .cmpBackBar{top:70px}
 .hmIt span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hmIt .f{font-size:12.5px;color:var(--tx2);text-align:right;font-variant-numeric:tabular-nums}
 .hmIt .f.ok{color:var(--ok);font-weight:700}
+.hmP.hmWide{margin-top:18px}
+.hdFold>summary{list-style:none;cursor:pointer;display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;border-radius:12px}
+.hdFold>summary::-webkit-details-marker{display:none}
+.hdFold>summary .hdHead{flex:1;margin-bottom:0}
+.hdFold>summary .hdTog{font-size:13px;font-weight:700;color:var(--mainD);background:#F3EFFB;border-radius:999px;padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;margin-bottom:6px}
+.hdFold[open]>summary{margin-bottom:10px}
+.hmIt.hmClk{cursor:pointer;border-radius:8px;margin:0 -8px;padding:6px 8px;min-height:32px}
+.hmIt.hmClk:hover{background:#F3EFFB}
+.hmIt.hmClk span:first-child{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .hmBar{height:6px;background:#ECE8F6;border-radius:3px;overflow:hidden}
 .hmBar i{display:block;height:100%;background:var(--ok);border-radius:3px}
 .hmSlot.no .hmIt{color:var(--tx3)}
@@ -8421,6 +8430,20 @@ body.tdemo .cmpBackBar{top:70px}
     if (k === 'stu'){ goTab('stu'); return; }
     statMode = 'stu'; stuFilt = k; mxJump = true; goTab('stat'); renderStat();
   }
+  /* [12-21] 항목을 누르면 현황 › 항목별로 — 그 항목에 참여한 학생 명렬과 학생이 쓴 글 */
+  function hmItem(id){ statItem = id; itemFilt = 'all'; statMode = 'item'; goTab('stat'); renderStat(); setTimeout(() => { const e = document.getElementById('p-stat'); if (e) e.scrollIntoView({ block:'start', behavior:'smooth' }); }, 60); }
+  /* [12-21] 다른 선생님 화면: '생기부로 가는 길' 대신 '항목별 참여' (분류별 · 누르면 학생 명렬·글) */
+  function hmItems(){
+    const its = DATA.items.filter(i => i.on), all = DATA.students.length;
+    if (!its.length) return '<div class="hmRoad"><div class="hmEmpty">켜진 항목이 아직 없어요</div></div>';
+    let h = '<div class="hmRoad">';
+    CATS.forEach(c => {
+      const l = its.filter(it => it.cat === c); if (!l.length) return;
+      h += `<div class="hmSlot"><div class="hmSh"><span class="hmD">${esc((CATE[c] || '') + ' ' + c)}</span><span class="r">${l.length}개 항목</span></div>`
+        + l.map(it => { const r = hmReady(it), p = r.of ? Math.round(r.n / r.of * 100) : 0; return `<div class="hmIt hmClk" data-a="hmItem" data-id="${esc(it.id)}" role="button" tabindex="0" title="누르면 이 항목을 쓴 학생과 글이 보여요"><span>${esc(it.title)}</span><div class="hmBar"><i style="width:${p}%"></i></div><span class="f${r.of && r.n === r.of ? ' ok' : ''}">${r.n}/${r.of}</span></div>`; }).join('') + '</div>';
+    });
+    return h + `<div class="hmHow"><div class="k">항목 이름을 누르면 참여한 학생 명렬과 학생이 쓴 글이 바로 보여요 (현황 › 항목별)</div></div></div>`;
+  }
   /* ② 생기부로 가는 길 */
   function hmRoad(){
     const its = DATA.items.filter(i => i.on), all = DATA.students.length;
@@ -8429,7 +8452,7 @@ body.tdemo .cmpBackBar{top:70px}
     HM_D.forEach(([d, c, nm]) => {
       const s = slot(d), by = typeof gdByteOf === 'function' ? gdByteOf(d) : '';
       h += `<div class="hmSlot"><div class="hmSh"><span class="hmD ${c}">${nm}</span>${by ? `<small>${esc(by)} byte</small>` : ''}<span class="r">준비 <b>${s.ready}</b>/${all}명분</span></div>`
-        + (s.l.length ? s.l.map(({ it, r }) => { const p = r.of ? Math.round(r.n / r.of * 100) : 0; return `<div class="hmIt"><span title="${esc(it.title)}">${esc(it.title)}</span><div class="hmBar"><i style="width:${p}%"></i></div><span class="f${r.of && r.n === r.of ? ' ok' : ''}">${r.n}/${r.of}</span></div>`; }).join('') : '<div class="hmEmpty">이 칸으로 가는 항목이 아직 없어요</div>') + '</div>';
+        + (s.l.length ? s.l.map(({ it, r }) => { const p = r.of ? Math.round(r.n / r.of * 100) : 0; return `<div class="hmIt hmClk" data-a="hmItem" data-id="${esc(it.id)}" role="button" tabindex="0" title="누르면 이 항목을 쓴 학생과 글이 보여요"><span>${esc(it.title)}</span><div class="hmBar"><i style="width:${p}%"></i></div><span class="f${r.of && r.n === r.of ? ' ok' : ''}">${r.n}/${r.of}</span></div>`; }).join('') : '<div class="hmEmpty">이 칸으로 가는 항목이 아직 없어요</div>') + '</div>';
     });
     const rest = its.filter(it => !['자율','진로','행발'].includes(hmDestOf(it)));
     if (rest.length){
@@ -8463,17 +8486,20 @@ body.tdemo .cmpBackBar{top:70px}
     const lit = lr && DATA.items.find(i => i.id === lr.iid);
     let h = `<div class="hmHero"><div class="hmBig${total ? '' : ' z'}">${total}</div><div><h2>오늘 확인할 것</h2><p>${total ? '위에서부터 처리하면 돼요. 끝난 줄은 아래로 내려가요.' : '지금은 챙길 게 없어요.'}</p></div>`
       + `<div class="hmLast">마지막 학생 기록 ${lr ? `<b>${esc(fmtAt(lr.at))}</b><span>${esc(lr.sid)} ${esc(stuName(lr.sid))}${lit ? ' · ' + esc(lit.title) : ''}</span>` : '<b>아직 없음</b>'}</div></div>`;
+    const sgbOn = !TDEMO && isOwner && !!HM.sgb;   // [12-21] 생기부AI는 아듬샘 전용 — 연동이 설치된 아듬샘 시트에서만 '생기부로 가는 길'을 보여요
     h += '<div class="hmGrid"><section class="hmP"><div class="hmPh"><h3>지금 할 일</h3><small>급한 순서 · 버튼 아래가 가는 곳</small></div><ul class="hmTodo">'
       + on.map(r => `<li class="${r.hot ? 'hot' : ''}"><div class="n">${r.n}</div><div><h4>${esc(r.h)}</h4><p>${r.p}</p>${r.whoH ? `<div class="who">${r.whoH}</div>` : r.who && r.who.length ? `<div class="who">${whoList(r.who)}</div>` : ''}</div><div class="go"><button class="hmBtn${r.pri ? ' pri' : ''}" data-a="hmGo" data-k="${r.k}">${esc(r.b)}</button><small>→ ${esc(r.to)}</small></div></li>`).join('')
       + (off.length ? `<li class="zero"><div class="n">0</div><p>${off.map(r => esc(r.z)).join(' · ')} — 할 일 없음</p></li>` : '')
       + '</ul></section>';
-    h += `<section class="hmP"><div class="hmPh"><h3>생기부로 가는 길</h3><button class="hmLink" data-a="hmGo" data-k="dest">항목 탭에서 칸 정하기 →</button></div>${hmRoad()}</section></div>`;
+    if (sgbOn) h += `<section class="hmP"><div class="hmPh"><h3>생기부로 가는 길</h3><button class="hmLink" data-a="hmGo" data-k="dest">항목 탭에서 칸 정하기 →</button></div>${hmRoad()}</section></div>`;
+    else h += '</div>';   // [12-21] 항목별 참여는 현황 › 항목별에서 보므로 홈에서는 뺌
     h += '<div class="hmFoot"><button class="hmLink" data-a="hmGo" data-k="stat">📊 한눈에 표는 현황 탭 →</button></div>';
     pane.innerHTML = h;
   }
   /* 📋 항목 탭 맨 위 — 보낼 칸 정하기 표 */
   function hdRender(){
     if (!DATA || !DATA.items || !DATA.items.length || !DATA.students){ dBox.innerHTML = ''; return; }
+    if (TDEMO || !isOwner || !HM.sgb){ dBox.innerHTML = ''; return; }   // [12-21] 보낼 칸 표도 생기부AI 연동이 설치된 아듬샘 시트에서만
     const its = DATA.items, all = DATA.students.length;
     const sum = {}; HM_D.forEach(([d]) => { const set = {}; its.filter(it => it.on && hmDestOf(it) === d).forEach(it => hmReady(it).sids.forEach(s => set[s] = 1)); sum[d] = Object.keys(set).length; });
     const tot = HM_D.reduce((a, [d]) => a + sum[d], 0);
@@ -8494,7 +8520,13 @@ body.tdemo .cmpBackBar{top:70px}
         + '</div>';
     });
     h += '</div><div class="hdKey">학생 글 · 교사 문구(부서·담임) · 소감 — 생기부AI가 가져가는 세 가지예요. 준비된 학생 = 참여함으로 적었거나 참여 명단에 있는 학생.</div>';
-    dBox.innerHTML = h;
+    { // [12-21] 접기·펼치기 (기본 접힘, 마지막 상태 기억)
+      let op = false; try{ op = localStorage.getItem('ac_hd_open_v1') === '1'; }catch(e){}
+      const i = h.indexOf('<div class="hdT">');
+      dBox.innerHTML = `<details class="hdFold"${op ? ' open' : ''}><summary>${h.slice(0, i)}<span class="hdTog">${op ? '접기 ▴' : '펼치기 ▾'}</span></summary>${h.slice(i)}</details>`;
+      const dt = dBox.querySelector('details');
+      dt.addEventListener('toggle', () => { try{ localStorage.setItem('ac_hd_open_v1', dt.open ? '1' : '0'); }catch(e){} const t = dt.querySelector('.hdTog'); if (t) t.textContent = dt.open ? '접기 ▴' : '펼치기 ▾'; });
+    }
   }
   async function hmSetDest(el){
     const id = el.dataset.id, d = el.dataset.d, it = DATA.items.find(x => x.id === id); if (!it) return;
@@ -8543,11 +8575,61 @@ body.tdemo .cmpBackBar{top:70px}
   renderItems = function(){ const r = _hmRenderItems.apply(this, arguments); try{ hdRender(); }catch(e){ console.error(e); } return r; };
   Object.assign(ACT, {
     hmGo: el => hmGo(el.dataset.k),
+    hmItem: el => hmItem(el.dataset.id),
     hmDest: el => hmSetDest(el),
     hmCopyGas: () => { if (TDEMO || !GAS || GAS === 'demo'){ toast('🎬 체험 중엔 시트 주소가 없어요'); return; } copyText(GAS, '시트 주소를 복사했어요 📋'); }
   });
   /* 👑 탭에서 연동 '보낼 곳 저장'을 누르면 다음에 새로 읽어요 */
   if (typeof sgbSave === 'function'){ const _hmSgbSave = sgbSave; sgbSave = async function(){ const r = await _hmSgbSave.apply(this, arguments); hmSgbLoad(true); return r; }; }
+})();
+</script>
+<style>
+/* [12-21] 현황 › 항목별 — 명렬 한 줄 + 펼침 */
+.ivTop{margin:2px 0 12px}.ivTabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch}
+.ivTab{flex:0 0 auto;min-height:44px;border:1px solid var(--line,#E4DFF0);background:#fff;border-radius:12px;padding:6px 12px;font:inherit;font-size:13px;font-weight:600;color:var(--tx,#2B2740);cursor:pointer;text-align:left}
+.ivTab small{display:block;font-weight:500;color:var(--tx2,#7A7590);font-size:11.5px}.ivTab.on{background:var(--main,#9B8EC4);border-color:var(--main,#9B8EC4);color:#fff}.ivTab.on small{color:#EFEAFB}
+.ivBig{display:flex;align-items:baseline;gap:8px;margin:8px 2px 8px}.ivBig b{font-size:34px;line-height:1;font-weight:800}.ivBig span{font-size:14px;color:var(--tx2,#7A7590)}
+.ivDots{display:flex;flex-wrap:wrap;gap:4px;margin:0 2px 8px}.ivDots i{width:16px;height:16px;border-radius:4px;background:#E7E3F1;display:block}
+.ivDots i.done{background:#3C9A6B}.ivDots i.sum{background:#E3A93B}.ivDots i.no{background:#C9C4D8}.ivDots i.none{background:#fff;border:1.5px dashed #C9C4D8}
+.ivRow{border-top:1px solid var(--line,#E4DFF0)}.ivRow>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:10px 4px;min-height:44px}
+.ivRow>summary::-webkit-details-marker{display:none}.ivRow .nm{font-weight:800;font-size:14px;white-space:nowrap}.ivRow .pv{font-size:13px;color:var(--tx2,#5E5978);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0}
+.ivRow .bd{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;white-space:nowrap}.ivRow .bd.done{background:#E3F4EA;color:#23724C}.ivRow .bd.sum{background:#FBF0D8;color:#946A12}.ivRow .bd.no{background:#EEECF4;color:#7A7590}.ivRow .bd.none{background:#fff;border:1px dashed #C9C4D8;color:#7A7590}
+.ivRow.dim>summary{opacity:.62}.ivRow[open]>summary{opacity:1;background:#F8F6FC;border-radius:10px}.ivRow .inner{padding:4px 6px 12px}
+.ivTools{display:flex;gap:8px;margin:4px 0 6px}.ivTools button{min-height:36px;border:1px solid var(--line,#E4DFF0);background:#fff;border-radius:10px;padding:0 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+@media(max-width:560px){.ivRow>summary{grid-template-columns:1fr auto}.ivRow .pv{grid-column:1/-1}}
+</style>
+<script>
+/* [12-21] 현황 › 항목별: renderStat을 감싸 항목 탭·참여 요약·학번순 한 줄 목록(눌러 펼침)으로 덮음. 기존 확인·한마디 도구(recHtml)는 펼친 안에 그대로 */
+(function(){
+  const _rs = renderStat;
+  const BD = { done:'✍️ 썼어요', sum:'요약 미작성', no:'참여 안 함', none:'미점검' };
+  renderStat = function(){
+    _rs();
+    try{
+      if (statMode !== 'item') return;
+      const body = $('statBody'), g = body && body.querySelector('.sgrid'); if (!g) return;
+      const its = DATA.items.filter(i => i.on), it = its.find(i => i.id === statItem); if (!it) return;
+      const tot = DATA.students.filter(s => it.cat !== '동아리' || s.club === it.id || recsOf(s.sid, it.id).length);
+      const stOf = s => statusOfRecs(recsOf(s.sid, it.id));
+      let y = 0; tot.forEach(s => { const t = stOf(s); if (t === 'done' || t === 'sum') y++; });
+      const cnt = i => { let n = 0, a = 0; DATA.students.forEach(s => { if (i.cat !== '동아리' || s.club === i.id || recsOf(s.sid, i.id).length){ a++; const t = statusOfRecs(recsOf(s.sid, i.id)); if (t === 'done' || t === 'sum') n++; } }); return n + '/' + a; };
+      const top = document.createElement('div'); top.className = 'ivTop';
+      top.innerHTML = '<div class="ivTabs">' + its.map(i => `<button class="ivTab${i.id === statItem ? ' on' : ''}" data-a="ivPick" data-id="${esc(i.id)}">${esc(i.title)}<small>${cnt(i)}</small></button>`).join('') + '</div>'
+        + `<div class="ivBig"><b>${y}</b><span>/ ${tot.length}명이 참여했어요 · ${esc(it.title)}</span></div><div class="ivDots">${tot.map(s => `<i class="${stOf(s)}" title="${esc(s.sid + ' ' + s.name)}"></i>`).join('')}</div>`
+        + '<div class="ivTools"><button data-a="ivAll" data-k="1">모두 펼치기</button><button data-a="ivAll" data-k="0">모두 접기</button></div>';
+      [...g.children].forEach(b => {
+        const nm = b.firstElementChild, sid = (nm.textContent || '').trim().split(/\s+/)[0], st = statusOfRecs(recsOf(sid, it.id));
+        const rec = recsOf(sid, it.id).filter(r => r.summary).pop(), txt = rec ? String(rec.summary) : '';
+        const d = document.createElement('details'); d.className = 'ivRow' + (st === 'none' || st === 'no' ? ' dim' : '');
+        d.innerHTML = `<summary><span class="nm">${nm.innerHTML}</span><span class="pv">${esc(txt) || '<span style="opacity:.6">쓴 글 없음</span>'}</span><span class="bd ${st}">${BD[st]}${txt ? ' · ' + txt.length + '자' : ''}</span></summary>`;
+        const inn = document.createElement('div'); inn.className = 'inner'; [...b.children].slice(1).forEach(c => inn.appendChild(c)); d.appendChild(inn);
+        b.replaceWith(d);
+      });
+      g.className = ''; g.parentNode.insertBefore(top, g);
+    }catch(e){ console.warn('항목별 보기', e); }
+  };
+  ACT.ivPick = el => { statItem = el.dataset.id; itemFilt = 'all'; renderStat(); };
+  ACT.ivAll = el => document.querySelectorAll('#statBody details.ivRow').forEach(d => { d.open = el.dataset.k === '1'; });
 })();
 </script>
 </body>
