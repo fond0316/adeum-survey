@@ -24267,6 +24267,30 @@ window._gAttDeal=function(){
   try{if(typeof refreshAll==="function")refreshAll();}catch(e){}
   alert("🎲 다시 나눴어요.\n"+msg);
 };
+/* [한 명 하나씩 다시 나누기 — 생성한 학생도 포함] 확정(최종 확정·점검기 확정)한 학생만 빼고 누를 때마다 다시 섞음
+   - 이미 만든 글은 그대로 · 고른 문구(selAttitudes)만 새로 나눔 · 첫 문장 기록(attUsed)은 비움(새 문구가 기준) → 다시 생성하면 새 문구로 써짐 */
+window._gAttDeal=function(){
+  if(typeof bulkRunning!=="undefined"&&bulkRunning)return;
+  function locked(s){try{if(s.result&&s.finalText!=null&&s.finalText===s.result)return true;var c=s.chkLock;if(c&&s.result&&String(c.text||"").replace(/\r\n?/g,"\n").trim()===String(s.result).replace(/\r\n?/g,"\n").trim())return true;}catch(e){}return false;}
+  var all=allStu().filter(function(o){return LB.indexOf(gradeOf(o.s))>=0&&!o.s.transfer;});
+  var tg=all.filter(function(o){return !locked(o.s);});
+  var nGen=tg.filter(function(o){return !!o.s.result;}).length,nLock=all.length-tg.length;
+  if(!tg.length){alert("다시 나눌 최상·상 학생이 없어요. (확정한 학생 "+nLock+"명은 그대로 둬요)");return;}
+  var cnt={};LB.forEach(function(l){cnt[l]=tg.filter(function(o){return gradeOf(o.s)===l;}).length;});
+  if(!confirm("최상 "+cnt["최상"]+"명 · 상 "+cnt["상"]+"명에게 태도 문구를 한 명에 하나씩 다시 나눌까요?\n"
+    +"· 이 중 이미 생성한 학생 "+nGen+"명도 포함 (만든 글은 그대로, 고른 문구만 바뀌어요 → 다시 생성하면 새 문구로 써져요)\n"
+    +"· 확정한 학생 "+nLock+"명은 그대로 둬요"))return;
+  tg.forEach(function(o){var inp=o.s.input;if(!inp)return;var l=gradeOf(o.s);
+    inp.selAttitudes=(inp.selAttitudes||[]).filter(function(k){return k==="__direct__"||String(k).split("-")[0]!==l;});
+    if(o.s.attUsed&&String(o.s.attUsed).split("-")[0]===l)delete o.s.attUsed;});
+  for(var j=tg.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=tg[j];tg[j]=tg[r];tg[r]=t;}
+  tg.forEach(function(o){one(o.s,gradeOf(o.s));});
+  try{saveClassData();}catch(e){}syncOpen();
+  var msg=LB.map(function(l){var g=grp(l),n=cnt[l],u=usage(l,null),dup=0;Object.keys(u).forEach(function(k){if(u[k]>1)dup+=u[k]-1;});return l+" "+n+"명 / 문구 "+(g?g.items.length:0)+"개 — 겹침 "+dup;}).join("\n");
+  try{if(typeof refreshAll==="function")refreshAll();}catch(e){}
+  alert("🎲 다시 나눴어요. (누를 때마다 새로 섞여요)\n"+msg+(nGen?"\n\n이미 생성한 "+nGen+"명은 글이 그대로예요. 새 문구로 쓰려면 다시 생성해 주세요.":""));
+};
+setInterval(function(){var b=document.getElementById("g-att-deal");if(b&&!b._t2){b._t2=1;b.title="이 과목 모든 반을 합쳐 최상·상 학생에게 태도 문구를 하나씩 겹치지 않게 나눠요. 누를 때마다 새로 섞고, 생성한 학생도 포함해요(확정한 학생만 그대로).";}},1000);
 function btn(){var box=document.getElementById("g-gg-board");if(!box)return;
   box.querySelectorAll("div").forEach(function(d){if(d.children.length===0&&d.textContent.indexOf("세부 태도는 그 등급 목록에서 2~3개 랜덤")>=0)d.textContent=d.textContent.replace("세부 태도는 그 등급 목록에서 2~3개 랜덤","세부 태도는 최상·상 1개(모든 반 합쳐 겹치지 않게) · 중 이하 2~3개 랜덤");});
   if(box.querySelector("#g-att-deal"))return;
