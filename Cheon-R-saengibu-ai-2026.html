@@ -23065,6 +23065,8 @@ function run(){
       /* 다른 학생 고유 내용: 그 학생에게만 있는 책·키워드(흔한 수학 말 제외)가 이 글에 2개 이상, 또는 고유 책 제목 */
       var foreign=null;
       all.forEach(function(x){if(foreign||x===o)return;
+        /* 2026-12-22 보완 (아듬샘): 책 제목과 탐구주제가 똑같은 학생끼리는 글이 비슷한 게 정상 → 섞임으로 보지 않음 */
+        if(x.core&&x.core===o.core&&norm(x.topic).length>=2&&norm(x.topic)===norm(o.topic))return;
         var xb=x.core.length>=4&&x.core!==o.core&&bc[x.core]===1&&o.txt.indexOf(x.core)>=0;
         var xk=x.kw.filter(function(k){var n=norm(k);return kc[n]===1&&n.length>=2&&!COMMON.test(n)&&o.kw.map(norm).indexOf(n)<0&&o.txt.indexOf(n)>=0;});
         if(xb||xk.length>=2)foreign={x:x,why:(xb?"책 「"+x.book+"」":"")+(xk.length?(xb?" · ":"")+"키워드 "+xk.slice(0,3).join(", "):"")};});
@@ -24989,6 +24991,15 @@ function pickFor(s){
   var ks=PRES.map(function(_,i){return i;});for(var j=ks.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=ks[j];ks[j]=ks[r];ks[r]=t;}
   ks.sort(function(a,b){return (u[a]||0)-(u[b]||0);});s.presUsed=ks[0];try{saveClassData();}catch(e){}return ks[0];
 }
+/* [횟수별 문구] 2회/3회↑에 맞는 문구만 고름: 새 문구 목록(window._gPresTier: 2=정확히 2회용 · 3=3회 이상용 · 없음=공통) */
+function pickFor(s){
+  if(s.presUsed!=null&&PRES[s.presUsed])return s.presUsed;
+  var n=cnt(s),T=window._gPresTier||{};
+  var u={},av=sem1Used(s);if(av!=null)u[av]=999;allStu().forEach(function(o){if(o!==s&&o.presUsed!=null)u[o.presUsed]=(u[o.presUsed]||0)+1;});
+  var all=PRES.map(function(_,i){return i;}),ks=all.filter(function(i){var t=T[i]||0;return !t||(n>=3?t===3:t===2);});if(!ks.length)ks=all;
+  for(var j=ks.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=ks[j];ks[j]=ks[r];ks[r]=t;}
+  ks.sort(function(a,b){return (u[a]||0)-(u[b]||0);});s.presUsed=ks[0];try{saveClassData();}catch(e){}return ks[0];
+}
 function nbF(){return function(x){x=String(x||"");try{if(x.indexOf("[[")>=0&&typeof buildReadingFixedSentence==="function")x=x.replace(/\[\[독서탐구고정문장\]\]/g,buildReadingFixedSentence()||"");}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;};}
 var DUP=/두려움\s*(이\s*)?없|두려워하지\s*않|주저함\s*(이\s*)?없|망설임\s*(이\s*)?없/;
 var READ=/\[\[독서|독서|읽고|보고서를\s*작성/;
@@ -25060,6 +25071,13 @@ function usage(s){var u={};allStu().forEach(function(o){if(o!==s&&o.presUsed!=nu
 function pick(s){var L=P();if(s.presUsed!=null&&L[s.presUsed])return s.presUsed;
   var u=usage(s),av=sem1Used(s);if(av!=null)u[av]=999;
   var ks=L.map(function(_,i){return i;});for(var j=ks.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=ks[j];ks[j]=ks[r];ks[r]=t;}
+  ks.sort(function(a,b){return (u[a]||0)-(u[b]||0);});if(!ks.length)return null;s.presUsed=ks[0];if(!window._tabFrozen){try{saveClassData();}catch(e){}}return ks[0];}
+/* [횟수별 문구] 지금 학생의 발표 횟수(2회/3회↑)에 맞는 문구만 고름 */
+function pick(s){var L=P();if(s.presUsed!=null&&L[s.presUsed])return s.presUsed;
+  var u=usage(s),av=sem1Used(s);if(av!=null)u[av]=999;
+  var n=cntNow(),T=window._gPresTier||{};
+  var all=L.map(function(_,i){return i;}),ks=all.filter(function(i){var t=T[i]||0;return !t||(n>=3?t===3:t===2);});if(!ks.length)ks=all;
+  for(var j=ks.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=ks[j];ks[j]=ks[r];ks[r]=t;}
   ks.sort(function(a,b){return (u[a]||0)-(u[b]||0);});if(!ks.length)return null;s.presUsed=ks[0];if(!window._tabFrozen){try{saveClassData();}catch(e){}}return ks[0];}
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function state(){
@@ -25979,6 +25997,39 @@ window._gStarVocab={slots:SLOTS,pick:pickWords,enrich:enrichStar};
     window._gAttFirst=function(out,g){var r=o.apply(this,arguments);return dedupe(r,g);};
     window._gAttFirst._dd=1;
   }
+})();
+</script>
+<script>
+/* ══ [발표 2회↑ 문구 늘리기 · 2회/3회↑ 나누기] (추가 모듈) ──────────────────────────────
+   - 문구 18개 → 52개: 새 34개(정확히 2회용 24 · 3회 이상용 10)를 19~52번으로 뒤에 붙임 (기존 번호·학생 기록은 그대로)
+   - 자동 배정은 학생의 발표 횟수에 맞는 문구만: 2회 학생 → 2회용+공통, 3회 이상 → 3회용+공통
+   - 기존 18개 중 '여러 차례·거듭·꾸준히'처럼 횟수가 쌓인 표현은 3회↑용, 나머지 4개(1·4·10·17번)는 공통
+   - [바꾸기] 목록에 '2회용/3회↑용/공통' 표시 · 지금 학생 횟수와 안 맞는 것은 옅게(직접 고르는 건 그대로 가능) ══ */
+(function(){
+  var P=window._gPres&&window._gPres.list;if(!P||P._gMore)return;
+  var NEW=["주어진 조건이 많은 고난도 문항을 하나씩 정리해 가며 해결하고, 발표에서 각 조건이 풀이의 어느 단계에 쓰였는지 짚어 주어 논리의 흐름을 분명히 드러냄", "풀이 도중 계산이 막혔던 부분을 숨기지 않고 발표 내용에 포함하여, 어떤 생각의 전환으로 고난도 문항의 다음 단계에 나아갔는지 급우들에게 차분히 들려줌", "심화 문항을 풀어 발표하는 자리에서 급우가 이해하지 못한 단계를 묻자, 식의 의미를 말로 바꾸어 다시 설명하며 질문한 내용에 맞게 답하는 세심함을 보임", "자신의 풀이에 대한 급우의 지적을 열린 자세로 받아들이고 논리가 비어 있던 부분을 보완하여, 고난도 문항의 풀이를 더욱 타당한 형태로 다듬어 냄", "하나의 고난도 문항을 서로 다른 두 가지 방법으로 풀어 급우들 앞에 소개하고, 각 방법의 장단점을 비교하며 상황에 맞는 풀이를 고르는 안목을 드러냄", "칠판에 식과 그림을 나란히 배치하여 고난도 문항의 풀이를 한눈에 볼 수 있게 정리하고, 핵심이 되는 줄을 강조하며 설명하는 짜임새 있는 판서 능력을 보여 줌", "복잡한 문항을 작은 물음 여러 개로 나누어 해결한 다음, 발표에서도 같은 순서로 설명을 이어 가 급우들이 풀이의 뼈대를 쉽게 파악하도록 배려함", "발표를 마친 뒤 풀이에 쓰인 핵심 개념과 주의할 점을 짧게 간추려 덧붙임으로써, 고난도 문항 하나를 푸는 데 그치지 않고 배운 내용까지 정리하는 꼼꼼함을 보임", "쉽게 풀리지 않는 문항을 골라 스스로 답을 찾아보려는 도전 의식이 있으며, 고민 끝에 얻은 풀이를 학급 앞에서 발표한 경험을 통해 자신감을 키움", "문제를 읽고 처음 떠올린 생각이 무엇이었는지부터 이야기를 시작하여, 고난도 문항에서 풀이의 출발점을 찾는 요령을 급우들에게 구체적으로 안내함", "공식을 그대로 적용하기보다 왜 그 공식을 쓸 수 있는지 근거를 먼저 밝히는 방식으로 고난도 문항의 풀이를 발표하여, 원리를 중시하는 학습 태도를 드러냄", "식만으로 이해하기 어려운 고난도 문항을 그림으로 나타내어 접근하고, 이를 발표에 활용하여 문제 상황을 눈으로 확인할 수 있게 전달하는 표현력이 돋보임", "수업에서 배운 여러 개념을 연결해야 풀리는 문항에 도전하여 해답을 얻고, 어떤 개념이 어떻게 이어지는지 급우 앞에서 설명하며 통합적으로 사고하는 힘을 보임", "구한 답이 문제의 조건에 맞는지 되짚어 확인하는 과정까지 발표에 담아, 고난도 문항일수록 검토가 중요하다는 점을 자신의 풀이로 직접 보여 줌", "급우들이 실수하기 쉬운 대목을 미리 예상하여 설명에 반영하는 등, 듣는 사람의 입장을 고려하며 고난도 문항의 해결 과정을 친절하게 발표함", "정확한 수학 용어와 기호를 사용하여 고난도 문항의 풀이를 발표하였으며, 표현 하나하나를 신중히 골라 쓰는 모습에서 의사소통의 엄밀함이 엿보임", "발표에 앞서 설명할 순서와 말할 내용을 꼼꼼히 준비하여, 까다로운 문항의 풀이를 정해진 시간 안에 군더더기 없이 전달하는 책임감 있는 태도를 갖춤", "두 차례의 문제 발표에서 심화 문항을 맡아 풀이의 핵심 발상을 소개하고, 그 발상에 이르게 된 이유를 덧붙여 급우들의 공감을 이끌어 냄", "고난도 문항의 풀이를 두 차례 발표하면서 처음 세운 계획이 통하지 않았던 까닭을 분석해 제시하고, 시행착오에서 배운 점을 자신의 언어로 풀어냄", "두 번의 풀이 발표를 거치며 설명의 속도와 순서를 스스로 점검하고 보완하여, 난도 높은 내용을 듣는 이의 눈높이에 맞추어 전하는 능력이 향상됨", "길고 복잡한 계산을 줄일 방법을 궁리한 끝에 얻은 간결한 풀이를 두 차례의 발표에서 선보이며, 고난도 문항을 효율적으로 해결하려는 탐구심을 나타냄", "해설에 기대지 않고 자신의 힘으로 푼 고난도 문항을 두 번 발표하였으며, 답보다 생각의 흐름을 전하는 데 무게를 두어 풀이에 담긴 고민을 잘 보여 줌", "설명 중간에 급우들에게 다음 단계를 물으며 함께 생각할 시간을 주는 방식으로 고난도 문항을 두 차례 발표하여, 서로 배우는 분위기를 만드는 데 기여함", "조건을 바꾸면 결과가 어떻게 달라지는지 궁금해하며 고난도 문항을 깊이 살피고, 두 번의 발표 기회를 살려 자신이 찾은 내용을 학급에 소개함", "고난도 문항의 풀이를 여러 차례 발표하는 동안 문제마다 알맞은 전략을 택한 이유를 분명히 밝혔으며, 축적된 경험으로 문제를 보는 시야가 한층 넓어짐", "세 번 이상 학급 앞에 서서 어려운 문항의 해결 과정을 설명하였으며, 매 발표마다 새로운 문제를 골라 자신의 한계를 넓혀 가려는 도전 의식을 드러냄", "풀이 발표를 거듭할수록 급우들이 궁금해할 부분을 먼저 헤아려 설명하게 되었고, 예상 밖의 질문에도 차분히 생각을 정리하여 답하는 여유를 갖춤", "고난도 문항을 발표할 때 매번 가장 고민했던 대목을 따로 짚어 주어, 비슷한 어려움을 겪는 급우들이 풀이의 고비를 넘는 데 실질적인 도움을 줌", "정해진 풀이에 머무르지 않고 색다른 접근을 찾아 반복해서 발표하였으며, 한 문항을 여러 각도에서 바라보는 즐거움을 급우들과 폭넓게 나눔", "시간이 오래 걸리는 심화 문항도 포기하지 않고 풀어 발표자로 꾸준히 자원하였으며, 끈기 있게 얻은 결과를 학급의 배움으로 돌려주는 성실함이 돋보임", "발표 횟수가 늘어남에 따라 판서의 구성과 설명의 짜임이 눈에 띄게 정돈되었고, 복잡한 고난도 문항의 풀이도 핵심을 중심으로 명료하게 전개함", "고난도 문항의 풀이를 잇따라 발표하며 급우들의 다른 의견을 적극적으로 받아들였고, 토론에서 드러난 허점을 보완해 다음 발표에 반영하는 성장을 보임", "어려운 문항을 맡아 여러 번 발표하면서도 풀이 단계마다 까닭을 빠뜨리지 않고 덧붙여, 결과보다 과정을 중시하는 자세를 한결같이 유지함", "계속된 문제 발표를 통해 고난도 문항에서 자주 쓰이는 발상을 스스로 분류하고 정리하였으며, 이를 새로운 문항 풀이에 활용하는 응용력까지 갖춤"];
+  if(P.length===18){NEW.forEach(function(x){P.push(x);});}
+  P._gMore=1;
+  var T={};
+  [1,2,4,5,6,7,8,10,11,12,13,14,15,17].forEach(function(i){T[i]=3;});   /* 기존 18개 중 3회↑용 (0부터 센 번호) */
+  for(var i=18;i<42;i++)T[i]=2;                                          /* 새 A 24개 = 2회용 */
+  for(var j=42;j<52;j++)T[j]=3;                                          /* 새 B 10개 = 3회↑용 */
+  window._gPresTier=T;
+  function nNow(){try{var a=(classActs.acts||[]).find(function(x){return x&&x.type==="problem";});var c=String(a&&a.content||"");var m=/\[발표 횟수:\s*총\s*(\d+)회/.exec(c);if(m)return +m[1];var h=/\[발표 문항\]\s*([\s\S]*?)(?=\n\s*\[(?:발표 내용|준비 과정|느낀점)\]|$)/.exec(c);return h?h[1].split(/\n|;|；/).map(function(x){return x.trim();}).filter(function(x){return x.length>=2;}).length:0;}catch(e){return 0;}}
+  setInterval(function(){try{
+    var box=document.getElementById("g-pres-box");if(!box)return;
+    var n=nNow();
+    box.querySelectorAll("[data-k]").forEach(function(el){
+      var k=+el.getAttribute("data-k"),t=T[k]||0;
+      if(el.getAttribute("data-tier")===String(n))return;el.setAttribute("data-tier",String(n));
+      var old=el.querySelector(".pres-tier");if(old)old.remove();
+      var sp=document.createElement("span");sp.className="pres-tier";
+      sp.textContent=t===2?"2회용":t===3?"3회↑용":"공통";
+      sp.style.cssText="flex-shrink:0;align-self:flex-start;font-size:9.5px;font-weight:700;border-radius:10px;padding:1px 6px;white-space:nowrap;"+(t===2?"color:#1d4ed8;background:#DBEAFE;":t===3?"color:#9a3412;background:#FFEDD5;":"color:#6b7280;background:#F3F4F6;");
+      el.insertBefore(sp,el.children[1]||null);
+      var ok=!t||(n>=3?t===3:t===2);el.style.opacity=ok?"":"0.45";
+    });
+  }catch(e){}},500);
 })();
 </script>
 </body>
