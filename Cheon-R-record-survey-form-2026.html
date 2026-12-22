@@ -2665,13 +2665,22 @@ let noticeSettings = {
 // 제출 기한(YYYY-MM-DD): 그날 밤 12시까지 제출 가능, 다음 날부터 자동 마감 (한국 시간 기준)
 function noticeTodayKST() { return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); }
 function noticeIsClosed(s) {
+  if (s && !s.closed && /^\d{4}-\d{2}-\d{2}$/.test(s.due || '') && /^\d{2}:\d{2}$/.test(s.dueTime || '')) {
+    // 시각까지 정했으면: 그 시각(한국 시간) 분이 지나면 마감 (시각이 비어 있으면 아래 기존 방식 = 그날 밤 12시까지)
+    const now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 16);
+    return now > s.due + ' ' + s.dueTime;
+  }
   return !!(s && (s.closed || (/^\d{4}-\d{2}-\d{2}$/.test(s.due || '') && noticeTodayKST() > s.due)));
+}
+function noticeDueTimeLabel(s) {
+  const m = /^(\d{2}):(\d{2})$/.exec((s && s.dueTime) || '');
+  return m ? Number(m[1]) + '시' + (m[2] !== '00' ? ' ' + Number(m[2]) + '분' : '') : '';
 }
 function noticeDueLabel(due) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due || '');
   return m ? (Number(m[2]) + '월 ' + Number(m[3]) + '일') : '';
 }
-function noticeClearDue(cat) { const el = document.getElementById('noticeDue-' + cat); if (el) el.value = ''; }
+function noticeClearDue(cat) { const el = document.getElementById('noticeDue-' + cat); if (el) el.value = ''; const tm = document.getElementById('noticeDueTime-' + cat); if (tm) tm.value = ''; }
 
 // **텍스트** → 굵게, [[c:red]]텍스트[[/c]] → 빨강, [[c:blue]]텍스트[[/c]] → 파랑
 // (HTML 이스케이프 먼저 처리 후 변환, XSS 방지)
@@ -2747,7 +2756,7 @@ function applyNoticeSettings() {
     const noticeEl = document.getElementById('catnotice-' + cat);
     if (noticeEl) {
       const hasNotice = !!(s.notice && s.notice.trim());
-      const dueLine = (dueTxt && !isClosed) ? '⏰ 제출 기한: ' + dueTxt + ' 밤 12시까지' : '';
+      const dueLine = (dueTxt && !isClosed) ? '⏰ 제출 기한: ' + dueTxt + ' ' + (noticeDueTimeLabel(s) ? (/^(\d{2})/.exec(s.dueTime)[1] >= '12' ? '오후 ' : '오전 ') + noticeDueTimeLabel(s).replace(/^(\d+)/, m => (Number(m) > 12 ? Number(m) - 12 : m)) + '까지' : '밤 12시까지') : '';
       if (hasNotice || dueLine) {
         const text = (hasNotice ? '📢 ' + s.notice.trim() : '') + (hasNotice && dueLine ? '\n' : '') + dueLine;
         noticeEl.innerHTML = noticeMarkupToHtml(text);
@@ -2778,8 +2787,10 @@ function applyNoticeSettings() {
     if (toggleEl) toggleEl.checked = !!s.closed;
     if (textEl && document.activeElement !== textEl) textEl.value = s.notice || '';
     if (dueEl && document.activeElement !== dueEl) dueEl.value = s.due || '';
+    const dueTimeEl = document.getElementById('noticeDueTime-' + cat);
+    if (dueTimeEl && document.activeElement !== dueTimeEl) dueTimeEl.value = s.dueTime || '';
     if (statusEl) {
-      statusEl.textContent = s.closed ? '🔒 마감됨' : isClosed ? '🔒 마감됨 (기한 지남)' : dueTxt ? '✅ 제출 중 · ' + dueTxt + '까지' : '✅ 제출 중';
+      statusEl.textContent = s.closed ? '🔒 마감됨' : isClosed ? '🔒 마감됨 (기한 지남)' : dueTxt ? '✅ 제출 중 · ' + dueTxt + (noticeDueTimeLabel(s) ? ' ' + noticeDueTimeLabel(s) : '') + '까지' : '✅ 제출 중';
       statusEl.style.color = isClosed ? '#DC2626' : '#059669';
     }
   });
@@ -2794,6 +2805,7 @@ function saveNoticeSettingsUI() {
       closed: !!document.getElementById('noticeClose-' + cat)?.checked,
       notice: (document.getElementById('noticeText-' + cat)?.value || '').trim(),
       due:    (document.getElementById('noticeDue-' + cat)?.value || '').trim(),
+      dueTime: (document.getElementById('noticeDueTime-' + cat)?.value || '').trim(),
     };
   });
 
@@ -6434,7 +6446,7 @@ function svPrint() {
       </div>
       <div class="notice-toolbar"><button type="button" class="notice-bold-btn" onclick="wrapNoticeMark('hakgup','bold')"><b>B</b> 굵게</button><button type="button" class="notice-color-btn notice-color-red" onclick="wrapNoticeMark('hakgup','red')">빨강</button><button type="button" class="notice-color-btn notice-color-blue" onclick="wrapNoticeMark('hakgup','blue')">파랑</button></div>
       <textarea id="noticeText-hakgup" placeholder="예: 자율활동은 6/20(금)까지 제출해주세요"></textarea>
-      <div class="notice-due"><label>⏰ 제출 기한 <input type="date" id="noticeDue-hakgup"></label><button type="button" class="notice-bold-btn" onclick="noticeClearDue('hakgup')">기한 지우기</button><span class="notice-hint" style="margin:0;">정한 날 밤 12시까지 제출 가능 · 다음 날부터 자동 마감</span></div>
+      <div class="notice-due"><label>⏰ 제출 기한 <input type="date" id="noticeDue-hakgup"> <input type="time" id="noticeDueTime-hakgup" title="비워 두면 그날 밤 12시까지" style="padding:7px 10px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:12.5px;"></label><button type="button" class="notice-bold-btn" onclick="noticeClearDue('hakgup')">기한 지우기</button><span class="notice-hint" style="margin:0;">시각을 비우면 정한 날 밤 12시까지 · 시각을 고르면 그 시각까지 제출 가능 (한국 시간)</span></div>
       <div class="notice-hint">💡 굵게 하고 싶은 부분을 드래그하고 <b>B 굵게</b> 버튼을 누르세요</div>
     </div>
 
@@ -6451,7 +6463,7 @@ function svPrint() {
       </div>
       <div class="notice-toolbar"><button type="button" class="notice-bold-btn" onclick="wrapNoticeMark('math','bold')"><b>B</b> 굵게</button><button type="button" class="notice-color-btn notice-color-red" onclick="wrapNoticeMark('math','red')">빨강</button><button type="button" class="notice-color-btn notice-color-blue" onclick="wrapNoticeMark('math','blue')">파랑</button></div>
       <textarea id="noticeText-math" placeholder="예: 수학 세특은 이번 주까지만 받아요"></textarea>
-      <div class="notice-due"><label>⏰ 제출 기한 <input type="date" id="noticeDue-math"></label><button type="button" class="notice-bold-btn" onclick="noticeClearDue('math')">기한 지우기</button><span class="notice-hint" style="margin:0;">정한 날 밤 12시까지 제출 가능 · 다음 날부터 자동 마감</span></div>
+      <div class="notice-due"><label>⏰ 제출 기한 <input type="date" id="noticeDue-math"> <input type="time" id="noticeDueTime-math" title="비워 두면 그날 밤 12시까지" style="padding:7px 10px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:12.5px;"></label><button type="button" class="notice-bold-btn" onclick="noticeClearDue('math')">기한 지우기</button><span class="notice-hint" style="margin:0;">시각을 비우면 정한 날 밤 12시까지 · 시각을 고르면 그 시각까지 제출 가능 (한국 시간)</span></div>
       <div class="notice-hint">💡 굵게 하고 싶은 부분을 드래그하고 <b>B 굵게</b> 버튼을 누르세요</div>
     </div>
 
@@ -6468,7 +6480,7 @@ function svPrint() {
       </div>
       <div class="notice-toolbar"><button type="button" class="notice-bold-btn" onclick="wrapNoticeMark('club','bold')"><b>B</b> 굵게</button><button type="button" class="notice-color-btn notice-color-red" onclick="wrapNoticeMark('club','red')">빨강</button><button type="button" class="notice-color-btn notice-color-blue" onclick="wrapNoticeMark('club','blue')">파랑</button></div>
       <textarea id="noticeText-club" placeholder="예: 동아리 활동 3개 이상 선택해서 작성해주세요"></textarea>
-      <div class="notice-due"><label>⏰ 제출 기한 <input type="date" id="noticeDue-club"></label><button type="button" class="notice-bold-btn" onclick="noticeClearDue('club')">기한 지우기</button><span class="notice-hint" style="margin:0;">정한 날 밤 12시까지 제출 가능 · 다음 날부터 자동 마감</span></div>
+      <div class="notice-due"><label>⏰ 제출 기한 <input type="date" id="noticeDue-club"> <input type="time" id="noticeDueTime-club" title="비워 두면 그날 밤 12시까지" style="padding:7px 10px;border:1.5px solid var(--gray-200);border-radius:var(--radius-sm);font-size:12.5px;"></label><button type="button" class="notice-bold-btn" onclick="noticeClearDue('club')">기한 지우기</button><span class="notice-hint" style="margin:0;">시각을 비우면 정한 날 밤 12시까지 · 시각을 고르면 그 시각까지 제출 가능 (한국 시간)</span></div>
       <div class="notice-hint">💡 굵게 하고 싶은 부분을 드래그하고 <b>B 굵게</b> 버튼을 누르세요</div>
     </div>
 
