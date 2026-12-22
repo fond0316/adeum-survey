@@ -26032,5 +26032,94 @@ window._gStarVocab={slots:SLOTS,pick:pickWords,enrich:enrichStar};
   }catch(e){}},500);
 })();
 </script>
+<script>
+/* ══ [담임 최종 확정 — 작성 화면에서도 + 점검기 확정 표시] (추가 모듈 · 기존 코드 수정 없음 · 교과·동아리 '작성 화면 최종 확정'과 같은 방식)
+   - 담임(자율·진로·행발) 결과 버튼 줄 맨 앞 + 수정 팝업의 ✓ 저장 옆에 '최종 확정' 체크 (그 탭만)
+   - 현황 표의 담임 '최종 확정'과 같은 값(s.finalT[탭]) — 어디서 체크해도 현황에 🔒 확정으로 보임, 점검기로 보내는 것도 같은 값
+   - 체크할 때 아직 저장 안 한 수정본이 있으면 그 글을 먼저 저장한 뒤 확정 · 글이 바뀌면 기존 규칙대로 확정이 풀림
+   - 점검기에서 확정해서 넘어온 글(chkLock)이면 현황 표 칸에 '🔒점검기' 표시 (결과 제목 옆 배지는 기존 [점검기 확정 표시]가 담당) ══ */
+(function(){
+"use strict";
+function stu(){try{return dStudents[dSelStu];}catch(e){return null;}}
+function isFin(s,t){return !!(s&&s.results&&s.results[t]&&s.finalT&&s.finalT[t]!=null&&s.finalT[t]===s.results[t]);}
+function norm(x){return String(x==null?"":x).replace(/\r\n?/g,"\n").trim();}
+function isLk(s,t){try{var c=s&&s.chkLock&&s.chkLock[t];return !!(c&&s.results&&s.results[t]&&norm(c.text)===norm(s.results[t]));}catch(e){return false;}}
+function setFinal(on){
+  var s=stu(),tab=dActiveTab;if(!s)return;
+  if(on){
+    var t=(typeof dResult==="string")?dResult:"";
+    if(!t&&!(s.results&&s.results[tab])){alert("확정할 세특이 없어요. 먼저 생성해 주세요.");sync();return;}
+    if(t&&t!==(s.results&&s.results[tab])){
+      s.history=s.history||{};s.history[tab]=s.history[tab]||[];
+      s.history[tab].unshift({text:t,time:new Date().toLocaleTimeString()});if(s.history[tab].length>5)s.history[tab]=s.history[tab].slice(0,5);
+      s.results=s.results||{};s.results[tab]=t;s.done=s.done||{};s.done[tab]=true;
+    }
+    s.finalT=s.finalT||{};s.finalT[tab]=s.results[tab];
+  }else{if(s.finalT)delete s.finalT[tab];}
+  try{dSaveStudents();}catch(e){}
+  try{dRenderStatusTable();}catch(e){}
+  try{if(typeof dRenderHeader==="function")dRenderHeader();}catch(e){}
+  sync();
+}
+function mk(id){
+  var lab=document.createElement("label");lab.id=id;lab.className="d-final-w";
+  lab.title="이 글을 나이스에 올릴 최종본으로 표시해요 (현황 표에도 🔒 확정으로 보이고, 점검기로 보낼 때 확정으로 넘어가요). 고쳐서 저장하면 확정이 풀려요.";
+  lab.innerHTML='<input type="checkbox" style="width:15px;height:15px;accent-color:#7c3aed;margin:0;"/> 최종 확정';
+  lab.querySelector("input").onchange=function(){setFinal(this.checked);};
+  return lab;
+}
+function paint(lab,on){
+  if(!lab)return;var i=lab.querySelector("input");if(i&&i.checked!==on)i.checked=on;
+  lab.style.cssText="display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:32px;padding:0 10px;border-radius:7px;border:1px solid "+(on?"#8B5CF6":"#ddd6fe")+";background:"+(on?"#EDE9FE":"#fff")+";color:#6D28D9;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;";
+}
+function lkMark(){
+  var tb=document.getElementById("d-status-tbody");if(!tb)return;
+  Array.prototype.slice.call(tb.querySelectorAll("tr")).forEach(function(tr){
+    var m=/dGoToWriteFromStatus\((\d+)\)/.exec(tr.innerHTML);if(!m)return;
+    var s=dStudents[Number(m[1])];if(!s)return;
+    ["자율","진로","행발"].forEach(function(t,j){
+      var td=tr.children[2+j];if(!td)return;var ex=td.querySelector(".d-lk-mark"),on=isLk(s,t);
+      if(on&&!ex){var sp=document.createElement("span");sp.className="d-lk-mark";sp.title="점검기에서 확정해서 넘어온 글이에요 (고치면 사라져요)";sp.textContent=" 🔒점검기";sp.style.cssText="font-size:10px;font-weight:700;color:#166534;white-space:nowrap;";td.appendChild(sp);}
+      else if(!on&&ex)ex.remove();
+    });
+  });
+}
+function sync(){
+  var s=stu(),tab=dActiveTab,t=(typeof dResult==="string")?dResult:"";
+  var on=isFin(s,tab)&&(!t||t===(s.results&&s.results[tab]));
+  var row=document.getElementById("d-result-btns");
+  if(row&&!document.getElementById("d-final-w-a"))row.insertBefore(mk("d-final-w-a"),row.firstChild);
+  paint(document.getElementById("d-final-w-a"),on);
+  var sv=document.querySelector('#d-result-modal button[onclick="dSavePopupResult()"]');
+  if(sv&&!document.getElementById("d-final-w-c"))sv.parentNode.insertBefore(mk("d-final-w-c"),sv);
+  paint(document.getElementById("d-final-w-c"),on);
+  try{lkMark();}catch(e){}
+}
+setInterval(sync,700);
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",sync);else sync();
+window._dFinalSync=sync;
+})();
+</script>
+<script>
+/* ══ [담임 자율·진로 생성 프롬프트 보완 — mini 기준] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘 "점검·보완")
+   ① 진로: '1~2개 골라 서술' 줄 추가 + 진로목표 관통 문구에 '입력 근거 범위 안에서만' 단서 (희망진로 규칙과의 모순 해소)
+   ② 자율·진로: 길던 '자체 점검 6항목'을 핵심 3개로 줄여 프롬프트 맨 끝에 (mini는 끝 지시를 더 잘 따름) · 바이트는 기존 [AI로 줄이기] 버튼이 담당
+   - 행동발달 프롬프트는 그대로 ══ */
+(function(){
+"use strict";
+try{
+  var P=D_PROMPTS;
+  if(P["진로"]&&P["진로"].indexOf("1~2개를 골라")<0){
+    P["진로"]=P["진로"].replace("## 작성 원칙\n- [과정 중심]","## 작성 원칙\n- 입력된 진로활동 중 학생의 노력·변화가 가장 잘 드러나는 1~2개를 골라 구체적으로 서술할 것. 모든 활동을 일일이 나열하지 말 것\n- [과정 중심]")
+      .replace("글 전체를 관통해야 함. 단, ","글 전체를 관통해야 함(입력된 활동에 근거가 있는 범위 안에서만 연결하고, 근거가 약하면 억지로 잇지 말 것). 단, ");
+  }
+  var CHK=/\n## 출력 전 자체 점검[\s\S]*?⑥ 목표 바이트 범위를 지켰는가/;
+  var END="\n\n## 마지막 확인 [출력 직전에 내부에서만 확인하고, 확인 과정은 쓰지 말 것]\n- 모든 문장이 ~함·~임·~음으로 끝나고 과거형(-았-/-었-/-였-)이 없는가\n- 학생의 감정·생각(깨달음·느낌·뿌듯함)을 직접 쓰지 않고 교사가 관찰한 행동으로 썼는가\n- 입력에 없는 활동·수치·고유명사를 지어내지 않았는가";
+  ["자율","진로"].forEach(function(t){
+    if(P[t]&&P[t].indexOf("## 마지막 확인")<0&&CHK.test(P[t]))P[t]=P[t].replace(CHK,"")+END;
+  });
+}catch(e){try{console.warn("[담임 프롬프트 보완]",e);}catch(x){}}
+})();
+</script>
 </body>
 </html>
