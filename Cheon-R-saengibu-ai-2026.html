@@ -26121,5 +26121,74 @@ try{
 }catch(e){try{console.warn("[담임 프롬프트 보완]",e);}catch(x){}}
 })();
 </script>
+<script>
+/* ══ [담임 학생 목록: 확정 배지] (추가 모듈 · 기존 코드 수정 없음 · 교과 '학생 목록: 확정 점 보라'와 같은 방식)
+   - 지금 보는 탭(자율·진로·행발)의 글을 최종 확정한 학생은 이름 옆 초록·보라 점 대신 보라 '확정' 배지
+   - 확정은 아니지만 점검기에서 확정해서 넘어온 글이면 초록 '점검기' 배지
+   - 확정·탭이 바뀌면 목록을 바로 다시 그림 ══ */
+(function(){
+"use strict";
+function norm(x){return String(x==null?"":x).replace(/\r\n?/g,"\n").trim();}
+function fin(s,t){return !!(s&&s.results&&s.results[t]&&s.finalT&&s.finalT[t]!=null&&s.finalT[t]===s.results[t]);}
+function lk(s,t){try{var c=s&&s.chkLock&&s.chkLock[t];return !!(c&&s.results&&s.results[t]&&norm(c.text)===norm(s.results[t]));}catch(e){return false;}}
+var _r=window.dRenderStuList;
+if(typeof _r==="function")window.dRenderStuList=function(){
+  var r=_r.apply(this,arguments);
+  try{
+    var box=document.getElementById("d-stu-list");if(!box)return r;var t=dActiveTab;
+    Array.prototype.forEach.call(box.children,function(el){
+      var m=/dSwitchStu\((\d+)\)/.exec(el.getAttribute("onclick")||"");if(!m)return;var s=dStudents[Number(m[1])];if(!s)return;
+      var f=fin(s,t),l=!f&&lk(s,t);
+      if((f||l)&&!el.querySelector(".d-fin-mk")){
+        Array.prototype.forEach.call(el.querySelectorAll("div"),function(d){if(d.style.width==="6px"&&d.style.height==="6px")d.style.display="none";});
+        var k=document.createElement("span");k.className="d-fin-mk";
+        k.textContent=f?"확정":"점검기";k.title=f?"최종 확정":"점검기에서 확정해서 넘어온 글";
+        k.style.cssText=f?"font-size:10px;font-weight:700;color:#6D28D9;background:#EDE9FE;border:1px solid #C4B5FD;border-radius:8px;padding:0 5px;flex-shrink:0;line-height:15px;":"font-size:10px;font-weight:700;color:#166534;background:#ECFDF3;border:1px solid #A7E3BE;border-radius:8px;padding:0 5px;flex-shrink:0;line-height:15px;";
+        el.appendChild(k);
+      }
+    });
+  }catch(e){}
+  return r;
+};
+setInterval(function(){try{
+  var sig=dActiveTab+"|"+dStudents.slice(0,dCount).map(function(s){return fin(s,dActiveTab)?"f":lk(s,dActiveTab)?"l":"-";}).join("");
+  if(sig!==window._dListSig){var first=window._dListSig==null;window._dListSig=sig;if(!first)dRenderStuList();}
+}catch(e){}},700);
+})();
+</script>
+<script>
+/* ══ [담임 자율·진로: 자료 체크 처음엔 전부 해제] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘 "직접 체크한 것만 들어가게")
+   - 대상: 담임 자율·진로 탭의 학생 설문 자료 · 클래스스터디 · 활동 자체점검 · 누가기록 · 학급 활동 누적 기록 (행동발달은 그대로)
+   - 학생·탭을 바꾸면 처음 상태(전부 해제)로 돌아오고, 직접 체크한 것만 AI 생성에 들어감 ══ */
+(function(){
+"use strict";
+function on(){try{return dActiveTab==="자율"||dActiveTab==="진로";}catch(e){return false;}}
+function fillCsAc(){
+  if(!on())return;
+  try{if(typeof csItemsForCurrent==="function")csItemsForCurrent().forEach(function(it){if(csChecked[it.key]===undefined)csChecked[it.key]=false;});}catch(e){}
+  try{if(typeof acItemsForCurrent==="function")acItemsForCurrent().forEach(function(it){if(acChecked[it.key]===undefined)acChecked[it.key]=false;});}catch(e){}
+}
+function fillSurvey(){
+  if(!on())return;
+  try{
+    var fd=dGetSurveyStudent();if(!fd)return;
+    var k={"자율":"auto","진로":"career"}[dActiveTab];var items=(fd.items&&fd.items[k])?fd.items[k]:[];
+    if(!items.length&&fd.detail&&fd.detail[k])items=[1];
+    items.forEach(function(_,i){var key="d_"+k+"_"+i;if(dSurveyChecked[key]===undefined)dSurveyChecked[key]=false;});
+  }catch(e){}
+}
+["dRenderCsSection","dGetCsPromptBlock","dRenderAcSection","dGetAcPromptBlock","acCollectSources"].forEach(function(n){
+  var o=window[n];if(typeof o!=="function")return;
+  window[n]=function(){fillCsAc();return o.apply(this,arguments);};
+});
+var _sv=window.dRenderSurveySection;
+if(typeof _sv==="function")window.dRenderSurveySection=function(){fillSurvey();return _sv.apply(this,arguments);};
+var _ng=window.dNugaIsChecked;
+if(typeof _ng==="function")window.dNugaIsChecked=function(id,kind){
+  if(on()&&!Object.prototype.hasOwnProperty.call(dNugaChecked,id))return false;
+  return _ng.apply(this,arguments);
+};
+})();
+</script>
 </body>
 </html>
