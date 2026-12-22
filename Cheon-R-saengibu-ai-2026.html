@@ -25853,5 +25853,98 @@ window._gStarVocab={slots:SLOTS,pick:pickWords,enrich:enrichStar};
   }
 })();
 </script>
+<script>
+/* ══ [OpenAI 잔액 기준점] (추가 모듈) ──────────────────────────────
+   - 설정 > 비용 칸에서 '지금 OpenAI 잔액'을 한 번 입력(맞추기) → 그 뒤 앱이 쓴 비용을 빼서 '추정 남은 잔액'을 보여 줌
+   - 남은 잔액이 알림 기준($ 입력, 기본 1.00) 아래로 내려갈 때만 알려 줌 (한 번 접속에 한 번, 더 낮아지면 한 번 더)
+   - 잔액을 맞춰 두면 옛 '누적 사용액 경고 기준' 알림은 안 띄움 · 잔액을 안 맞춘 경우엔 '잔액이 아니에요' 설명이 붙은 알림으로 바뀜
+   - 키가 바뀌면 기준점은 무시 · OpenAI는 API 키로 잔액을 알려 주지 않아서 입력값 기준의 추정임 · 기록은 이 기기에만 저장 ══ */
+(function(){
+  var LK="adum_bal_base_v1",LT="adum_bal_warn_v1";
+  function rd(){try{var o=JSON.parse(localStorage.getItem(LK)||"null");return o&&typeof o==="object"?o:null;}catch(e){return null;}}
+  function wr(o){try{localStorage.setItem(LK,JSON.stringify(o));}catch(e){}}
+  function keyH(){try{return _hashApiKey(getApiKey());}catch(e){return "";}}
+  function base(){var b=rd();return b&&b.key===keyH()&&isFinite(b.bal)?b:null;}
+  function warnAt(){var v=parseFloat(localStorage.getItem(LT));return v>0?v:1;}
+  function left(b){return (b?b.bal-(+b.spent||0):null);}
+  function fmt(x){return "$"+x.toFixed(2);}
+  function stamp(t){var d=new Date(t),p=function(x){return String(x).padStart(2,"0");};return (d.getMonth()+1)+"/"+d.getDate()+" "+p(d.getHours())+":"+p(d.getMinutes());}
+
+  /* ① 쓴 비용 쌓기: 기존 trackApiCost를 감싸서 이번 호출 비용만 더함 */
+  var _t=window.trackApiCost;
+  if(typeof _t==="function"&&!_t._bal){
+    window.trackApiCost=function(){
+      var before=0;try{before=_costSession.totalUSD;}catch(e){}
+      var r=_t.apply(this,arguments);
+      try{var d=_costSession.totalUSD-before;var b=base();if(b&&d>0){b.spent=(+b.spent||0)+d;wr(b);}checkLow();paint();}catch(e){}
+      return r;};
+    window.trackApiCost._bal=1;
+  }
+
+  /* ② 알림 */
+  var shown=0;
+  function toast(html,bg){
+    var t=document.createElement("div");
+    t.style.cssText="position:fixed;top:60px;left:50%;transform:translateX(-50%);background:"+bg+";color:#fff;padding:14px 20px;border-radius:12px;font-size:13px;font-weight:700;z-index:99999;box-shadow:0 8px 32px rgba(0,0,0,.3);max-width:92vw;line-height:1.6;";
+    t.innerHTML=html;
+    var b=document.createElement("button");b.textContent="확인";b.style.cssText="margin-top:10px;display:block;width:100%;padding:7px;border:1px solid rgba(255,255,255,.4);border-radius:7px;background:rgba(255,255,255,.15);color:#fff;font-size:12px;cursor:pointer;font-weight:600;";
+    b.onclick=function(){t.remove();};t.appendChild(b);document.body.appendChild(t);
+    setTimeout(function(){if(t.parentNode)t.remove();},9000);
+  }
+  function checkLow(){
+    var b=base();if(!b)return;var l=left(b),w=warnAt();
+    var lv=l<=0?3:l<w/3?2:l<w?1:0;
+    if(lv>shown){shown=lv;
+      toast("💳 OpenAI 잔액이 얼마 안 남은 것 같아요<br/><span style='font-size:12px;font-weight:400;'>추정 남은 잔액 <strong>"+fmt(Math.max(l,0))+"</strong> (알림 기준 "+fmt(w)+" · 잔액을 맞춘 "+stamp(b.at)+" 이후 사용액으로 계산)<br/>platform.openai.com 에서 실제 잔액을 확인해 보세요. 충전했다면 설정에서 잔액을 다시 맞춰 주세요.</span>",lv>=2?"#7f1d1d":"#92400e");}
+  }
+  /* 옛 '누적 사용액 임계값' 알림: 잔액을 맞춰 둔 경우엔 안 띄움, 아니면 잔액이 아니라고 설명 */
+  var _w=window.showCostWarningToast,_p=window.showCostPreWarningToast,oldShown=0;
+  window.showCostWarningToast=function(){
+    if(base()||oldShown)return;oldShown=1;
+    var u=0;try{u=_costSession.totalUSD;}catch(e){}
+    toast("ℹ️ 앱이 계산한 누적 사용액 <strong>$"+u.toFixed(2)+"</strong>이 '경고 기준'을 넘었어요<br/><span style='font-size:12px;font-weight:400;'>이건 <strong>OpenAI 남은 잔액이 아니에요.</strong> 크레딧이 실제로 떨어지면 따로 알려 줘요.<br/>설정 ▸ 비용 ▸ '💵 잔액 맞추기'에서 지금 잔액을 입력하면 남은 잔액 기준으로 알려 드려요.</span>","#334155");
+  };
+  window.showCostPreWarningToast=function(){}; /* 90% 알림은 호출할 때마다 떠서 끔 */
+
+  /* ③ 상단 배지에 남은 잔액 붙이기 */
+  var _b=window.updateCostBadge;
+  function paint(){
+    var b=base();if(!b)return;var l=left(b),w=warnAt();
+    var col=l<w?["#dc2626","#fef2f2","#fca5a5"]:l<w*2?["#d97706","#fffbeb","#fde68a"]:["#16a34a","#f0fdf4","#86efac"];
+    var els=[].slice.call(document.querySelectorAll("#cost-badge,.cost-badge-el"));
+    els.forEach(function(e){
+      var base0=(e.textContent||"").split(" · 남음")[0];
+      e.textContent=base0+" · 남음 "+fmt(Math.max(l,0));e.style.color=col[0];e.style.background=col[1];e.style.borderColor=col[2];e.style.display="";
+      e.title="OpenAI 잔액을 맞춘 "+stamp(b.at)+" 이후의 앱 추정입니다 (실제 잔액은 platform.openai.com).";});
+  }
+  if(typeof _b==="function"&&!_b._bal){window.updateCostBadge=function(){var r=_b.apply(this,arguments);try{paint();}catch(e){}return r;};window.updateCostBadge._bal=1;}
+
+  /* ④ 설정 칸: 잔액 맞추기 */
+  function ui(){
+    var inp=document.getElementById("g-cost-budget");if(!inp||document.getElementById("g-bal-box"))return;
+    var card=inp.parentNode&&inp.parentNode.parentNode&&inp.parentNode.parentNode.parentNode;if(!card||!card.parentNode)return;
+    var box=document.createElement("div");box.id="g-bal-box";
+    box.style.cssText="background:#F0F7FF;border:1px solid #BFDBFE;border-radius:9px;padding:12px;margin-bottom:12px;";
+    box.innerHTML='<div style="font-size:11px;font-weight:700;color:#1e40af;margin-bottom:6px;">💵 OpenAI 잔액 맞추기 (추천)</div>'
+      +'<div style="font-size:11px;color:#475569;line-height:1.6;margin-bottom:8px;">platform.openai.com 의 <b>지금 잔액</b>을 입력하고 [맞추기]를 누르면, 앱이 이후 쓴 비용을 빼서 <b>남은 잔액</b>을 상단에 보여 줘요. 충전했을 때는 다시 맞춰 주세요.</div>'
+      +'<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;"><span style="font-size:12px;color:#374151;">$</span><input id="g-bal-in" type="number" min="0" step="0.01" placeholder="예: 3.82" style="flex:1;min-width:0;border:1px solid #cbd5e1;border-radius:7px;padding:6px 8px;font-size:12px;outline:none;"/><button id="g-bal-go" style="padding:7px 12px;border:none;border-radius:7px;background:#2563eb;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">맞추기</button></div>'
+      +'<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;"><span style="font-size:11px;color:#475569;">남은 잔액이</span><span style="font-size:12px;color:#374151;">$</span><input id="g-bal-warn" type="number" min="0.1" step="0.1" style="width:70px;border:1px solid #cbd5e1;border-radius:7px;padding:5px 7px;font-size:12px;outline:none;"/><span style="font-size:11px;color:#475569;">아래면 알려 주기</span></div>'
+      +'<div id="g-bal-now" style="font-size:12px;font-weight:700;color:#166534;"></div>';
+    card.parentNode.insertBefore(box,card);
+    var w=document.getElementById("g-bal-warn");w.value=warnAt();
+    w.onchange=function(){var v=parseFloat(w.value);if(v>0){try{localStorage.setItem(LT,String(v));}catch(e){}shown=0;}};
+    document.getElementById("g-bal-go").onclick=function(){
+      var v=parseFloat(document.getElementById("g-bal-in").value);
+      if(!(v>=0)){alert("지금 OpenAI 잔액을 숫자로 입력해 주세요. (예: 3.82)");return;}
+      wr({bal:v,spent:0,at:Date.now(),key:keyH()});shown=0;document.getElementById("g-bal-in").value="";show();paint();checkLow();
+    };
+    show();
+  }
+  function show(){var e=document.getElementById("g-bal-now");if(!e)return;var b=base();
+    e.textContent=b?("추정 남은 잔액 "+fmt(Math.max(left(b),0))+" · 맞춘 시각 "+stamp(b.at)):"아직 맞추지 않았어요 (입력하면 남은 잔액이 여기와 상단에 보여요)";}
+  ui();document.addEventListener("click",function(){setTimeout(function(){ui();show();},0);},true);
+  try{paint();}catch(e){}
+})();
+</script>
 </body>
 </html>
