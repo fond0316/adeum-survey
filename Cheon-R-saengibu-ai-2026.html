@@ -25946,5 +25946,40 @@ window._gStarVocab={slots:SLOTS,pick:pickWords,enrich:enrichStar};
   try{paint();}catch(e){}
 })();
 </script>
+<script>
+/* ══ [첫 문장 중복 제거] (추가 모듈) ──────────────────────────────
+   - 태도 대표 문구(첫 문장)를 넣은 뒤, 바로 뒤 문장이 첫 문장과 같은 뜻의 되풀이면(글자 두 자씩 겹침 55% 이상) 그 문장을 뺌
+   - 최상·상·중, 앞 3문장만 확인 · [[독서탐구고정문장]] 문장은 건드리지 않음 · 기존 함수는 감싸기만
+   - 콘솔: '[교과 mini] 첫 문장 되풀이 제거 · …' ══ */
+(function(){
+  function plain(t){return String(t||"").replace(/\*\*/g,"");}
+  function bg(t){var x=plain(t).replace(/[^가-힣A-Za-z0-9]/g,""),o={},n=0;for(var i=0;i<x.length-1;i++){var k=x.substr(i,2);if(!o[k]){o[k]=1;n++;}}return {m:o,n:n};}
+  function cover(a,b){ /* b의 글자쌍 중 a에 있는 비율 */
+    var A=bg(a),B=bg(b);if(!B.n)return 0;var c=0;Object.keys(B.m).forEach(function(k){if(A.m[k])c++;});return c/B.n;}
+  function dedupe(out,g){
+    try{
+      if(["최상","상","중"].indexOf(g)<0)return out;
+      if(typeof curName==="string"&&curName==="공통수학2")return out; /* 공통수학2는 첫 문장 대표 문구를 안 넣으므로 제외 */
+      var ss=String(out).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);
+      if(ss.length<3||ss[0].indexOf("[[")>=0)return out;
+      var dropped=[];
+      for(var i=1;i<Math.min(ss.length,3);i++){
+        if(ss[i].indexOf("[[")>=0)continue;
+        if(plain(ss[i]).replace(/\s/g,"").length<30)continue; /* 짧은 문장은 우연히 겹칠 수 있어 건너뜀 */
+        if(cover(ss[0],ss[i])>=0.55){dropped.push(ss[i]);ss.splice(i,1);i--;}
+      }
+      if(!dropped.length)return out;
+      try{console.log("[교과 mini] 첫 문장 되풀이 제거 · "+dropped.join(" / "));}catch(e){}
+      return ss.join(" ");
+    }catch(e){return out;}
+  }
+  window._gAttDedupe=dedupe;
+  var o=window._gAttFirst;
+  if(typeof o==="function"&&!o._dd){
+    window._gAttFirst=function(out,g){var r=o.apply(this,arguments);return dedupe(r,g);};
+    window._gAttFirst._dd=1;
+  }
+})();
+</script>
 </body>
 </html>
