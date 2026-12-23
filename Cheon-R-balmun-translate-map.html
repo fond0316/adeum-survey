@@ -293,6 +293,8 @@ footer span{white-space:nowrap}
 .graph .sel{fill:var(--deep);pointer-events:none}.graph .gl{stroke:var(--deep)}
 /* 발문 사전 결과 */
 .dic .dh b{font-size:16px}
+.dsf{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.dsf button{min-height:44px;border:1.5px solid var(--line);background:#fff;border-radius:22px;padding:0 14px;font:inherit;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.dsf button b{font-size:12px;font-weight:800;color:var(--deep);font-variant-numeric:tabular-nums}.dsf button.on{background:var(--ink);border-color:var(--ink);color:#fff}.dsf button.on b{color:var(--main)}.dsf button:disabled{opacity:.4;cursor:default}.dsf button:focus-visible{outline:2px solid var(--main);outline-offset:2px}
 .dk{border:2px solid var(--main);border-radius:16px;padding:14px 16px;margin:0 0 10px}
 .dk .dtop{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut);font-weight:700}
 .dl{display:flex;align-items:center;gap:4px 10px;flex-wrap:wrap;margin-top:8px;font-size:18px;word-break:keep-all}
@@ -851,11 +853,11 @@ function kwIdx(){const out=[];DAYS.forEach(D=>{const hub=D.family&&D.family.hub;
 let KWI=null;
 function dicSearch(q){KWI=KWI||kwIdx();const z=nz(q),R={kw:[],ex:[],note:''};if(!z)return R;
  KWI.forEach(x=>{const hit=x.t.some(t=>t.includes(z)||(z.length>=3&&z.includes(t)&&t.length>=3)),sy=x.syn.find(s=>nz(s).includes(z)||z.includes(nz(s)));if(hit||sy)R.kw.push({x,via:hit?'':sy})});
- const seen=new Set(),add=(id,no,why)=>{const k=id+'#'+no;if(seen.has(k)||!DEX[id])return;seen.add(k);R.ex.push({id,no,why})};
- R.kw.forEach(r=>r.x.hits.forEach(h=>add(h.id,h.no,r.x.k.L.replace(/\[\[|\]\]/g,''))));
+ const seen=new Set(),add=(id,no,why,src)=>{const k=id+'#'+no;if(seen.has(k)||!DEX[id])return;seen.add(k);R.ex.push({id,no,why,src:src||'kw'})};
+ R.kw.forEach(r=>r.x.hits.forEach(h=>add(h.id,h.no,r.x.k.L.replace(/\[\[|\]\]/g,''),'kw')));
  const m=String(q).replace(/\s+/g,' ').trim().match(/^(?:20)?(\d{2})\s*[.\-/년]?\s*(\d{1,2})\s*월?(?:\s*[.\-/ ]?\s*(\d{1,2})\s*번?)?$/);
- if(m){const id='20'+m[1]+'-'+String(+m[2]).padStart(2,'0');if(DEX[id]){const e=DEX[id];(m[3]?[+m[3]]:e.t.map((t,i)=>i+1)).forEach(no=>{if(e.t[no-1])add(id,no,'회차')})}else R.note='그 회차는 아직 사전에 없어요 (2022~2026년 고1 학평 20회분)'}
- if(!m&&z.length>=2){DICT.ex.forEach(e=>e.t.forEach((t,i)=>{const ty=DICT.types[t[1]]||'',un=DICT.un[t[0]]||'';if(nz(ty).includes(z)||nz(un).includes(z))add(e.id,i+1,ty)}))}
+ if(m){const id='20'+m[1]+'-'+String(+m[2]).padStart(2,'0');if(DEX[id]){const e=DEX[id];(m[3]?[+m[3]]:e.t.map((t,i)=>i+1)).forEach(no=>{if(e.t[no-1])add(id,no,'회차','exam')})}else R.note='그 회차는 아직 사전에 없어요 (2022~2026년 고1 학평 20회분)'}
+ if(!m&&z.length>=2){DICT.ex.forEach(e=>e.t.forEach((t,i)=>{const ty=DICT.types[t[1]]||'',un=DICT.un[t[0]]||'';if(nz(ty).includes(z)||nz(un).includes(z))add(e.id,i+1,ty,'type')}))}
  R.ex.sort((a,b)=>b.id.localeCompare(a.id)||a.no-b.no);return R}
 const exLabel=(id,no)=>{const e=DEX[id];return e.y+'년 '+e.m+'월 '+no+'번'};
 let PDFK=null;   // 이 기기에 고1모고가 저장해 둔 시험지 회차 목록 (없으면 빈 목록)
@@ -873,9 +875,14 @@ async function cropQ(id,no,el){el.innerHTML='<div class="mut" style="font-size:1
   c.getContext('2d').drawImage(pc,x0*s,y0*s,c.width,c.height,0,0,c.width,c.height);el.innerHTML='';el.appendChild(c)}
  catch(e){el.innerHTML='<div class="mut" style="font-size:13px;padding:10px">이 문항을 열지 못했어요. 인터넷 연결을 확인하거나 고1모고 앱에서 시험지를 다시 불러와 주세요.</div>'}}
 const DIC_EG=['접한다','서로 다른','D ≥ 0','관계없이','근과 계수','26.6'];
-function vDic(){const q=cur.sq||'',R=dicSearch(q),has=PDFK||[];
+const DSF=[['all','전체'],['kw','낱말·식'],['ex','회차·단원']];   // 발문 사전 필터 칩
+function dsfCount(R){const k=R.ex.filter(x=>x.src==='kw').length;return{all:R.kw.length+R.ex.length,kw:R.kw.length+k,ex:R.ex.length-k}}
+function vDic(){const q=cur.sq||'',R0=dicSearch(q),has=PDFK||[];
+ if(cur.sfq!==q){cur.sfq=q;cur.sf='all'}const N=dsfCount(R0);if(!N[cur.sf])cur.sf='all';const sf=cur.sf;
+ const R=sf==='all'?R0:{kw:sf==='kw'?R0.kw:[],ex:R0.ex.filter(x=>sf==='kw'?x.src==='kw':x.src!=='kw'),note:R0.note};
  let h='<div class="board dic"><div class="dh"><b>발문 사전</b><span class="mut">‘'+esc(q)+'’ 찾기 결과</span><button class="lnk2" data-dx="1">✕ 닫기</button></div>';
  if(!R.kw.length&&!R.ex.length){h+='<div class="mut" style="font-size:14px;padding:6px 0 10px">'+(R.note||'아직 사전에 없는 말이에요. Day가 늘어나면 더 많이 찾을 수 있어요.')+'</div><div class="egs">'+DIC_EG.map(x=>'<button data-eg="'+esc(x)+'">'+esc(x)+'</button>').join('')+'</div></div>';return h}
+ h+='<div class="dsf" role="group" aria-label="찾기 결과 거르기">'+DSF.map(f=>'<button data-sf="'+f[0]+'" aria-pressed="'+(f[0]===sf)+'"'+(f[0]===sf?' class="on"':'')+(N[f[0]]?'':' disabled')+'>'+f[1]+' <b>'+N[f[0]]+'</b></button>').join('')+'</div>';
  R.kw.forEach(r=>{const k=r.x.k,D=r.x.D;h+='<div class="dk"><div class="dtop"><span>번역 카드 · '+esc(D.chip)+'</span><span>'+(k.total?'3개년 '+k.total+'회 출제':'예시 문구')+'</span></div><div class="dl"><span>'+mk(k.L)+'</span><span class="dto"><span class="ar">→</span> <span class="fx">'+esc(k.fs)+'</span></span></div>'
   +(r.via?'<div class="dsy">같은 말: <b>'+esc(r.via)+'</b> → '+esc(k.fs)+'</div>':'')
   +'<div class="dm">'+k.steps.map(esc).join(' → ')+'</div>'
@@ -926,6 +933,7 @@ function goBox(){const b=$('#box');let dy=cur.day,m=cur.tab==='pr'?cur.pm:cur.ta
   if(Q.p>=Q.items.length){const L=q5Log();L[today()]={ok:Q.ok,res:Q.res};try{localStorage.setItem(Q5KEY,JSON.stringify(L))}catch(e){}}else q5Load();render();scrollTo(0,0)});
  M.querySelectorAll('[data-res]').forEach(b=>b.onclick=()=>{const p=RES;RES=null;applyPos(p);render();scrollTo(0,0)});
  M.querySelectorAll('[data-dx]').forEach(b=>b.onclick=()=>sbarInit.close());
+ M.querySelectorAll('[data-sf]').forEach(b=>b.onclick=()=>{if(b.disabled)return;cur.sf=b.dataset.sf;cur.sfq=cur.sq;render()});
  M.querySelectorAll('[data-eg]').forEach(b=>b.onclick=()=>{const i=$('#sq');i.value=b.dataset.eg;i.oninput()});
  const pick=(v,f)=>{const [dy,id]=v.split('|');const D=DAYS.find(x=>x.id===dy);$('#sq').value='';cur.day=dy;f(D,D.kws.findIndex(k=>k.id===id),id);render();scrollTo(0,0)};
  M.querySelectorAll('[data-dk]').forEach(b=>b.onclick=()=>pick(b.dataset.dk,(D,i,id)=>{cur.tab='tbl';cur.open=id}));
