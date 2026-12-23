@@ -130,3 +130,4 @@
 | 33 | 고1오개념OX (고1 오개념 OX) | `Cheon-R-h1-math-ox.html` (원본·빌드는 프로젝트 폴더 `h1-math/ox-drill/정식판/`) | 고1 수학 · 오개념 OX (고1 개념지도 2단계) |
 | 34 | 고1연산드릴 (고1 연산 드릴) | `Cheon-R-h1-math-drill.html` (원본·빌드는 프로젝트 폴더 `h1-math/ox-drill/정식판/`) | 고1 수학 · 연산 드릴 & 학습지 (고1 개념지도 2단계) |
 | 35 | 고1모고 (고1 모의고사 실전) | `Cheon-R-h1-math-mock.html` (원본·데이터는 프로젝트 폴더 `h1-math/mock/시험판/`, 시험지 PDF는 저장소에 넣지 않음) | 고1 수학 · 실전 모의고사 (유형 지도, 고1 개념지도 3단계·시험판) |
+| 36 | 점검기배포판 (생기부 점검기 배포판) | `Cheon-R-saengibu-checker-share.html` (나이스 엑셀 끌어넣기→사전 점검→같은 엑셀로 저장, AI 없음. 생기부어플·개인 점검기와 분리. 등록부 app 값 `sgbcheck`, 패치 초안은 프로젝트 폴더 `saengibu-checker-share/registry-patch/`) | 생기부 점검기 (배포판) |
