@@ -26510,5 +26510,510 @@ window.dRenderStuList=function(){
 try{dRenderStuList();}catch(e){}
 })();
 </script>
+<style id="d-status-gyogwa-style">
+/* [담임 현황: 교과 형식] 교과 현황표(#status-table)와 같은 글자 크기·여백·색·버튼 (교과 표의 값을 그대로 옮김) */
+body #d-status-table{min-width:1040px!important;}
+body #d-status-table td{color:#2E2A3F;}
+body #d-status-table tr:hover td{background:#FAF9FD;}
+body #d-status-table tr.done-row td{background:#F3FAF6;}
+body #d-status-table tr.dsv-first td{border-top:2px solid #E4E0F0;}
+body #d-status-table td.dsv-no{white-space:nowrap;font-weight:400;font-size:calc(14px * var(--gbn))!important;}
+body #d-status-table td.dsv-nm{font-weight:700;font-size:calc(15px * var(--gbn))!important;white-space:normal;min-width:110px;}
+body #d-status-table td.dsv-tab,body #d-status-table td.dsv-st,body #d-status-table td.dsv-by{font-size:calc(14px * var(--gbn))!important;font-weight:700;white-space:nowrap;}
+body #d-status-table td.dsv-st>span{font-size:calc(12.5px * var(--gbn))!important;padding:3px 11px!important;white-space:nowrap;font-weight:400;}
+body #d-status-table td.dsv-st>span.dsv-lock{font-weight:700;}
+body #d-status-table td.dsv-st>span.d-lk-mark{display:block;width:max-content;font-size:11px!important;font-weight:700;padding:4px 0 0 4px!important;color:#166534;}
+body #d-status-table td.dsv-tx{font-size:calc(14px * var(--gbn))!important;font-weight:400;line-height:1.75!important;white-space:normal;}
+body #d-status-table td.dsv-tx.has{min-width:420px;padding:8px 12px!important;}
+body #d-status-table td.dsv-tx .adum-ed-bar span{font-size:12px!important;padding:0!important;}
+body #d-status-table td.dsv-tx .adum-ed-bar button{font-size:12px!important;min-height:32px;padding:4px 12px!important;border-radius:8px!important;font-weight:400;}
+body #d-status-table td.dsv-tx .adum-ed-bar button.save{font-weight:700;}
+body #d-status-table td.dsv-ac>div{display:flex;flex-wrap:nowrap;gap:6px;justify-content:flex-end;}
+body #d-status-table td.dsv-nm .dsv-sub{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
+body #d-status-table td.dsv-nm .dsv-sub span{font-size:10.5px!important;font-weight:700;border-radius:8px;padding:0 6px!important;line-height:17px;white-space:nowrap;}
+</style>
+<script>
+/* ══ [담임 현황: 교과 형식] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘 "교과랑 형식 맞춰줘")
+   - 담임 현황표를 교과와 같은 열로: 번호 | 이름 | 항목 | 상태 | 바이트 | 세특(직접 수정·저장) | 액션(📋 · ✏️ 수정 · 📝 작성)
+   - '전체 항목'이면 학생마다 3줄(자율·진로·행발), 항목을 고르면 학생 1줄
+   - 수정칸·저장 안 한 수정 보관·최종 확정 체크·칩은 기존 모듈이 만든 것을 그대로 옮겨 씀:
+     기존 렌더를 항목별로 한 번씩 돌려 수정칸을 걷어 온 뒤, 마지막에 이 표로 다시 그림
+   - 완료 = 완료 표시가 있고 글도 실제로 있을 때만. 완료/미완료/목표 밖/미확정만 보기는 줄(항목) 기준
+   - 줄에 dGoToWriteFromStatus(번호)를 직접 쓰지 않음: 옛 열 위치에 표시를 붙이는 기존 코드가 새 열을 건드리지 않게 ══ */
+(function(){
+"use strict";
+var TABS=["자율","진로","행발"],PUR="#F5F3FF";
+var _r=window.dRenderStatusTable;
+if(typeof _r!=="function")return;
+function $(id){return document.getElementById(id);}
+function txt(s,t){return String((s&&s.results&&s.results[t])||"");}
+function isDone(s,t){return !!(s&&s.done&&s.done[t]&&txt(s,t).trim());}
+function isFin(s,t){return !!(txt(s,t)&&s.finalT&&s.finalT[t]!=null&&s.finalT[t]===s.results[t]);}
+function norm(x){return String(x==null?"":x).replace(/\r\n?/g,"\n").trim();}
+function isLk(s,t){var c=s&&s.chkLock&&s.chkLock[t];return !!(c&&txt(s,t)&&norm(c.text)===norm(txt(s,t)));}
+function isOut(s,t){if(!txt(s,t))return false;var b=dCalcBytes(txt(s,t)),g=dGetByteRange(t);return b<g[0]||b>g[1];}
+
+/* 제목 줄 */
+function head(){
+  var tr=document.querySelector("#d-status-table thead tr");if(!tr||tr._dsv)return;tr._dsv=1;
+  tr.innerHTML=[["번호",64],["이름",120],["항목",72],["상태",100],["바이트",110],["세특 (직접 수정·저장 가능)",0],["액션",240]].map(function(h){
+    return '<th style="'+(h[1]?"width:calc("+h[1]+"px * var(--gbn));":"")+(h[0]==="액션"?"text-align:right;":"")+'">'+h[0]+"</th>";}).join("");
+}
+/* 기존 렌더를 한 번 돌리고, 학생별로 [숨김 여부, 수정칸]을 걷어 옴 */
+function harvest(tabSel,tab,self,args){
+  tabSel.value=tab;_r.apply(self,args);
+  var got=[];
+  Array.prototype.forEach.call($("d-status-tbody").children,function(tr){
+    if(tr.getAttribute("data-adum"))return;
+    var m=/dGoToWriteFromStatus\((\d+)\)/.exec(tr.innerHTML);if(!m)return;
+    var nx=tr.nextElementSibling,ed=nx&&nx.getAttribute("data-adum")==="text"?nx.querySelector(".adum-ed"):null;
+    got.push({i:Number(m[1]),hide:tr.style.display==="none",ed:ed});
+  });
+  return got;
+}
+function td(cls,html){var d=document.createElement("td");d.className=cls;d.innerHTML=html;return d;}
+function paint(d,c){d.style.setProperty("background",c,"important");}
+function nameHtml(s,sub){
+  var h="";if(!sub)return _esc(s.name||"—");
+  (s.tags||[]).forEach(function(g){var c=(typeof D_TAG_COLOR!=="undefined"&&D_TAG_COLOR[g])||"#6b7280";h+='<span style="color:'+c+";background-color:rgba("+[1,3,5].map(function(k){return parseInt(c.substr(k,2),16);}).join(",")+",.08);border:1px solid "+c+'40;">'+_esc(g)+"</span>";});
+  if(s.counseling&&s.counseling.length)h+='<span style="color:#6b7280;background:#f3f4f6;border:1px solid #e5e7eb;">상담 '+s.counseling.length+"건</span>";
+  return _esc(s.name||"—")+(h?'<div class="dsv-sub">'+h+"</div>":"");
+}
+function row(o,t){
+  var s=dStudents[o.i],x=txt(s,t),done=isDone(s,t),fin=isFin(s,t),tr=document.createElement("tr");
+  if(done)tr.className="done-row";
+  tr.setAttribute("data-dsv",o.i+"|"+t);
+  tr.appendChild(td("dsv-tab",t));
+  tr.appendChild(td("dsv-st",fin?'<span class="dsv-lock" style="background:#EDE9FE;color:#6D28D9;border:1px solid #C4B5FD;border-radius:12px;">🔒 확정</span>'
+    :done?'<span style="background:#f0fdf4;color:#16a34a;border:1px solid #86efac;border-radius:12px;">✓ 완료</span>'
+    :'<span style="background:#f3f4f6;color:#9ca3af;border:1px solid #e5e7eb;border-radius:12px;">미완료</span>'));
+  var by=td("dsv-by","—");by.style.color="#C9C4DA";
+  if(x){var b=dCalcBytes(x),g=dGetByteRange(t);by.textContent=(b<g[0]?"⚠ ":"")+b+"b";by.title="목표 "+g[0]+"~"+g[1]+"B";by.style.color=b<g[0]?"#dc2626":b>g[1]?"#d97706":"#16a34a";}
+  tr.appendChild(by);
+  var c=td("dsv-tx","—");if(o.ed){c.innerHTML="";c.className="dsv-tx has";c.appendChild(o.ed);}
+  tr.appendChild(c);
+  var a="("+o.i+",'"+t+"')\" style=\"font-size:11px;padding:4px 8px;border-radius:5px;cursor:pointer;";
+  tr.appendChild(td("dsv-ac","<div>"
+    +(x?'<button title="복사" onclick="dStatusCopy'+a+'border:1px solid #e5e7eb;background:white;color:#374151;">📋</button>'
+       +'<button onclick="dStatusEdit'+a+'border:1px solid #16a34a;background:#f0fdf4;color:#16a34a;">✏️ 수정</button>':"")
+    +'<button onclick="dStatusWrite'+a+'border:1px solid #2563eb;background:#eff6ff;color:#2563eb;">📝 작성</button></div>'));
+  if(fin)Array.prototype.forEach.call(tr.children,function(d){paint(d,PUR);});
+  return tr;
+}
+/* 점검기 확정 표시 (기존 표시와 같은 글·같은 조건, 상태 칸 아래) */
+function marks(){
+  document.querySelectorAll("#d-status-tbody tr[data-dsv]").forEach(function(tr){
+    var k=tr.getAttribute("data-dsv").split("|"),on=isLk(dStudents[Number(k[0])],k[1]),st=tr.querySelector(".dsv-st"),ex=st.querySelector(".d-lk-mark");
+    if(on&&!ex){var p=document.createElement("span");p.className="d-lk-mark";p.title="점검기에서 확정해서 넘어온 글이에요 (고치면 사라져요)";p.textContent="🔒점검기";st.appendChild(p);}
+    else if(!on&&ex)ex.remove();
+  });
+}
+/* 위쪽 칩 숫자도 '글이 실제로 있는 완료'로 */
+function chips(tab){
+  var L=dStudents.slice(0,dCount),n=L.length,strip=document.querySelector("#d-status-toolbar .adum-strip");
+  if(strip)strip.querySelectorAll(".adum-chip").forEach(function(c){
+    var b=c.querySelector("b"),m=/^(전체 완료|자율|진로|행발) /.exec(c.textContent);if(!b||!m)return;
+    var all=m[1]==="전체 완료",k=L.filter(function(s){return all?TABS.every(function(t){return isDone(s,t);}):isDone(s,m[1]);}).length;
+    b.textContent=k+"/"+n+(all?"명":"");if(all)c.classList.toggle("ok",!!n&&k===n);
+  });
+}
+function outBadge(items){
+  var bd=$("adum-out-d-status-done-filter");if(!bd)return;
+  var n=items.filter(function(x){return isOut(dStudents[x.i],x.t);}).length;
+  bd.textContent=n?"⚠️ 목표 밖 "+n+"건":"✅ 목표 범위 안";bd.classList.toggle("zero",!n);
+}
+window.dRenderStatusTable=function(){
+  var tabSel=$("d-status-tab-filter"),dfSel=$("d-status-done-filter"),tb=$("d-status-tbody"),view=$("d-view-status");
+  if(!tabSel||!dfSel||!tb)return _r.apply(this,arguments);
+  var tab=tabSel.value,df=dfSel.value,top=view?view.scrollTop:0,tabs=tab?[tab]:TABS,by={},order=[],items=[],args=arguments,r;
+  try{
+    if(df!=="out")dfSel.value="";                    /* 완료·미완료는 아래에서 줄 기준으로 거름 */
+    tabs.forEach(function(t){
+      harvest(tabSel,t,this,args).forEach(function(o){
+        items.push({i:o.i,t:t});
+        if(!by[o.i]){by[o.i]=[];order.push(o.i);}
+        var d=isDone(dStudents[o.i],t);
+        if(o.hide||(df==="done"&&!d)||(df==="undone"&&d))return;
+        by[o.i].push({t:t,o:o});
+      });
+    },this);
+    if(!tab){tabSel.value="";r=_r.apply(this,args);}   /* 칩·요약은 '전체 항목' 기준으로 마무리 */
+  }finally{tabSel.value=tab;dfSel.value=df;}
+  head();
+  var f=document.createDocumentFragment();
+  order.forEach(function(i){
+    var list=by[i],s=dStudents[i];if(!list.length)return;
+    list.forEach(function(x,k){                      /* 교과처럼 줄마다 번호·이름 (긴 글을 내려 봐도 누구 글인지 보이게), 태그·상담은 첫 줄만 */
+      var tr=row(x.o,x.t),no=td("dsv-no",String(i+1)),nm=td("dsv-nm",nameHtml(s,k===0));
+      if(isFin(s,x.t)){paint(no,PUR);paint(nm,PUR);}
+      tr.insertBefore(nm,tr.firstChild);tr.insertBefore(no,nm);
+      if(k===0&&!tab)tr.classList.add("dsv-first");
+      f.appendChild(tr);
+    });
+  });
+  if(!f.childNodes.length){
+    var e=document.createElement("tr"),good=df==="out"&&items.length&&!items.some(function(x){return isOut(dStudents[x.i],x.t);});
+    e.innerHTML='<td colspan="7" style="text-align:center;padding:40px;color:'+(good?'#065F46;">🎉 목표 범위를 벗어난 항목이 없어요.':'#9ca3af;">해당하는 학생이 없습니다.')+"</td>";
+    f.appendChild(e);
+  }
+  tb.innerHTML="";tb.appendChild(f);
+  try{marks();chips(tab);outBadge(items);}catch(e2){}
+  if(view&&top)setTimeout(function(){view.scrollTop=top;},0);   /* 저장·확정 뒤 보던 자리 유지 */
+  return r;
+};
+/* 액션 버튼 */
+window.dStatusCopy=function(i,t){
+  var x=txt(dStudents[i],t);if(!x)return;
+  navigator.clipboard.writeText(stripBold(x)).then(function(){alert("복사됐어요!");}).catch(function(){alert("복사에 실패했습니다. 브라우저 권한을 확인해주세요.");});
+};
+window.dStatusEdit=function(i,t){
+  if(!txt(dStudents[i],t))return;
+  if(dSelStu!==i||dActiveTab!==t){dSelStu=i;dSwitchTab(t);}   /* 작성 화면도 같은 학생·항목으로 맞춤 (다른 학생 입력이 섞이지 않게) */
+  dResult=txt(dStudents[i],t);
+  dOpenResultModal();
+};
+window.dStatusWrite=function(i,t){
+  dGoToWriteFromStatus(i);
+  if(dMainTab==="write"&&dActiveTab!==t)dSwitchTab(t);        /* '저장 안 한 수정' 확인창에서 취소하면 현황에 그대로 */
+};
+/* 수정 팝업 저장 → 현황표 바로 반영 (교과와 같음) */
+var _sp=window.dSavePopupResult;
+if(typeof _sp==="function")window.dSavePopupResult=function(){
+  var r=_sp.apply(this,arguments);
+  try{var v=$("d-view-status");if(v&&v.offsetParent!==null)dRenderStatusTable();}catch(e){}
+  return r;
+};
+head();
+setInterval(function(){try{marks();}catch(e){}},1000);
+})();
+</script>
+<script>
+/* ══ [담임 일괄 생성] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘 "학생이 ⭐한 거만 일단 체크하고 생성, 내가 더 체크하고")
+   - 자율·진로 탭 학생 열에 교과와 같은 '일괄생성 모드' 토글 · 전체선택/해제 · [⭐ 자동 체크] · 'N명 일괄 생성하기' · 진행 막대 · 중단 (행발은 숨김)
+   - 자료 카드 체크를 학생별·항목별로 이 기기에 저장: 학생을 옮겨 다니거나 새로고침해도 남음 (활동 자체점검·클래스스터디·설문·누가기록)
+     저장은 체크한 것만 하고, 이름이 바뀐 번호·정리본에서 순서가 바뀐 항목에는 붙이지 않음
+   - 일괄 모드에서는 행사·키워드·특이사항·희망진로·강조 입력도 학생별로 따로 기억함 (모드를 끄거나 새로고침하면 사라짐)
+   - 생성은 학생을 한 명씩 실제로 전환한 뒤 기존 dHandleGenerate()를 차례로 부름 → 버튼을 한 명씩 누른 것과 같은 프롬프트·후처리
+   - 도는 동안에는 중단 버튼 말고는 눌리지 않게 막음 (결과가 다른 학생 칸에 들어가지 않게) ══ */
+(function(){
+"use strict";
+if(typeof window.dHandleGenerate!=="function"||typeof window.dSwitchStu!=="function"||typeof window.dResetForm!=="function")return;
+var LS="adum_dbulk_chk_v1",AMB="#f59e0b";
+var bulk=false,sel=[],running=false,stop=false,inner=false,draft={},store=null;
+function $(id){return document.getElementById(id);}
+function E(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function tabOn(){return dActiveTab==="자율"||dActiveTab==="진로";}
+function tabName(){return dActiveTab+"활동";}
+function nameOf(i){var s=dStudents[i];return (s&&String(s.name||"").trim())||((i+1)+"번");}
+function norm(x){return String(x==null?"":x).replace(/\r\n?/g,"\n").trim();}
+function txt(i){var s=dStudents[i];return String((s&&s.results&&s.results[dActiveTab])||"");}
+function locked(i){var s=dStudents[i],x=txt(i),c=s&&s.chkLock&&s.chkLock[dActiveTab];
+  return !!(x&&((s.finalT&&s.finalT[dActiveTab]!=null&&s.finalT[dActiveTab]===x)||(c&&norm(c.text)===norm(x))));}
+function out(i){var s=dStudents[i];return !!(s&&(s.transfer||(s.tags||[]).some(function(t){return /전출|작성\s*제외/.test(t);})));}
+
+/* ── 체크 저장 (학생·항목별) ── */
+function load(){if(!store){try{store=JSON.parse(localStorage.getItem(LS)||"null")||{};}catch(e){store={};}}return store;}
+function save(){try{localStorage.setItem(LS,JSON.stringify(store||{}));}catch(e){}}
+function keyOf(i){return getDaminDataKey()+"|"+dClassName+"|"+(i+1)+"|"+dActiveTab;}
+function entry(i,make){
+  var s=dStudents[i],n=String((s&&s.name)||"").trim(),k=keyOf(i),e=load()[k];
+  if(e&&e.n===n)return e;
+  if(!make||!n)return null;
+  return load()[k]={n:n,ac:{},cs:{},sv:{},ng:{}};
+}
+function bare(t){return String(t||"").replace(/^✨\s*/,"");}
+function svLabels(){                                   /* 설문 카드 이름 (화면·프롬프트와 같은 순서) */
+  var k={"자율":"auto","진로":"career"}[dActiveTab],f=dGetSurveyStudent();if(!f||!k)return [];
+  var a=(f.items&&f.items[k])||[];
+  return (a.length?a.map(function(x){return String(x.label||"");}):(f.detail&&f.detail[k]?["(글)"]:[])).map(function(l,i){return {key:"d_"+k+"_"+i,l:l};});
+}
+function merged(){return typeof acMerged!=="undefined"&&acMerged[acMKey()]!==undefined;}
+/* 저장해 둔 체크 → 화면 상태 (dSelStu 기준) */
+function putAc(e){var it=acItemsForCurrent();it.forEach(function(x){
+  if(/^acx_/.test(x.key)){if(Object.keys(e.ac).some(function(k){return e.ac[k]===bare(x.name);}))acChecked[x.key]=true;}
+  else if(e.ac[x.key])acChecked[x.key]=true;});}
+function putCs(e){if(merged())return;csItemsForCurrent().forEach(function(x){if(e.cs[x.key])csChecked[x.key]=true;});}
+function putSv(e){svLabels().forEach(function(x){if(Object.keys(e.sv).some(function(k){return k===x.key&&e.sv[k]===x.l;}))dSurveyChecked[x.key]=true;});}
+function put(){
+  if(!tabOn())return;var e=entry(dSelStu);if(!e)return;
+  try{putAc(e);}catch(x){}try{putCs(e);}catch(x){}try{putSv(e);}catch(x){}
+  Object.keys(e.ng).forEach(function(k){dNugaChecked[k]=true;});
+}
+/* 화면 상태 → 저장 */
+function snap(kind){
+  if(!tabOn())return;var e=entry(dSelStu,true);if(!e)return;
+  try{
+    if(kind==="ac"){e.ac={};acItemsForCurrent().forEach(function(x){if(acChecked[x.key]===true)e.ac[x.key]=bare(x.name);});}
+    if(kind==="cs"&&!merged()){e.cs={};csItemsForCurrent().forEach(function(x){if(csChecked[x.key]===true)e.cs[x.key]=1;});}
+    if(kind==="sv"){e.sv={};svLabels().forEach(function(x){if(dSurveyChecked[x.key]===true)e.sv[x.key]=x.l;});}
+    if(kind==="ng"){e.ng={};Object.keys(dNugaChecked).forEach(function(k){if(dNugaChecked[k])e.ng[k]=1;});}
+  }catch(x){}
+  if(![e.ac,e.cs,e.sv,e.ng].some(function(o){return Object.keys(o).length;}))delete store[keyOf(dSelStu)];
+  save();if(bulk)dRenderStuList();
+}
+[["acToggleItem","ac"],["csToggleItem","cs"],["dToggleSurveyItem","sv"],["dToggleNugaItem","ng"],["dNugaSetAuto","ng"]].forEach(function(p){
+  var o=window[p[0]];if(typeof o!=="function")return;
+  window[p[0]]=function(){var r=o.apply(this,arguments);snap(p[1]);return r;};
+});
+/* 자료를 나중에 불러오거나 정리본을 올려 체크판이 비었을 때도 저장해 둔 체크를 되살림 */
+[["dRenderAcSection",function(){return acChecked;},putAc],["dRenderCsSection",function(){return csChecked;},putCs],["dRenderSurveySection",function(){return dSurveyChecked;},putSv]].forEach(function(p){
+  var o=window[p[0]];if(typeof o!=="function")return;
+  window[p[0]]=function(){try{if(tabOn()&&!Object.keys(p[1]()).length){var e=entry(dSelStu);if(e)p[2](e);}}catch(x){}return o.apply(this,arguments);};
+});
+
+/* ── 일괄 모드 중 직접 쓴 입력도 학생별로 따로 기억 ── */
+function dKey(){return keyOf(dSelStu)+"|"+((dStudents[dSelStu]&&dStudents[dSelStu].name)||"");}
+function cp(o){return JSON.parse(JSON.stringify(o));}
+function keep(){if(!bulk||running||!tabOn())return;
+  draft[dKey()]=cp({ev:dEvents,en:dEvNotes,pe:dPersonality,cu:dCustomPersonalities,ca:dCareer,ep:dEpisode,em:dEmphasisNote});}
+function putDraft(){var d=bulk&&tabOn()&&draft[dKey()];if(!d)return;d=cp(d);
+  dEvents=d.ev;dEvNotes=d.en;dPersonality=d.pe;dCustomPersonalities=d.cu;dCareer=d.ca;dEpisode=d.ep;dEmphasisNote=d.em;}
+["input","change","click","keyup"].forEach(function(t){document.addEventListener(t,function(ev){
+  if(bulk&&!running)setTimeout(keep,0);
+  if(t==="click"&&ev.target&&ev.target.id==="g-acimp-star")setTimeout(function(){snap("ac");},0);
+});});
+/* 학생·항목이 바뀌면 입력칸이 비워진 바로 뒤에 그 학생 것을 되살림 */
+var _reset=window.dResetForm;
+window.dResetForm=function(){var r=_reset.apply(this,arguments);try{put();putDraft();}catch(e){}return r;};
+var _init=window.daminInit;
+if(typeof _init==="function")window.daminInit=function(){var r=_init.apply(this,arguments);store=null;try{put();dRenderInputCol();}catch(e){}return r;};
+
+/* ── 학생별 집계: 그 학생으로 잠깐 바꿔 세고 바로 되돌림 (화면·저장은 안 건드림) ── */
+function peek(i,fn){
+  var a=dSelStu,b=acChecked,c=csChecked,d=dSurveyChecked,n=dNugaChecked;
+  try{dSelStu=i;acChecked={};csChecked={};dSurveyChecked={};dNugaChecked={};put();return fn();}
+  finally{dSelStu=a;acChecked=b;csChecked=c;dSurveyChecked=d;dNugaChecked=n;}
+}
+function info(i){
+  try{return peek(i,function(){
+    var ac=acItemsForCurrent(),r={star:0,chk:0,typed:false},s=dStudents[i];
+    ac.forEach(function(x){if(x.star)r.star++;if(acChecked[x.key]===true)r.chk++;});
+    csItemsForCurrent().forEach(function(x){if(csChecked[x.key]===true)r.chk++;});
+    svLabels().forEach(function(x){if(dSurveyChecked[x.key]===true)r.chk++;});
+    ((s&&s.nuga)||[]).forEach(function(x){if(dNugaArea(x)===dActiveTab&&x.content&&dNugaChecked[x.id])r.chk++;});
+    dRtRefItems(i).forEach(function(x){if(dNugaChecked[x.key])r.chk++;});
+    if(merged()&&!r.chk)r.chk=1;                         /* '이 글로 사용' 정리본도 자료 1개로 */
+    var d=draft[dKey()];r.typed=!!(d&&(d.ev.length||d.pe.length||String(d.ep).trim()));
+    return r;
+  });}catch(e){return {star:0,chk:0,typed:false};}
+}
+
+/* ── 화면 ── */
+function build(){
+  if($("d-bulk-toggle"))return true;
+  var se=$("d-stu-search"),gen=$("d-gen-btn"),emp=$("d-result-empty");if(!se||!gen||!emp)return false;
+  var w=document.createElement("div");w.id="d-bulk-wrap";
+  w.innerHTML='<div style="margin-top:8px;display:flex;align-items:center;gap:6px;"><div id="d-bulk-toggle" class="toggle-track" style="background:#d1d5db;"><div id="d-bulk-thumb" class="toggle-thumb" style="left:3px;"></div></div><span id="d-bulk-label" style="font-size:11px;color:#6b7280;">일괄생성 모드</span></div>'
+    +'<div id="d-bulk-controls" style="display:none;margin-top:6px;"><div style="display:flex;gap:4px;">'
+    +'<button type="button" id="d-bulk-all" style="flex:1;font-size:10px;padding:3px;border:1px solid #e5e7eb;border-radius:5px;background:white;cursor:pointer;color:#374151;">전체선택</button>'
+    +'<button type="button" id="d-bulk-none" style="flex:1;font-size:10px;padding:3px;border:1px solid #e5e7eb;border-radius:5px;background:white;cursor:pointer;color:#374151;">해제</button></div>'
+    +'<button type="button" id="d-bulk-star" title="학생이 ⭐한 활동 카드를 체크해요 (이미 체크한 것은 그대로). 학생을 고르지 않았으면 전원" style="width:100%;margin-top:4px;font-size:11px;font-weight:700;padding:6px 3px;border:1px solid #fcd34d;border-radius:5px;background:#fffbeb;cursor:pointer;color:#92400e;"></button></div>';
+  se.parentNode.appendChild(w);
+  var g=document.createElement("div");g.id="d-bulk-gen";g.style.cssText="display:none;flex-direction:column;gap:10px;position:sticky;bottom:0;z-index:5;background:white;border-radius:9px;border:1px solid #e5e7eb;padding:10px;";   /* 카드가 길어도 진행 막대·중단 버튼이 늘 보이게 */
+  g.innerHTML='<div id="d-bulk-progress" style="display:none;"><div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 14px;">'
+    +'<div id="d-bulk-prog-text" style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:6px;"></div>'
+    +'<div style="height:6px;background:#e5e7eb;border-radius:4px;"><div id="d-bulk-prog-bar" style="height:6px;background:#f59e0b;border-radius:4px;width:0%;transition:width .3s;"></div></div></div></div>'
+    +'<button type="button" id="d-bulk-btn" style="width:100%;background:#f59e0b;color:white;border:none;border-radius:8px;padding:12px;font-size:13px;font-weight:700;cursor:pointer;"></button>'
+    +'<button type="button" id="d-stop-btn" style="display:none;width:100%;background:#fee2e2;color:#dc2626;border:1px solid #fca5a5;border-radius:8px;padding:10px;font-size:13px;font-weight:700;cursor:pointer;">⏹ 중단하기</button>';
+  gen.parentNode.insertBefore(g,gen.nextSibling);
+  var rc=emp.parentNode.parentNode,p=document.createElement("div");rc.setAttribute("data-d-rescol","1");
+  p.id="d-bulk-result-col";p.style.cssText="width:310px;flex-shrink:0;display:none;flex-direction:column;gap:8px;position:sticky;top:0;align-self:flex-start;max-height:calc(100vh - 140px);overflow-y:auto;";
+  rc.parentNode.insertBefore(p,rc.nextSibling);
+  $("d-bulk-toggle").onclick=function(){setMode(!bulk);};
+  $("d-bulk-all").onclick=function(){sel=ids();refresh();};
+  $("d-bulk-none").onclick=function(){sel=[];refresh();};
+  $("d-bulk-star").onclick=autoStar;
+  $("d-bulk-btn").onclick=ask;
+  $("d-stop-btn").onclick=function(){stop=true;$("d-bulk-prog-text").textContent="⏹ 지금 만드는 학생까지만 끝내고 멈출게요";};
+  p.onclick=function(e){var c=e.target.closest("[data-i]");if(c)dSwitchStu(Number(c.getAttribute("data-i")));};
+  return true;
+}
+function ids(){var a=[];for(var i=0;i<dCount;i++)if(dStudents[i]&&String(dStudents[i].name||"").trim()&&!out(i))a.push(i);return a;}
+function setMode(v){
+  if(running)return;
+  bulk=!!v;sel=[];if(bulk)keep();else draft={};
+  refresh();
+}
+function refresh(){dRenderStuList();paint();}
+function paint(){
+  if(!build())return;var on=tabOn(),b=bulk&&on;
+  sel=sel.filter(function(i){return i<dCount;});
+  $("d-bulk-wrap").style.display=on?"":"none";document.body.classList.toggle("d-bulk-on",b);
+  $("d-bulk-toggle").style.background=b?AMB:"#d1d5db";$("d-bulk-thumb").style.left=b?"18px":"3px";
+  $("d-bulk-label").style.color=b?AMB:"#6b7280";$("d-bulk-label").style.fontWeight=b?700:400;
+  $("d-bulk-controls").style.display=b?"block":"none";
+  $("d-bulk-star").textContent="⭐ "+(sel.length?sel.length+"명":"전원")+" 자동 체크";
+  $("d-bulk-gen").style.display=b?"flex":"none";$("d-gen-btn").style.display=b?"none":"";
+  $("d-bulk-btn").style.display=running?"none":"block";$("d-bulk-btn").textContent="✦ "+sel.length+"명 "+tabName()+" 일괄 생성하기";
+  $("d-stop-btn").style.display=running?"block":"none";$("d-bulk-progress").style.display=running?"block":"none";
+  var rc=document.querySelector("[data-d-rescol]");if(rc)rc.style.display=b?"none":"flex";
+  $("d-bulk-result-col").style.display=b?"flex":"none";
+  if(b)panel();
+}
+/* 오른쪽 '생성 현황' (교과와 같은 카드) */
+function panel(){
+  var c=dCol(),n=0,h="";
+  for(var i=0;i<dCount;i++){
+    var x=txt(i).trim(),dn=!!x,w=sel.indexOf(i)>=0;if(dn)n++;if(!dn&&!w)continue;
+    h+='<div data-i="'+i+'" title="누르면 이 학생을 열어요" style="background:white;border-radius:9px;border:1px solid '+(i===dSelStu?c:"#e5e7eb")+';padding:10px 12px;flex-shrink:0;cursor:pointer;"><div style="display:flex;align-items:center;gap:6px;margin-bottom:'+(dn?6:0)+'px;">'
+      +'<span style="font-size:11px;font-weight:700;color:'+(dn?c:"#9ca3af")+';">'+String(i+1).padStart(2,"0")+"번 "+E((dStudents[i]&&dStudents[i].name)||"(이름없음)")+"</span>"
+      +(locked(i)?'<span style="font-size:10px;background:#EDE9FE;color:#6D28D9;border:1px solid #C4B5FD;border-radius:20px;padding:1px 7px;">확정</span>'
+        :dn?'<span style="font-size:10px;background:#f0fdf4;color:#16a34a;border:1px solid #86efac;border-radius:20px;padding:1px 7px;">완료</span>'
+        :'<span style="font-size:10px;background:#fffbeb;color:#92400e;border:1px solid #fde68a;border-radius:20px;padding:1px 7px;">대기중</span>')+"</div>"
+      +(dn?'<div style="font-size:11px;color:#374151;line-height:1.7;max-height:80px;overflow-y:auto;background:#f8faff;border-radius:6px;padding:6px 8px;">'+E(stripBold(x).slice(0,120))+(stripBold(x).length>120?"...":"")+"</div>":"")+"</div>";
+  }
+  $("d-bulk-result-col").innerHTML='<div style="font-size:12px;font-weight:700;color:#111;flex-shrink:0;">'+tabName()+" 생성 현황 ("+n+"/"+dCount+"명 완료)</div>"+h;
+}
+/* 학생 열: 체크칸 + ⭐·✓ 개수. 체크칸 = 고르기, 이름 줄 = 그 학생 열기 */
+var _list=window.dRenderStuList;
+window.dRenderStuList=function(){
+  var r=_list.apply(this,arguments);
+  try{
+    if(!bulk||!tabOn())return r;
+    Array.prototype.forEach.call($("d-stu-list").children,function(el){
+      var m=/dSwitchStu\((\d+)\)/.exec(el.getAttribute("onclick")||"");if(!m)return;
+      var i=Number(m[1]),on=sel.indexOf(i)>=0,q=info(i),nm=el.querySelector("input");
+      var lb=document.createElement("label");lb.className="d-bulk-chk";lb.title="일괄 생성할 학생으로 고르기";
+      lb.style.cssText="display:flex;align-items:center;align-self:stretch;margin:-7px 0 -7px -10px;padding:0 6px 0 10px;cursor:pointer;flex-shrink:0;";
+      lb.innerHTML='<input type="checkbox" '+(on?"checked":"")+' style="width:14px;height:14px;accent-color:#f59e0b;cursor:pointer;margin:0;">';
+      lb.onclick=function(e){e.stopPropagation();};
+      lb.firstChild.onchange=function(){if(this.checked){if(sel.indexOf(i)<0)sel.push(i);}else sel=sel.filter(function(x){return x!==i;});refresh();};
+      if(nm){nm.style.pointerEvents="none";
+        if(String(dStudents[i].name||"").trim()){
+          var c=document.createElement("div");c.className="d-bulk-cnt";c.title="⭐ 학생이 ⭐한 활동 "+q.star+"개 · ✓ 지금 체크된 자료 "+q.chk+"개";
+          c.style.cssText="font-size:10px;line-height:1.3;margin-top:1px;white-space:nowrap;color:#9ca3af;";
+          c.innerHTML=(q.star?"⭐"+q.star:"⭐없음")+' · <span style="font-weight:700;color:'+(q.chk?"#16a34a":"#dc2626")+';">✓'+q.chk+"</span>"+(q.typed?" · ✎":"");
+          nm.insertAdjacentElement("afterend",c);}}
+      el.insertBefore(lb,el.firstChild);
+      if(on)el.style.background="#fffbeb";
+    });
+  }catch(e){}
+  return r;
+};
+
+/* ── ⭐ 자동 체크 (더하기만, 이미 한 체크는 그대로) ── */
+function autoStar(){
+  var t=sel.length?sel.slice():ids(),none=[],did=0;
+  if(!t.length){alert("학생 이름을 먼저 넣어 주세요.");return;}
+  t.sort(function(a,b){return a-b;}).forEach(function(i){
+    var st=peek(i,function(){return acItemsForCurrent().filter(function(x){return x.star;});});
+    if(!st.length){none.push(nameOf(i));return;}
+    var e=entry(i,true);if(!e)return;st.forEach(function(x){e.ac[x.key]=bare(x.name);});did++;
+  });
+  save();if(!sel.length)sel=t;
+  if(t.indexOf(dSelStu)>=0){put();dRenderInputCol();}
+  refresh();
+  alert("⭐ "+tabName()+": "+did+"명의 ⭐ 활동을 체크했어요."+(none.length?"\n\n⭐ 표시가 없는 학생 "+none.length+"명: "+none.join(", ")+"\n→ 이름을 눌러 활동 카드를 1~2개 직접 체크해 주세요.":"")+"\n\n이름을 누르면 카드를 더 체크하거나 뺄 수 있어요.");
+}
+
+/* ── 시작 전 확인창 ── */
+function ask(){
+  if(running)return;
+  if(!sel.length){alert("학생을 한 명 이상 선택해주세요.");return;}
+  if(!dGetApiKey()){dShowApiModal();return;}
+  keep();
+  var g={go:[],have:[],none:[],fin:[],out:[]};
+  sel.slice().sort(function(a,b){return a-b;}).forEach(function(i){
+    var q;if(out(i))g.out.push(i);else if(locked(i))g.fin.push(i);
+    else if(q=info(i),!q.chk&&!q.typed)g.none.push(i);
+    else if(txt(i).trim())g.have.push(i);else g.go.push(i);
+  });
+  var names=function(a){return E(a.map(nameOf).join(", "));};
+  var line=function(t,a,s){return a.length?'<div style="margin-top:10px;font-size:12px;line-height:1.65;color:#374151;"><b>'+t+" "+a.length+"명</b> "+s+'<div style="color:#6b7280;">'+names(a)+"</div></div>":"";};
+  var m=document.createElement("div");m.id="d-bulk-ask";
+  m.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;";
+  var btn="flex:1;padding:12px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;min-height:44px;font-family:inherit;";
+  m.innerHTML='<div style="background:#fff;border-radius:16px;width:100%;max-width:460px;max-height:86vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.25);">'
+    +'<div style="padding:18px 20px 0;font-size:16px;font-weight:700;color:#111;">'+tabName()+" 일괄 생성</div>"
+    +'<div style="padding:4px 20px 16px;overflow-y:auto;">'
+    +line("새로 만들 학생",g.go,"")
+    +(g.have.length?'<div style="margin-top:12px;padding:10px 12px;border:1px solid #fde68a;background:#fffbeb;border-radius:8px;font-size:12px;line-height:1.65;color:#374151;"><b>이미 글이 있는 학생 '+g.have.length+'명</b><div style="color:#6b7280;">'+names(g.have)+"</div>"
+      +'<label style="display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer;"><input type="radio" name="d-bulk-have" value="0" checked style="accent-color:#f59e0b;"> 건너뛰기 (지금 글 그대로)</label>'
+      +'<label style="display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer;"><input type="radio" name="d-bulk-have" value="1" style="accent-color:#f59e0b;"> 다시 만들기 (지금 글은 생성 이력에 남아요)</label></div>':"")
+    +line("⚠ 체크한 자료가 없는 학생",g.none,"— 건너뛰어요")
+    +line("🔒 확정된 학생",g.fin,"— 건너뛰어요")
+    +line("전출·작성 제외",g.out,"— 건너뛰어요")
+    +'</div><div style="display:flex;gap:8px;padding:12px 20px 18px;border-top:1px solid #f3f4f6;"><button type="button" data-a="x" style="'+btn+'border:1px solid #e5e7eb;background:#fff;color:#6b7280;">취소</button><button type="button" data-a="go" style="'+btn+'flex:2;border:none;background:#f59e0b;color:#fff;"></button></div></div>';
+  var go=m.querySelector("[data-a=go]");
+  function list(){var r=m.querySelector("[name=d-bulk-have]:checked");return (r&&r.value==="1"?g.go.concat(g.have):g.go).slice().sort(function(a,b){return a-b;});}
+  function cnt(){var n=list().length;go.textContent=n?"✦ "+n+"명 생성 시작":"만들 학생이 없어요";go.disabled=!n;go.style.opacity=n?1:.5;}
+  m.onchange=cnt;cnt();
+  m.onclick=function(e){
+    if(e.target===m||e.target.getAttribute("data-a")==="x"){m.remove();return;}
+    if(e.target===go){var l=list();m.remove();if(l.length)run(l);}
+  };
+  document.body.appendChild(m);
+}
+
+/* ── 생성: 학생 전환 → 기존 dHandleGenerate() 를 한 명씩 ── */
+function one(){
+  /* 프롬프트는 dHandleGenerate 가 첫 응답을 기다리기 전에 한 번에 완성됨 → 그 순간에만:
+     ① 카드만 체크하고 행사·키워드·특이사항이 비어 있으면 시작을 막는 검사를 빈 행사 1개로 통과 (프롬프트에는 그대로 '(없음)')
+     ② '자료가 거의 없어요' 확인창은 시작 전 확인창으로 대신함 */
+  var need=!dEvents.length&&!dPersonality.length&&!String(dEpisode||"").trim(),oc=window.confirm,p;
+  if(need)dEvents=[""];window.confirm=function(){return true;};
+  try{p=dHandleGenerate();}finally{window.confirm=oc;if(need){dEvents=[];try{dRenderInputCol();}catch(e){}}}
+  return p;
+}
+async function run(list){
+  if(running||dLoading){if(dLoading)alert("지금 만들고 있는 글이 끝난 뒤에 눌러 주세요.");return;}
+  var tab=dActiveTab,back=dSelStu,done=0,fail=[],quota=false,why="",msg="";
+  running=true;stop=false;document.body.classList.add("d-bulk-run");
+  try{
+    if(dActiveSubTab!=="생기부")dSwitchSubTab("생기부");
+    paint();
+    for(var k=0;k<list.length;k++){
+      if(stop)break;
+      var i=list[k],nm=nameOf(i),s=dStudents[i];
+      $("d-bulk-prog-text").textContent="⏳ 생성 중... "+(k+1)+"/"+list.length+"명 ("+nm+")";
+      $("d-bulk-prog-bar").style.width=((k+1)/list.length*100)+"%";
+      inner=true;try{dSwitchStu(i);}finally{inner=false;}
+      try{
+        var old=txt(i),h=s.history&&s.history[tab];     /* 직접 고친 글도 되돌릴 수 있게 이력에 남김 */
+        if(old.trim()&&!(h||[]).some(function(x){return x.text===old;})){s.history=s.history||{};s.history[tab]=[{text:old,time:"일괄 생성 전"}].concat(h||[]).slice(0,5);}
+        dError="";await one();
+        if(dSelStu!==i||dActiveTab!==tab||dStudents[i]!==s){stop=true;why="학생 화면이 바뀌어서 안전하게 멈췄어요. "+nm+" 학생 글을 확인해 주세요.";fail.push(nm);break;}
+        if(dError){fail.push(nm);
+          if(/크레딧이 소진/.test(dError)){stop=quota=true;why="API 크레딧이 소진돼 멈췄어요.";}
+          else if(/API 키가 올바르지/.test(dError)){stop=true;why=dError.replace(/^⚠️\s*/,"");}
+        }else if(!txt(i).trim())fail.push(nm);
+        else done++;
+      }catch(e){fail.push(nm);console.error("[담임 일괄 생성]",e);}
+      if(k<list.length-1&&!stop)await new Promise(function(r){setTimeout(r,800);});
+    }
+  }finally{
+    running=false;document.body.classList.remove("d-bulk-run");
+    inner=true;try{dSwitchStu(back);}finally{inner=false;}
+    if(why||fail.length||stop)msg=(why||(stop?"중단했어요.":""))+" "+done+"/"+list.length+"명 완료"+(fail.length?" · 실패: "+fail.join(", ")+" — 이 학생만 다시 생성해주세요.":"");
+    if(msg){dError=msg.trim();dRenderInputCol();}
+    refresh();
+    if(msg)try{$("d-error-box").scrollIntoView({block:"end"});}catch(e){}   /* 실패·중단 안내가 바로 보이게 */
+  }
+}
+/* 도는 동안: 중단 버튼 말고는 누르기·입력·놓기를 막고, 코드로 학생·항목을 바꾸는 것도 무시 */
+["click","mousedown","dblclick","keydown","input","change","drop","dragover","submit"].forEach(function(t){
+  window.addEventListener(t,function(e){
+    if(!running||!e.isTrusted)return;
+    if(e.target&&e.target.closest&&e.target.closest("#d-stop-btn"))return;
+    e.stopImmediatePropagation();e.preventDefault();
+  },true);
+});
+["dSwitchStu","dSwitchTab","dGoToWriteFromStatus","dSwitchMainTab"].forEach(function(n){
+  var o=window[n];if(typeof o!=="function")return;
+  window[n]=function(){
+    if(running&&!inner)return;
+    var r=o.apply(this,arguments);
+    if(n==="dSwitchTab"||n==="dSwitchStu")try{if(!tabOn()&&bulk&&!running){bulk=false;sel=[];draft={};dRenderStuList();}paint();}catch(e){}
+    return r;
+  };
+});
+window.addEventListener("beforeunload",function(e){if(running){e.preventDefault();e.returnValue="";}});
+var st=document.createElement("style");
+st.textContent="body.d-bulk-on #d-body-saengiboo{min-height:max-content;}body.d-bulk-run #d-stu-list,body.d-bulk-run #d-tabs,body.d-bulk-run #d-bulk-wrap{opacity:.55;cursor:progress;}";
+document.head.appendChild(st);
+if(window._daminInited)try{put();dRenderInputCol();}catch(e){}
+paint();
+})();
+</script>
 </body>
 </html>
