@@ -26190,5 +26190,166 @@ if(typeof _ng==="function")window.dNugaIsChecked=function(id,kind){
 };
 })();
 </script>
+<script>
+/* ══ [담임 1인1역 일괄 업로드 — PDF도 가능] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘 "pdf도 넣을 수 있게")
+   - 기존 엑셀·CSV 업로드는 그대로, 파일이 .pdf이면 이 모듈이 처리 (클릭·끌어다 놓기 둘 다)
+   - ① 글자가 들어 있는 PDF(한글·워드에서 저장한 표)는 AI 없이 브라우저에서 바로 읽음 → 비용 0원 ('역할·시간·활동 내용·인원·담당자' 표, 담당자는 '번호.이름')
+   - ② 표 모양이 다르거나 스캔·사진 PDF는 확인을 받은 뒤 AI(지금 고른 모델)로 쪽 그림을 읽음 (비용 약간)
+   - 번호·이름 확인은 엑셀 업로드와 같은 방식(_gPickStu) · 반영 전에 읽은 내용을 보여 주고 확인받음 ══ */
+(function(){
+"use strict";
+var MAXP=10;
+/* 역할 중심 표(역할 | 시간 | 활동 내용 | 인원 | 담당자)를 글자 위치로 읽어 학생별 줄로 바꿈 — 못 읽으면 null */
+function parseRoleTable(items){
+  var its=(items||[]).filter(function(i){return i&&String(i.str).trim();}).map(function(i){return {s:String(i.str),x:i.transform[4],y:i.transform[5],w:i.width||0};});
+  function nz(t){return t.replace(/\s/g,"");}
+  var hl=null;
+  its.slice().sort(function(p,q){return q.y-p.y;}).forEach(function(it){if(hl)return;var same=its.filter(function(o){return Math.abs(o.y-it.y)<=3;});var t=nz(same.map(function(o){return o.s;}).join(""));if(/담당자/.test(t)&&/활동내용/.test(t)&&/역할/.test(t))hl={y:it.y,it:same.sort(function(p,q){return p.x-q.x;})};});
+  if(!hl)return null;
+  var heads=[],cur=null;
+  hl.it.forEach(function(o){if(cur&&o.x-(cur.x+cur.w)<=15){cur.w=o.x+o.w-cur.x;cur.s+=o.s;}else{cur={x:o.x,w:o.w,y:o.y,s:o.s};heads.push(cur);}});
+  if(heads.length<4)return null;
+  var hR=heads[0],hC=heads[heads.length>=5?2:1],hW=heads[heads.length-1],hT=heads.length>=5?heads[1]:null,hN=heads.length>=5?heads[3]:heads[heads.length-2];
+  var ft=its.find(function(i){return nz(i.s).charAt(0)==="※";});
+  var top=Math.min(hR.y,hC.y,hW.y)-1,bot=ft?ft.y+4:-1e9;
+  if(!hT||!hN)return null;
+  var cuts=[(hR.x+hR.w+hT.x)/2,hT.x+hT.w+8,hN.x-14,hN.x+hN.w+8];
+  var cols=[hR,hT,hC,hN,hW];
+  function colOf(i){if(/^[)）]/.test(i.s.trim())&&i.x<cuts[1])return hR;var k=0;while(k<cuts.length&&i.x>=cuts[k])k++;return cols[k];}
+  var body=its.filter(function(i){return i.y<top&&i.y>bot;});
+  function lines(h){
+    var a=body.filter(function(i){return colOf(i)===h;}).sort(function(p,q){return (q.y-p.y)||(p.x-q.x);}),out=[];
+    a.forEach(function(it){var L=out[out.length-1];if(L&&Math.abs(L.y-it.y)<=3)L.it.push(it);else out.push({y:it.y,it:[it]});});
+    return out.map(function(L){L.it.sort(function(p,q){return p.x-q.x;});var t="",px=null;L.it.forEach(function(it){if(px!==null&&it.x-px>1)t+=" ";t+=it.s;px=it.x+it.w;});return {y:L.y,t:t.replace(/\s+/g," ").trim()};});
+  }
+  var roles=lines(hR),times=hT?lines(hT):[],conts=lines(hC),ns=hN?lines(hN):[],whos=lines(hW);
+  if(!roles.length||!whos.length)return null;
+  function nearest(arr,y,used){var b=-1,bd=1e9;arr.forEach(function(l,i){if(used&&used[i])return;var d=Math.abs(l.y-y);if(d<bd){bd=d;b=i;}});return b;}
+  var roleN=roles.map(function(){return 0;}),roleT=roles.map(function(){return "";});
+  ns.forEach(function(l){var v=parseInt(l.t,10);if(isNaN(v))return;var r=nearest(roles,l.y);roleN[r]=v;});
+  times.forEach(function(l){var r=nearest(roles,l.y);roleT[r]=roleT[r]?roleT[r]+" "+l.t:l.t;});
+  var RX=/(?:([^\s:：]+)\s*[:：]\s*)?0?(\d{1,2})\s*\.\s*([가-힣]{2,5})/;
+  var pers=whos.map(function(l){var m=RX.exec(l.t);return m?{sub:m[1]||"",num:+m[2],name:m[3],y:l.y}:null;}).filter(Boolean);
+  var sum=roleN.reduce(function(a,b){return a+b;},0);
+  if(sum!==pers.length)return null;
+  /* 활동 내용 줄을 역할별로 나눔: 연속 구간, 구간 중심이 역할 줄 높이와 가장 가깝게 (DP) */
+  var n=roles.length,m=conts.length,INF=1e15;
+  if(m<n)return null;
+  function cost(a,b,i){var s=0;for(var k=a;k<b;k++)s+=conts[k].y;var d=s/(b-a)-roles[i].y;return d*d;}
+  var dp=[],bk=[];for(var i=0;i<=n;i++){dp.push([]);bk.push([]);for(var j=0;j<=m;j++){dp[i].push(INF);bk[i].push(-1);}}
+  dp[0][0]=0;
+  for(i=1;i<=n;i++)for(j=i;j<=m;j++)for(var a2=i-1;a2<j;a2++){if(dp[i-1][a2]>=INF)continue;var c=dp[i-1][a2]+cost(a2,j,i-1);if(c<dp[i][j]){dp[i][j]=c;bk[i][j]=a2;}}
+  var cut=[m];for(i=n,j=m;i>0;i--){j=bk[i][j];cut.unshift(j);}
+  var rows=[],pi=0;
+  roles.forEach(function(r,ri){
+    var cl=conts.slice(cut[ri],cut[ri+1]).map(function(l){return l.t;}),ps=pers.slice(pi,pi+roleN[ri]);pi+=roleN[ri];
+    var subs=ps.map(function(p){return p.sub;}).filter(Boolean);
+    ps.forEach(function(p){
+      var mine=cl;
+      if(subs.length){
+        var own=cl.filter(function(t){return t.indexOf(p.sub)===0||t.indexOf("("+p.sub+")")>=0||(p.sub.length>=2&&t.indexOf(p.sub)>=0);});
+        var oth=cl.filter(function(t){return subs.some(function(sb){return sb!==p.sub&&(t.indexOf(sb+":")===0||t.indexOf(sb+" :")===0||t.indexOf("("+sb+")")>=0||t.indexOf(sb)>=0);});});
+        mine=own.length?own:cl.filter(function(t){return oth.indexOf(t)<0;});
+        if(!mine.length)mine=cl;
+      }
+      rows.push({num:p.num,name:p.name,role:r.t+(p.sub?"("+p.sub+")":""),content:(roleT[ri]?"[시간] "+roleT[ri]+" ":"")+mine.join(" ").replace(/\s+/g," ").trim(),note:""});
+    });
+  });
+  return rows;
+}
+
+var SYS="당신은 학교 담임교사의 '1인1역' 표를 읽는 도우미입니다. 입력은 표의 그림입니다.\n"
++"- 표는 보통 '역할 | 시간 | 활동 내용 | 인원 | 담당자' 칸으로 되어 있고, 담당자 칸은 '9.홍길동'처럼 '번호.이름'으로 적혀 있습니다. 학생 한 명당 한 줄(row)을 만드세요. 번호는 앞의 0을 뗀 숫자(예: 04 → 4)로 적으세요.\n"
++"- 한 역할에 담당자가 여러 명이면 담당자마다 따로 한 줄을 만드세요. 담당자 앞에 '등교:', '하교:', '전면:', '국어A:' 같은 소분류가 붙어 있으면 role을 '역할명(소분류)'로 적고, content에는 그 소분류에 해당하는 활동 내용만 적으세요.\n"
++"- content에는 표의 '활동 내용'을 쓰인 그대로 옮기고, 시간 칸이 있으면 맨 앞에 '[시간] 매일'처럼 붙이세요. 다른 학생의 몫은 섞지 마세요.\n"
++"- 담당자가 비어 있는 역할은 넣지 마세요. 제목·안내문·머리글 줄도 넣지 마세요.\n"
++"- 표에 적힌 그대로 옮기고 고치거나 요약하거나 추측해서 채우지 마세요. 읽을 수 없는 글자는 [?]로 적으세요. 표에 없는 칸은 빈 문자열로 두세요.\n"
++"- 반드시 JSON 하나만 출력: {\"rows\":[{\"num\":\"\",\"name\":\"\",\"role\":\"\",\"content\":\"\",\"note\":\"\"}]}";
+function isPdf(f){return f&&(/\.pdf$/i.test(f.name||"")||f.type==="application/pdf");}
+function model(){try{return getModel();}catch(e){return "gpt-4o-mini";}}
+async function openPdf(file){
+  if(!window.pdfjsLib)throw new Error("PDF 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.");
+  var buf=new Uint8Array(await file.arrayBuffer());
+  var pdf=await pdfjsLib.getDocument({data:buf}).promise,n=Math.min(pdf.numPages,MAXP),pages=[];
+  for(var p=1;p<=n;p++){var pg=await pdf.getPage(p),tc=await pg.getTextContent();pages.push({pg:pg,items:tc.items});}
+  return {pages:pages,total:pdf.numPages};
+}
+async function imgOf(o){
+  var pg=o.pg,v0=pg.getViewport({scale:1}),sc=Math.min(3,1600/Math.max(v0.width,v0.height)),v=pg.getViewport({scale:sc});
+  var cv=document.createElement("canvas");cv.width=Math.round(v.width);cv.height=Math.round(v.height);
+  var cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+  await pg.render({canvasContext:cx,viewport:v}).promise;
+  return cv.toDataURL("image/jpeg",0.85);
+}
+async function readPage(img,key){
+  var user=[{type:"text",text:"이 쪽의 표를 읽어 JSON으로 주세요."},{type:"image_url",image_url:{url:img,detail:"high"}}];
+  var res=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+    body:JSON.stringify({model:model(),temperature:0,max_tokens:3000,response_format:{type:"json_object"},messages:[{role:"system",content:SYS},{role:"user",content:user}]})});
+  var data=await res.json().catch(function(){return {};});
+  if(!res.ok||data.error)throw new Error((data.error&&data.error.message)||("HTTP "+res.status));
+  try{trackApiCost(data.usage,model());}catch(e){}
+  var raw=(data.choices&&data.choices[0]&&data.choices[0].message&&data.choices[0].message.content)||"{}",j={};
+  try{j=JSON.parse(raw);}catch(e){var m=raw.match(/\{[\s\S]*\}/);try{j=m?JSON.parse(m[0]):{};}catch(e2){j={};}}
+  return Array.isArray(j.rows)?j.rows:[];
+}
+async function handlePdf(file){
+  var zone=document.getElementById("d-onerole-drop-zone"),old=zone?zone.style.opacity:"";
+  if(zone){zone.style.opacity=".55";zone.title="PDF를 읽는 중이에요…";}
+  try{
+    var r=await openPdf(file),rows=[],viaAi=false;
+    r.pages.forEach(function(o){var x=null;try{x=parseRoleTable(o.items);}catch(e){}if(x)rows=rows.concat(x);});
+    if(!rows.length){
+      if(!confirm("이 PDF는 표를 바로 읽을 수 없어서 AI로 읽어야 해요 (API 비용이 약간 들고, 학생 이름이 든 표 그림이 OpenAI로 전송돼요).\n계속할까요?"))return;
+      var key=dGetApiKey();if(!key){dShowApiModal();return;}
+      viaAi=true;
+      for(var i=0;i<r.pages.length;i++){var part=await readPage(await imgOf(r.pages[i]),key);rows=rows.concat(part);}
+    }
+    rows=rows.filter(function(x){return x&&String(x.role||"").trim()&&(String(x.name||"").trim()||String(x.num||"").trim());});
+    var mg={},ord=[];rows.forEach(function(x){var k=String(x.name||"").trim()+"|"+String(x.num||"").replace(/\D/g,"");
+      if(!mg[k]){mg[k]={num:x.num,name:x.name,role:String(x.role).trim(),content:String(x.content||"").trim(),note:String(x.note||"").trim()};ord.push(k);}
+      else{var m=mg[k];m.role+=", "+String(x.role).trim();if(x.content)m.content=(m.content?m.content+"\n":"")+String(x.content).trim();if(x.note)m.note=(m.note?m.note+"\n":"")+String(x.note).trim();}});
+    rows=ord.map(function(k){return mg[k];});
+    if(!rows.length){alert("PDF에서 1인1역 내용을 찾지 못했어요.\n표에 '번호.이름'과 역할이 보이는지 확인해 주세요.");return;}
+    var prev=rows.slice(0,6).map(function(x){return (x.num?x.num+"번 ":"")+(x.name||"")+" → "+String(x.role).trim();}).join("\n");
+    if(!confirm("PDF에서 "+rows.length+"명의 1인1역을 읽었어요"+(viaAi?" (AI)":" (비용 없음)")+(r.total>MAXP?" · 앞 "+MAXP+"쪽만":"")+".\n\n"+prev+(rows.length>6?"\n…":"")+"\n\n이대로 반영할까요?"))return;
+    var updated=0,miss=[];
+    rows.forEach(function(x){
+      var rawName=String(x.name||"").trim(),role=String(x.role||"").trim(),num=-1;
+      var v=parseInt(String(x.num||"").replace(/[^0-9]/g,""),10);
+      if(!isNaN(v)){var vv=v>100?v%100:v;if(vv>0&&vv<=40)num=vv-1;}
+      if(rawName&&typeof window._gPickStu==="function")num=window._gPickStu({list:dStudents,count:dStudents.length},rawName,num,null,"담임");
+      if(num===-1&&rawName)num=dStudents.findIndex(function(s){return s.name&&s.name.trim()===rawName;});
+      if(num>=0&&num<dStudents.length){
+        dStudents[num][dOrKey("r")]=role;
+        if(!dStudents[num].name&&rawName)dStudents[num].name=rawName;
+        var parts=[];
+        if(x.content&&String(x.content).trim())parts.push("[활동내용] "+String(x.content).trim());
+        if(x.note&&String(x.note).trim())parts.push("[특이사항] "+String(x.note).trim());
+        dStudents[num][dOrKey("n")]=parts.join("\n");updated++;
+      }else miss.push(rawName||(x.num+"번"));
+    });
+    dSaveStudents();dOneRole=dOrGet("r");dRenderInputCol();dRenderStuList();
+    alert("1인1역("+dOneRoleSem+"학기) PDF 업로드 완료! "+updated+"명 반영됐어요."+(miss.length?"\n짝을 못 찾은 학생: "+miss.slice(0,8).join(", ")+(miss.length>8?" 외":""):""));
+  }catch(err){alert("PDF를 읽지 못했어요: "+err.message);}
+  finally{if(zone){zone.style.opacity=old;zone.title="";}}
+}
+var _o=window.dUploadOneRoleExcel;
+if(typeof _o==="function")window.dUploadOneRoleExcel=function(event){
+  try{
+    var f=event&&event.target&&event.target.files&&event.target.files[0];
+    if(isPdf(f)){handlePdf(f);try{event.target.value="";}catch(e){}return;}
+  }catch(e){}
+  return _o.apply(this,arguments);
+};
+function tweak(){
+  var inp=document.getElementById("d-onerole-file");if(inp&&inp.accept.indexOf(".pdf")<0)inp.accept=inp.accept+",.pdf,application/pdf";
+  var z=document.getElementById("d-onerole-drop-zone");if(!z)return;
+  Array.prototype.forEach.call(z.querySelectorAll("div"),function(d){
+    if(d.children.length===0&&d.textContent.indexOf("CSV 파일")>=0&&d.textContent.indexOf("PDF")<0)d.textContent="엑셀(.xlsx·.xls)·CSV·PDF(글자 PDF는 무료) · 클릭하거나 끌어다 놓기";
+  });
+}
+setInterval(function(){try{tweak();}catch(e){}},1000);
+})();
+</script>
 </body>
 </html>
