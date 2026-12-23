@@ -19533,11 +19533,11 @@ function addUsage(u,d){if(d&&d.usage)["prompt_tokens","completion_tokens","total
 function matText(tab,P){
   var L=[],a;
   if(tab==="자율"){
-    arr(P["활동"]).slice(0,2).forEach(function(v,i){if(!v)return;L.push("활동"+(i+1)+": "+str(v["이름"])+" / 계기: "+(str(v["계기"])||"(없음)")+" / 한 일: "+(arr(v["한일"]).map(str).filter(Boolean).join(" / ")||"(없음)")+" / 결과: "+(str(v["결과"])||"(없음)"));});
+    arr(P["활동"]).slice(0,8).forEach(function(v,i){if(!v)return;L.push("활동"+(i+1)+": "+str(v["이름"])+" / 계기: "+(str(v["계기"])||"(없음)")+" / 한 일: "+(arr(v["한일"]).map(str).filter(Boolean).join(" / ")||"(없음)")+" / 결과: "+(str(v["결과"])||"(없음)"));});
     L.push("역할: "+(str(P["역할"])||"(없음)"));L.push("태도: "+(str(P["태도"])||"(없음)"));
   }else if(tab==="진로"){
     L.push("진로: "+(str(P["진로"])||"(없음)"));
-    arr(P["활동"]).slice(0,3).forEach(function(v,i){if(!v)return;L.push("활동"+(i+1)+": "+str(v["이름"])+" / 계기: "+(str(v["계기"])||"(없음)")+" / 한 일: "+(arr(v["한일"]).map(str).filter(Boolean).join(" / ")||"(없음)")+" / 변화: "+(str(v["변화"])||"(없음)"));});
+    arr(P["활동"]).slice(0,8).forEach(function(v,i){if(!v)return;L.push("활동"+(i+1)+": "+str(v["이름"])+" / 계기: "+(str(v["계기"])||"(없음)")+" / 한 일: "+(arr(v["한일"]).map(str).filter(Boolean).join(" / ")||"(없음)")+" / 변화: "+(str(v["변화"])||"(없음)"));});
     L.push("노력: "+(arr(P["노력"]).map(str).filter(Boolean).join(" / ")||"(없음)"));L.push("상담: "+(str(P["상담"])||"(없음)"));L.push("계획: "+(str(P["계획"])||"(없음)"));
   }else{
     arr(P["특성"]).slice(0,2).forEach(function(v,i){if(!v)return;L.push("특성"+(i+1)+": "+str(v["이름"])+" / 장면: "+(arr(v["장면"]).map(str).filter(Boolean).join(" / ")||"(없음)"));});
@@ -19553,6 +19553,7 @@ function matText(tab,P){
 async function twoStep(f,url,opt,x,tab){
   var key=(opt.headers&&(opt.headers.Authorization||opt.headers.authorization))||"";
   var u=x.messages[1],t=textOf(u),usage={};
+  var RULE=window._dRule?window._dRule.snap():null; /* [담임 체크 자료] 시작 시점 고정 */
   var goal=Number((t.match(/글자수 기준:\s*(\d+)/)||[])[1])||(tab==="행발"?900:1500),mn=Math.round(goal*0.9),mx=Math.round(goal*1.1);
   var userNoEx=t.replace(/\[문체 참고 예시[\s\S]*?\[\/문체 참고 예시\]/,"");
   var goodEx=[];var mEx=t.match(/\[문체 참고 예시[\s\S]*?\]\n([\s\S]*?)\[\/문체 참고 예시\]/);
@@ -19561,7 +19562,9 @@ async function twoStep(f,url,opt,x,tab){
   var CU=(custom()[tab])||{};
   /* ① 재료 */
   var kws=kwList(tab),ksel=(((t.match(new RegExp(KWLINE[tab]+":\\s*([^\\n]*)"))||[])[1])||"").split(/\s*,\s*/).map(str).filter(function(w){return w&&w!=="(없음)";});
-  var pSys=(CU.plan||planSys(tab)).replace(/\{키워드목록\}/g,kws.join(", ")+(ksel.length?"\n[교사가 고른 키워드] "+ksel.join(", "):""));LAST[tab]={plan:pSys};
+  var pSys=(CU.plan||planSys(tab)).replace(/\{키워드목록\}/g,kws.join(", ")+(ksel.length?"\n[교사가 고른 키워드] "+ksel.join(", "):""));
+  if(RULE)pSys=RULE.plan(pSys,tab); /* [담임 체크 자료 전부] */
+  LAST[tab]={plan:pSys};
   var d1=await call(f,url,key,x.model,[{role:"system",content:pSys},{role:"user",content:userNoEx}],{temperature:0.2,response_format:{type:"json_object"}});
   addUsage(usage,d1);
   var P=JSON.parse(d1.choices[0].message.content||"{}");
@@ -19571,8 +19574,10 @@ async function twoStep(f,url,opt,x,tab){
   var seen=[];mat=mat.split("\n").filter(function(line){var v=line.replace(/^[^:]+:\s*/,"");if(!v||/^\(없음\)$/.test(v))return true;if(seen.some(function(p){return sim(p,v)>=0.7;}))return false;seen.push(v);return true;}).join("\n");
   /* ② 작성 */
   var exs=goodEx.slice(0,2);
-  var wSys=CU.write?fillWrite(CU.write,mn,mx,exs,firsts):writeSys(tab,mn,mx,exs,firsts);LAST[tab].write=wSys;
-  var wUser="[재료]\n"+mat+"\n\n[학생 입력 자료 원문 — 분량이 모자랄 때 아직 안 쓴 사실만 골라 쓸 것]\n"+userNoEx.slice(0,6000);
+  var wSys=CU.write?fillWrite(CU.write,mn,mx,exs,firsts):writeSys(tab,mn,mx,exs,firsts);
+  if(RULE)wSys=RULE.write(wSys,tab); /* [담임 체크 자료 전부 + 문체] */
+  LAST[tab].write=wSys;
+  var wUser="[재료]\n"+mat+"\n\n[학생 입력 자료 원문 — 분량이 모자랄 때 아직 안 쓴 사실만 골라 쓸 것]\n"+userNoEx.slice(0,20000);
   var d2=await call(f,url,key,x.model,[{role:"system",content:wSys},{role:"user",content:wUser}],{temperature:0.4});
   addUsage(usage,d2);
   var body=String(d2.choices[0].message.content||"").trim().replace(/^\s*["'“]|["'”]\s*$/g,"");
@@ -19590,7 +19595,7 @@ async function twoStep(f,url,opt,x,tab){
   var out=finish(list.join(" "));
   for(var gi=0;gi<2&&bytes(out)<mn;gi++){ /* 모자라면 보충 최대 2번 */
     try{
-      var d4=await call(f,url,key,x.model,[{role:"system",content:growSys(mn,mx)+GROW_OBS},{role:"user",content:"[지금 글]\n"+out+"\n\n[학생 입력 자료 원문]\n"+userNoEx.slice(0,6000)}],{temperature:0.3});
+      var d4=await call(f,url,key,x.model,[{role:"system",content:growSys(mn,mx)+GROW_OBS},{role:"user",content:"[지금 글]\n"+out+"\n\n[학생 입력 자료 원문]\n"+userNoEx.slice(0,20000)}],{temperature:0.3});
       addUsage(usage,d4);
       var gr=String(d4.choices[0].message.content||"").trim();
       if(gr){var gl2=dedupe(sents(gr));try{if(typeof window._cCapReal==="function")gl2=window._cCapReal(gl2,mn);}catch(e){}gr=finish(gl2.join(" "));if(bytes(gr)>bytes(out)&&bytes(gr)<=mx*1.08)out=gr;}
@@ -19598,7 +19603,7 @@ async function twoStep(f,url,opt,x,tab){
   }
   if(bytes(out)>mx){
     try{
-      var d3=await call(f,url,key,x.model,[{role:"system",content:trimSys(mn,mx)},{role:"user",content:out}],{temperature:0.2});
+      var d3=await call(f,url,key,x.model,[{role:"system",content:trimSys(mn,mx)+(RULE?RULE.trim:"")},{role:"user",content:out}],{temperature:0.2});
       addUsage(usage,d3);
       var tr=String(d3.choices[0].message.content||"").trim();
       if(tr&&bytes(tr)<bytes(out)&&bytes(tr)>=mn*0.85)out=finish(tr);
@@ -19609,6 +19614,7 @@ async function twoStep(f,url,opt,x,tab){
   {try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){}} /* 겹치는 구절 빼기 (모든 탭) */
   try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){} /* 내가 → 자신이 (담임 모든 탭) */
   if(tab!=="행발"){try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:tab+"활동 특기사항",career:tab==="진로"?String(P["진로"]||""):""});}catch(e){}} /* 🎯 마지막 기대 문장 검사 (자율·진로) */
+  if(RULE)try{out=await RULE.after(out,tab,mn,mx,function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});});}catch(e){console.warn("[담임 마무리 점검]",e&&e.message);}
   return {content:out,usage:usage,model:x.model};
 }
 var GROW_OBS="\n- 보태는 문장은 교사가 본 행동·평가로 ('~하는 모습이 돋보임', '~한 태도가 드러남'). 학생 소감 문장('~밝힘', '~이야기함', '~느꼈음')은 새로 만들지 말 것. 학생 소감에서 가져온 내용도 교사가 본 모습으로 바꿔 씀";
@@ -27023,6 +27029,102 @@ var _rc=window.dRenderResultCol;
 function bind(){var a=document.getElementById("d-result-area");if(!a||a._adumEdit)return;a._adumEdit=1;a.style.cursor="pointer";a.title="눌러서 수정";a.addEventListener("click",function(){if(dResult&&typeof dOpenResultModal==="function")dOpenResultModal();});}
 if(typeof _rc==="function")window.dRenderResultCol=function(){var r=_rc.apply(this,arguments);try{bind();}catch(e){}return r;};
 bind();
+})();
+</script>
+<script>
+/* ══ [담임 생성: 체크 자료 전부 + 교과 문체 + 마지막은 교사가 본 태도] (추가 모듈 · 2026-12-23 아듬샘)
+   - 체크한 활동 카드가 'AI 임의 1~2개 고르기'에 잘리지 않게: 재료 정리·작성 지시에 체크 목록을 못 박고, 생성 뒤 코드가 빠짐 점검 1회
+   - 문체: 교과처럼 '~임', '~임을 이야기함' / 마지막 문장은 기대가 아니라 교사가 본 인성·태도
+   - 학생 자료는 이 브라우저 안에서만 쓰임 ══ */
+(function(){
+"use strict";
+function bytes(s){s=String(s||"").replace(/\*\*/g,"");var b=0;for(var i=0;i<s.length;i++)b+=s.charCodeAt(i)>127?3:1;return b;}
+function sents(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(function(x){return x.trim();});}
+/* 지금 학생이 체크한 활동 자료 (카드 이름 + 글) */
+function items(){
+  var out=[];
+  try{if(typeof acMerged==="object"&&acMerged[acMKey()]!==undefined)return out;}catch(e){}
+  try{acItemsForCurrent().forEach(function(it){if(acChecked[it.key]!==false)out.push({name:String(it.name),text:String(it.text||"")});});}catch(e){}
+  try{if(typeof csItemsForCurrent==="function")csItemsForCurrent().forEach(function(it){if(csChecked[it.key]!==false)out.push({name:String(it.name||it.title||"학급자율활동"),text:String(it.text||"")});});}catch(e){}
+  return out;
+}
+function list(a){return a.map(function(x,i){return (i+1)+") "+x.name;}).join("\n");}
+var STYLE="\n## ⛔ 문체와 마무리 (아래 문체 가이드의 '마무리 후보'와 위의 기대형 마지막 문장 규칙보다 이 규칙이 우선)\n"
+ +"- 교과 세특과 같은 말투: 끝말을 '~함.'만 되풀이하지 말고 '~임.'을 섞어 씀 (예: '~하는 모습이 인상적임.', '~하는 점이 돋보임.')\n"
+ +"- 학생이 밝힌 생각은 '~임을 이야기함.' 또는 '~임을 밝힘.' 형태로 1~2번 (예: '규칙은 모두가 납득할 수 있어야 하는 것임을 이야기함.')\n"
+ +"- 마지막 문장은 교사가 지켜본 이 학생의 인성·태도 평가 한 문장 (예: '맡은 일을 끝까지 챙기고 친구의 의견을 먼저 듣는 태도가 돋보임.'). '기대됨'·진로 전망·다짐·'발전시킬 것' 문장으로 끝내지 말 것\n";
+function before(sys,add){var k=sys.lastIndexOf("## 출력");return k>=0?sys.slice(0,k)+add.replace(/^\n/,"")+"\n"+sys.slice(k):sys+add;}
+window._dRule={
+  /* 생성 시작 때 체크 목록을 한 번만 담음 — 생성 중 다른 학생을 눌러도 섞이지 않게 */
+  snap:function(){var f=items(),o=Object.create(window._dRule);o.items=function(){return f;};return o;},
+  items:function(){return items();},
+  trim:" 활동 하나를 통째로 빼지 말 것 — 활동마다 고르게 줄일 것.",
+  plan:function(sys,tab){
+    var a=this.items();if(!a.length)return sys;
+    return sys+"\n\n## ⛔ 교사가 체크한 자료 "+a.length+"개 — 하나도 빠뜨리지 말 것 (위의 '1~2개만'·'1~3개'·'관련 약한 활동 제외'보다 우선)\n"
+      +(tab==="행발"?"- 각 자료에서 구체 행동을 '특성'의 장면이나 '영역'의 장면에 고르게 담을 것\n":"- '활동' 배열에 아래 자료마다 하나씩 담을 것 (총 "+a.length+"개)\n")+list(a);
+  },
+  write:function(sys,tab){
+    var a=this.items(),add="";
+    if(a.length)add+="\n## ⛔ 체크한 자료 "+a.length+"개 전부 반영\n"+list(a)+"\n- 자료마다 1~2문장씩 분량을 비슷하게. 한 자료(특히 임원·직책)에 글의 절반 넘게 쓰지 말 것\n- 같은 직책·활동·장면을 두 번 이상 되풀이하지 말 것\n";
+    return before(sys,add+STYLE);
+  },
+  after:async function(out,tab,mn,mx,ask){
+    var a=this.items();
+    if(a.length>=2){
+      try{
+        var mat=a.map(function(x,i){return "["+(i+1)+"] "+x.name+"\n"+x.text.slice(0,2500);}).join("\n\n");
+        var d=await ask([{role:"system",content:"생활기록부 문단 점검관입니다. [필수 자료] 번호마다 그 자료에만 있는 내용이 [글]에 실제로 들어 있는지 확인하세요. 비슷한 말이 있다고 반영된 것으로 치지 말고, 그 자료의 구체 활동이 있어야 합니다. 빠진 번호가 있으면, 되풀이되거나 한 자료에 치우친 문장을 줄이고 빠진 자료의 구체 행동을 1~2문장씩 넣어 글 전체를 다시 씁니다. 자료에 없는 사실 금지, 한 문단, 주어 생략, ~함·~임·~됨, 과거형 금지(소감 전달 제외), "+mn+"~"+mx+"바이트(한글 3바이트), 마지막 문장은 교사가 본 인성·태도 평가. 빠진 것이 없으면 글을 비워 두세요. JSON 하나만: {\"빠진번호\":[],\"글\":\"\"}"},
+          {role:"user",content:"[글]\n"+out+"\n\n[필수 자료]\n"+mat}],{temperature:0.2,response_format:{type:"json_object"}});
+        var J=JSON.parse(d.choices[0].message.content||"{}"),v=String(J["글"]||"").trim();
+        if(Array.isArray(J["빠진번호"])&&J["빠진번호"].length&&v&&bytes(v)>=mn*0.85&&bytes(v)<=mx){v=v.replace(/\s*\n+\s*/g," ");try{if(typeof window._miniSelfWord==="function")v=window._miniSelfWord(v);}catch(e){}out=v;}
+      }catch(e){}
+    }
+    var ss=sents(out),last=ss[ss.length-1]||"";
+    if(ss.length>1&&/기대|발전시킬|성장할|것으로 보임/.test(last)){
+      try{
+        var d2=await ask([{role:"system",content:"생활기록부 문단의 마지막 문장만 바꿉니다. [앞 글]에서 드러난 사실을 바탕으로, 교사가 지켜본 이 학생의 인성·태도를 평가하는 한 문장을 쓰세요. '기대됨'·미래 전망·진로 언급 금지, 새 사실 금지, 주어 생략, 끝은 '~함.' 또는 '~임.', 앞 문장과 같은 말 되풀이 금지, 40~80자. 그 한 문장만 출력."},{role:"user",content:"[앞 글]\n"+ss.slice(0,-1).join(" ")+"\n\n[지금 마지막 문장]\n"+last}],{temperature:0.4});
+        var n=sents(String(d2.choices[0].message.content||"").trim().replace(/^["'“]|["'”]$/g,""))[0];
+        if(n&&!/기대|발전시킬/.test(n)){ss[ss.length-1]=n;out=ss.join(" ");}
+      }catch(e){}
+    }
+    return out.replace(/([가-힣])함가 /g,"$1했다가 ");
+  }
+};
+/* 4o 심화 생성(한 번에 쓰기)에는 같은 규칙을 학생 자료 끝에 덧붙임 */
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  try{
+    if(localStorage.getItem("damim_two_step_v1")==="0"&&String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("담임교사로서 학생의 '")>=0){
+      var y=JSON.parse(opt.body),u=y.messages&&y.messages[1],a=items();
+      if(u&&typeof u.content==="string"&&/글자수 기준:/.test(u.content)){
+        u.content+="\n"+(a.length?"\n## 체크한 자료 "+a.length+"개 전부 반영 (한 자료에 치우치지 말 것)\n"+list(a)+"\n":"")+STYLE;
+        opt=Object.assign({},opt,{body:JSON.stringify(y)});
+      }
+    }
+  }catch(e){}
+  return _f.apply(this,[url,opt].concat(Array.prototype.slice.call(arguments,2)));
+};
+})();
+</script>
+<script>
+/* ══ [담임 학생 목록 점: 교과와 똑같이] (추가 모듈 · 2026-12-23 아듬샘) 완료=초록 점 하나(글이 있을 때만), 확정=배지. 기본정보·누가·상담 점은 숨김 */
+(function(){
+"use strict";
+if(typeof window.dRenderStuList!=="function")return;
+var _r=window.dRenderStuList;
+window.dRenderStuList=function(){
+  var r=_r.apply(this,arguments);
+  try{
+    var box=document.getElementById("d-stu-list");if(!box)return r;
+    Array.prototype.forEach.call(box.querySelectorAll("div"),function(d){
+      if(d.style.width==="5px"&&d.style.height==="5px")d.style.display="none";
+      else if(d.style.width==="6px"&&d.style.height==="6px")d.style.background="#22c55e";
+    });
+  }catch(e){}
+  return r;
+};
+try{dRenderStuList();}catch(e){}
 })();
 </script>
 </body>
