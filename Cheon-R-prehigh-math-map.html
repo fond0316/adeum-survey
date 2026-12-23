@@ -1227,5 +1227,35 @@ const _renderDL=render;render=function(){
   if(c){pulse=c.id;if(!modal)modal='peek'}
   render();if(c)toast(`'${c.name}' 카드를 열었어요 📖`);else document.querySelector('.toast')?.remove()}}
 </script>
+<!-- ===== 🧭 수업 모드 카드 버튼 줄: 바닥 고정 (2026-12-23 아듬샘 A안) — 이전·펼치기·다음·닫기 줄이 카드 맨 아래에 붙고 내용만 위로 스크롤 ===== -->
+<style>
+body.class .cfoot{position:sticky;bottom:-22px;z-index:2;margin:20px -22px -22px;padding:12px 22px 14px;background:#fff;border-top:1.5px solid var(--line);
+ display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:10px;align-items:stretch;flex-wrap:nowrap}
+body.class .cfoot::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:28px;background:linear-gradient(to top,#fff,rgba(255,255,255,0));pointer-events:none}
+.bfa{border:1.5px solid var(--line);background:#fff;color:#2D2A36;border-radius:12px;min-height:58px;padding:6px 16px;display:flex;flex-direction:column;justify-content:center;cursor:pointer;font-family:Pretendard,sans-serif;min-width:0;text-align:left}
+.bfa small{font-size:13px;font-weight:700;color:#8C87A0;letter-spacing:.01em}
+.bfa b{font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--deep)}
+.bfa.nx{text-align:right}
+.bfa:disabled{opacity:.35;cursor:default}
+.bfa.rv{flex-direction:row;align-items:center;gap:8px;font:800 17px Pretendard,sans-serif;color:#4a4658;background:var(--soft);border-color:transparent;padding:0 20px}
+.bfa.x{flex-direction:row;align-items:center;font:800 17px Pretendard,sans-serif;background:var(--deep);border-color:var(--deep);color:#fff;padding:0 26px}
+</style>
+<script>
+const _cardFootA=cardFoot;
+cardFoot=function(){
+ if(!classMode)return _cardFootA();
+ const o=ORDER(),i=o.indexOf(popId),pv=i>0?cn(o[i-1]):'',nx=i<o.length-1?cn(o[i+1]):'';
+ return `<div class="cfoot"><button class="bfa pv" ${i<=0?'disabled':''} onclick="cardStep(-1)"><small>← 이전 개념</small><b>${pv||'처음'}</b></button>
+  <button class="bfa rv" onclick="cHide=!cHide;rvN=cHide?0:3;render()">${cHide&&rvN<3?'👁️ 모두 펼치기':'🙈 다시 가리기'}</button>
+  <button class="bfa nx" ${i>=o.length-1?'disabled':''} onclick="cardStep(1)"><small>다음 개념 →</small><b>${nx||'끝'}</b></button>
+  <button class="bfa x" onclick="modal=null;render()">닫기</button></div>`};
+/* 영상 칸(#cmfly)이 바닥 버튼 줄 밑으로 들어가지 않게 잘라요 (카드 위·아래 자르기는 그대로) */
+function bfClip(){const f=document.getElementById('cmfly'),ft=classMode&&document.querySelector('.modal .cfoot');if(!f||!ft)return;
+ const r=f.getBoundingClientRect(),k=(document.querySelector('.modal .card')||ft).getBoundingClientRect(),fb=ft.getBoundingClientRect().top-20;
+ const top=Math.max(0,k.top-r.top),bot=Math.max(0,r.bottom-k.bottom,r.bottom-fb);
+ f.style.clipPath=`inset(${top}px 0 ${bot}px 0)`}
+const _renderA=render;render=function(){_renderA.apply(this,arguments);bfClip();requestAnimationFrame(bfClip)};
+addEventListener('scroll',bfClip,true);addEventListener('resize',bfClip);
+</script>
 </body>
 </html>
