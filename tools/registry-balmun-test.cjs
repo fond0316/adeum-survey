@@ -1,0 +1,45 @@
+// 발문 번역 지도(balmun) 등록부 모의 테스트 · 사용: node tools/registry-balmun-test.cjs Cheon-R-registry-GAS.gs
+const { load, Spreadsheet, setClock, FIXED } = require('./gasmock.cjs');
+let f=0,ps=0;const ok=(c,m)=>{c?ps++:f++;console.log((c?'  ✅ ':'  ❌ ')+m)};
+const T=(g,p)=>{let r;try{r=g.__call(p)}catch(e){return{thrown:e.message}}if(r&&r.ok===false&&r.error&&!r.thrown)r.thrown=r.error;return r};   // 서버가 오류를 {ok:false,error}로 돌려줘도 thrown으로 봐요
+setClock(FIXED);const ss=new Spreadsheet('등록부');const g=load(process.argv[2],ss);
+T(g,{action:'check',id:'owner1'});g.setConf_('관리자설치ID','owner1');
+const sh=n=>ss.getSheetByName(n),rows=n=>sh(n)?sh(n).getLastRow():-1;
+ok(sh('후기_발문번역')&&sh('일별_발문번역'),'후기_발문번역 · 일별_발문번역 탭 생김');
+ok(g.conf_('후기받기_balmun')=='ON'&&g.conf_('접속기록_balmun')=='ON','설정 칸 후기받기_balmun · 접속기록_balmun = ON');
+// 고1 개념 지도 먼저 등록해 두고, 발문 작업 뒤에도 그대로인지 봐요
+T(g,{app:'h1map',action:'register',id:'h1-stud001',kind:'학생',uid:'고양이',region:'서울',level:'중학교',purpose:'고1 수학 개념 정리',agree:'1'});
+const h1Daily=JSON.stringify(sh('일별_고1개념지도').getDataRange().getValues());
+let r=T(g,{app:'balmun',action:'register',id:'bm-stud001',kind:'학생',uid:'발문고수',region:'경기',level:'고등학교',purpose:'발문 해석 연습',agree:'1'});ok(r.ok,'학생 등록 '+JSON.stringify(r));
+const U=sh('사용자').getDataRange().getValues(),H=U[0],last=U[U.length-1];
+ok(last[H.indexOf('앱이름')]=='발문 번역 지도','사용자 탭 앱이름 = 발문 번역 지도');
+r=T(g,{app:'balmun',action:'register',id:'bm-teach01',kind:'교사',uid:'김쌤',region:'부산',level:'고등학교',purpose:'수업·보충 자료',agree:'1'});ok(r.ok,'교사 등록');
+r=T(g,{app:'balmun',action:'register',id:'bm-x1234567',kind:'학생',uid:'a',region:'서울',level:'고등학교',purpose:'고1 수학 개념 정리',agree:'1'});ok(r.thrown,'고1 지도 목적은 거절 '+JSON.stringify(r));
+r=T(g,{app:'balmun',action:'register',id:'bm-y1234567',kind:'학생',uid:'a',region:'서울',level:'고등학교',purpose:'발문 해석 연습'});ok(r.thrown&&/동의/.test(r.thrown),'동의 없으면 거절');
+r=T(g,{app:'balmun',action:'register',id:'h1-zzzzzz99',kind:'학생',uid:'a',region:'서울',level:'고등학교',purpose:'발문 해석 연습',agree:'1'});ok(r.thrown,'h1- 번호는 거절');
+r=T(g,{app:'balmun',action:'register',id:'h1-stud001',kind:'학생',uid:'a',region:'서울',level:'고등학교',purpose:'발문 해석 연습',agree:'1'});ok(r.thrown,'고1 지도 기기 번호로는 등록 못 함');
+const d=sh('일별_발문번역').getDataRange().getValues();ok(d.length==2&&d[1][1]==1&&d[1][2]==1,'일별_발문번역: 교사 1 · 학생 1 '+JSON.stringify(d[1]));
+ok(JSON.stringify(sh('일별_고1개념지도').getDataRange().getValues())==h1Daily,'고1 개념지도 일별 탭은 그대로');
+r=T(g,{app:'balmun',action:'visit',id:'bm-stud001'});ok(r.ok,'같은 날 다시 접속');
+ok(sh('일별_발문번역').getDataRange().getValues()[1][2]==1,'같은 날 두 번째 접속은 안 셈');
+r=T(g,{app:'balmun',action:'visit',id:'bm-nobody1'});ok(r.unknown,'등록 안 된 기기는 unknown');
+r=T(g,{app:'balmun',action:'review',id:'bm-stud001',stars:2,good:JSON.stringify(['실제 기출 발문이 도움 돼요']),bad:JSON.stringify(['오류가 있었어요']),lo:'x',line:'좋아요',use:'이상한값'});ok(r.ok,'후기 '+JSON.stringify(r));
+const rv=sh('후기_발문번역').getDataRange().getValues(),RH=rv[0],L=rv[1];
+ok(L[RH.indexOf('실제 기출 발문이 도움 돼요')]=='O'&&L[RH.indexOf('아쉬움:오류가 있었어요')]=='O','칩 열에 O');
+ok(L[RH.indexOf('소개자료사용')]=='이름 없이 써도 돼요','학생 기본 허락값');
+ok(L[RH.indexOf('이름')]=='발문고수'&&L[RH.indexOf('구분')]=='학생','이름·구분은 등록부 값');
+ok(rows('후기_고1개념지도')==1,'고1 개념지도 후기 탭엔 안 들어감');
+r=T(g,{app:'balmun',action:'improve',id:'bm-teach01',kind:'기능 요청',text:'Day 02도'});ok(r.ok&&rows('후기_발문번역')==3,'개선점');
+r=T(g,{app:'balmun',action:'phOwner',id:'bm-stud001'});ok(r.ok===false||r.thrown,'관리자 아니면 이용현황 못 봄');
+r=T(g,{app:'balmun',action:'phLogin',id:'bm-teach01',pw:'x'});ok(r.thrown&&/관리자비번_balmun/.test(r.thrown),'비번 칸이 비면 아무도 못 들어옴');
+g.setConf_('관리자비번_balmun','test-pw');
+r=T(g,{app:'balmun',action:'phLogin',id:'bm-teach01',pw:'no'});ok(r.thrown&&/맞지/.test(r.thrown),'틀린 비번 거절');
+r=T(g,{app:'balmun',action:'phLogin',id:'bm-teach01',pw:'test-pw'});ok(r.ok!==false&&!r.thrown&&r.stats&&r.kinds['학생']==1&&r.kinds['교사']==1,'맞는 비번 → 이용현황 '+JSON.stringify(r.kinds));
+ok(String(g.conf_('관리자설치ID')).split(',').indexOf('bm-teach01')>=0,'관리자설치ID에 기기 추가 (기존 owner1 유지: '+g.conf_('관리자설치ID')+')');
+r=T(g,{app:'balmun',action:'phSwitch',id:'bm-teach01',which:'rv',on:'0'});ok(r.ok&&g.conf_('후기받기_balmun')=='OFF','후기 끄기');
+r=T(g,{app:'balmun',action:'review',id:'bm-stud001',stars:5});ok(r.thrown&&/마감/.test(r.thrown),'후기 끄면 서버도 거절');
+r=T(g,{app:'h1map',action:'review',id:'h1-stud001',stars:5});ok(r.ok,'고1 개념지도 후기는 그대로 받음');
+r=T(g,{app:'balmun',action:'phSwitch',id:'bm-teach01',which:'log',on:'0'});ok(r.ok&&g.conf_('접속기록_balmun')=='OFF','접속 기록 긴급 스위치 끄기');
+r=T(g,{app:'balmun',action:'visit',id:'bm-stud001'});ok(r.off,'긴급 스위치 OFF면 접속 안 받음');
+r=T(g,{app:'h1map',action:'visit',id:'h1-stud001'});ok(!r.off,'고1 개념지도 접속은 영향 없음');
+console.log('결과: 통과 '+ps+' · 실패 '+f);

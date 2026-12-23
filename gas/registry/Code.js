@@ -23,6 +23,7 @@
  *  13) 고1 수학 연산 드릴 — app 값: h1-drill · 후기 탭 '후기_고1연산드릴' · 일별 탭 '일별_고1연산드릴' (오개념 OX와 같은 방식)
  *  14) 아듬's 수학탐험 — app 값: mathisland · 후기 탭 '후기_수학탐험' · 일별 탭 '일별_수학탐험' (선생님·기타만 등록: 기기 번호 'ms-…' · 학생 이름·학번은 오지 않아요 · 학생은 등록 없이 선생님 시트에만 기록)
  *  15) 생기부 문장 사전 — app 값: sgbdict · 후기 탭 '후기_문장사전' · 일별 탭 '일별_문장사전' (선생님·기타만 등록: 기기 번호 'sd-…' · 사용목적 여러 개(쉼표로) · 시트 연결 없는 앱 · 학생 정보는 오지 않아요 · 2026-12-19 추가)
+ *  16) 발문 번역 지도 — app 값: balmun · 후기 탭 '후기_발문번역' · 일별 탭 '일별_발문번역' (고1 개념 지도와 같은 방식 · 기기 번호 'bm-…' · 혼자 쓰는 앱이라 OX·드릴 짝은 없어요)
  *
  * ■ 새 앱을 추가할 때 체크리스트
  *   ① 아래 APPS에 앱 항목 추가 (이름·후기 칩·후기 탭·일별 탭·후기받기 설정 칸)
@@ -69,6 +70,7 @@
  *               후기받기_h1map / 후기받기_h1-ox / 후기받기_h1-drill → 고1 개념 지도 · 오개념 OX · 연산 드릴 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
  *               접속기록_h1map → 고1 세 앱 공용 등록·접속 기록 긴급 스위치 · 관리자비번_h1map → 고1 세 앱 👑 관리자 모드 비밀번호
  *               후기받기_sgbdict · 접속기록_sgbdict · 관리자비번_sgbdict → 생기부 문장 사전 후기 받기 / 등록·접속 기록 긴급 스위치 / 👑 관리자 모드 비밀번호
+ *               후기받기_balmun → 발문 번역 지도 후기 받기 ON / OFF · 접속기록_balmun → 등록·접속 기록 긴급 스위치 · 관리자비번_balmun → 👑 관리자 모드 비밀번호
  *
  * [여러 앱 공용 등록부 — 앱이름 열]
  *  - '사용자' 탭 맨 끝 '앱이름' 칸: CLASS BOARD / 학부모상담예약. 예전에 등록한 줄(칸이 비어 있음)은 CLASS BOARD로 봐요.
@@ -233,6 +235,14 @@ var REVIEW_SD = {
   kinds: ['기능 요청', '오류', '디자인', '기타']
 };
 APPS.sgbdict = { name: '생기부 문장 사전', review: REVIEW_SD, head: mkHead_(REVIEW_SD), daily: '일별_문장사전', confKey: '후기받기_sgbdict', seenKey: '후기확인_sgbdict' };
+/* ----- 발문 번역 지도(balmun) · 칩 문구·순서는 앱 화면의 RV_GOOD / RV_BAD 와 같아야 해요 (2026-12-21 추가) ----- */
+var REVIEW_BALMUN = {
+  name: '후기_발문번역', app: '발문 번역 지도',
+  chips: ['발문을 식으로 바꾸는 법이 정리돼요', '실제 기출 발문이 도움 돼요', '함정·O/X로 실수를 줄여요', '카드·식 고르기 연습이 편해요', '헷갈린 것만 다시 볼 수 있어요', '폰·태블릿에서 쓰기 편해요'],
+  lows: ['사용법이 헷갈려요', '문제가 너무 쉽거나 어려워요', 'Day(단원)가 더 있으면 좋겠어요', '오류가 있었어요', '화면이 보기 불편해요'],
+  kinds: ['기능 요청', '오류', '디자인', '기타']
+};
+APPS.balmun = { name: '발문 번역 지도', review: REVIEW_BALMUN, head: mkHead_(REVIEW_BALMUN), daily: '일별_발문번역', confKey: '후기받기_balmun', seenKey: '후기확인_balmun' };
 /** 요청의 app 값 → 'board' | 'consult' | 'grade' (없거나 모르는 값이면 board = 예전 클래스보드 앱과 똑같이 동작) */
 function appKey_(p) { var k = String((p && p.app) || '').trim(); return APPS[k] ? k : 'board'; }
 /** '사용자' 탭의 앱이름 칸 → 앱 키 (비어 있으면 board) */
@@ -275,6 +285,7 @@ function doGet(e) {
     else if ((appKey_(p) === 'h1-ox' || appKey_(p) === 'h1-drill') && H1.sub.hasOwnProperty(p.action)) out = H1.sub[p.action](p);   // 고1 오개념 OX · 연산 드릴 전용
     else if (appKey_(p) === 'mathisland' && MS.map.hasOwnProperty(p.action)) out = MS.map[p.action](p);   // 아듬's 수학탐험 전용 (선생님·기타 등록만)
     else if (appKey_(p) === 'sgbdict' && SD.map.hasOwnProperty(p.action)) out = SD.map[p.action](p);   // 생기부 문장 사전 전용 (선생님·기타 등록만)
+    else if (appKey_(p) === 'balmun' && BM.map.hasOwnProperty(p.action)) out = BM.map[p.action](p);   // 발문 번역 지도 전용
     else if (p.action === 'check') out = check_(p);
     else if (p.action === 'register') out = (appKey_(p) === 'kcsat') ? registerKcsat_(p) : (appKey_(p) === 'awards') ? registerAwards_(p) : (appKey_(p) === 'activity') ? registerActivity_(p) : register_(p);
     else if (p.action === 'ownerList') out = (appKey_(p) === 'kcsat') ? ownerListKcsat_(p) : (appKey_(p) === 'awards') ? ownerListAwards_(p) : ownerList_(p);
@@ -307,8 +318,8 @@ function doGet(e) {
     .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
-var BACKUP_TAG = '2026-12-19-sgbdict';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
-var SETUP_VER = 14;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
+var BACKUP_TAG = '2026-12-23-balmun';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
+var SETUP_VER = 15;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
 /** 요청마다 탭·머리글을 확인하면 느려서, 한 번 확인한 뒤에는 6시간 동안 건너뛰어요 */
 function setup_() {
   var cache = cache_(), key = 'setup:' + SETUP_VER + ':' + BACKUP_TAG;
@@ -367,6 +378,7 @@ function setupSheets_() {
   H1.setup(ss);   // 고1 세 앱 후기·일별 탭과 설정 칸
   MS.setup(ss);   // 아듬's 수학탐험 후기·일별 탭과 설정 칸
   SD.setup(ss);   // 생기부 문장 사전 후기·일별 탭과 설정 칸
+  BM.setup(ss);   // 발문 번역 지도 후기·일별 탭과 설정 칸
   ensureSheet_(ss, SREVIEW.name, SREVIEW_HEAD);
   ensureSheet_(ss, STU.name, STU.head);
   ensureSheet_(ss, STUDEV.name, STUDEV.head);
@@ -2014,6 +2026,15 @@ var SD = mkGradeSet_({   // 생기부 문장 사전 — 선생님용 도구라 �
   purposes: {   // 앱 화면의 REG_PURPOSE 와 같아야 해요
     '교사': ['담임 기록(행발·자율·진로)', '교과세특 기록', '기재 점검·연수 자료', '기타'],
     '기타': ['앱 구경·체험', '연수·행사', '기타']
+  }
+});
+var BM = mkGradeSet_({   // 발문 번역 지도 (2026-12-21) · 고1 개념 지도와 같은 공장 함수 · 짝 앱이 없어서 subs는 비워 둬요
+  map: 'balmun', subs: [], pfx: 'bm', idRe: /^bm-[A-Za-z0-9]{6,}$/,
+  pw: '관리자비번_balmun', log: '접속기록_balmun',
+  kinds: PH_KINDS, levels: PH_LEVELS, use: PH_USE,
+  purposes: {   // 발문 번역 지도 화면의 REG_PURPOSE 와 같아야 해요 (교사·기타는 예비고1과 같아요)
+    '학생': ['발문 해석 연습', '내신·시험 대비', '선생님이 내 준 과제', '기타'],
+    '교사': PH_PURPOSES['교사'], '기타': PH_PURPOSES['기타']
   }
 });
 
