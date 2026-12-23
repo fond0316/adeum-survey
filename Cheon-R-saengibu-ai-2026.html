@@ -26351,5 +26351,125 @@ function tweak(){
 setInterval(function(){try{tweak();}catch(e){}},1000);
 })();
 </script>
+<script>
+/* ══ [담임 자율·진로: 정리본 엑셀 올리기] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘)
+   - 액티비티체크 활동을 생기부 문체로 다듬은 엑셀('학생별 정리' 시트: 학번·이름·분류·항목·생기부 문체·메모)을 올리면
+     학생별·탭별(자율·진로) 정리본이 만들어져 기존 '정리본 사용' 방식으로 AI 생성에 들어감 (원본 활동·클래스스터디는 중복으로 안 들어감)
+   - 문체 칸의 글만 가져옴 · ⭐·🌟 표시는 ⭐로, 📌은 📌로 유지 · 문체가 빈 줄은 건너뜀
+   - 올린 정리본은 이 기기에 저장(새로고침해도 유지) · '정리본 쓰지 않기'를 누른 학생은 다시 올리기 전까지 원본 사용
+   - 끌어다 놓기·클릭 선택 둘 다 ══ */
+(function(){
+"use strict";
+var LS="adum_acimp_v1";
+function load(){try{return JSON.parse(localStorage.getItem(LS)||"null")||{cls:"",at:0,map:{}};}catch(e){return {cls:"",at:0,map:{}};}}
+function save(o){try{localStorage.setItem(LS,JSON.stringify(o));}catch(e){}}
+var off={};
+function tabOn(){try{return dActiveTab==="자율"||dActiveTab==="진로";}catch(e){return false;}}
+function keyOf(i,tab){return (i+1)+"|"+(tab||dActiveTab);}
+function mkey(){return acMKey();}
+/* 이 학생·탭에 올려 둔 정리본이 있으면 정리본으로 적용 (처음 한 번만) */
+function apply(){
+  try{
+    if(!tabOn())return;var st=load(),e=st.map[keyOf(dSelStu)];if(!e||!e.t)return;
+    if(st.cls!==dClassName)return;                       /* 다른 반에서 올린 정리본은 적용하지 않음 */
+    var k=mkey();if(acMerged[k]!==undefined||off[k])return;
+    var s=dStudents[dSelStu];if(!s||!s.name||String(s.name).trim()!==e.n)return;   /* 이름이 다르면(명렬표가 바뀜) 적용하지 않음 */
+    var t=e.t;
+    acPrevCs[k]=acPrevCs[k]||{};
+    if(typeof csItemsForCurrent==="function")csItemsForCurrent().forEach(function(it){acPrevCs[k][it.key]=csChecked[it.key];csChecked[it.key]=false;});
+    acMerged[k]=t;
+  }catch(e){}
+}
+["dRenderAcSection","dGetAcPromptBlock","acCollectSources"].forEach(function(n){
+  var o=window[n];if(typeof o!=="function")return;
+  window[n]=function(){apply();return o.apply(this,arguments);};
+});
+/* 올린 정리본을 쓰는 중이면 '이미 다듬어진 글' 규칙을 프롬프트 끝에 덧붙임 */
+var _gp=window.dGetAcPromptBlock;
+if(typeof _gp==="function")window.dGetAcPromptBlock=function(){
+  var r=_gp.apply(this,arguments);
+  try{
+    if(r&&tabOn()){var e=load().map[keyOf(dSelStu)];
+      if(e&&acMerged[mkey()]===e.t)r+="\n[정리본 사용 규칙 — 위 정리본의 문장은 이미 생기부 문체로 다듬어진 내용임]\n  · 사실과 표현을 최대한 살려서 쓰고, 문장을 그대로 이어 붙이지 말고 하나의 서술로 자연스럽게 엮을 것.\n  · ⭐ 표시 항목은 학생이 생기부에 넣고 싶다고 고른 활동이므로 서술의 비중을 높일 것. (⭐ 표시 자체는 문장에 쓰지 말 것)\n";}
+  }catch(x){}
+  return r;
+};
+var _u=window.acMergeUndo;
+if(typeof _u==="function")window.acMergeUndo=function(){try{off[mkey()]=true;}catch(e){}return _u.apply(this,arguments);};
+function hd(row,names){for(var c=0;c<row.length;c++){var v=String(row[c]==null?"":row[c]).replace(/\s/g,"");if(names.some(function(n){return v.indexOf(n)>=0;}))return c;}return -1;}
+function handle(file){
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(e.target.result,{type:"binary"}),ws=null,data=null,H=null;
+      for(var i=0;i<wb.SheetNames.length&&!ws;i++){
+        var d=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]],{header:1});
+        for(var r=0;r<Math.min(5,d.length);r++){var row=d[r]||[];
+          var c={no:hd(row,["학번","번호"]),nm:hd(row,["이름","성명"]),cat:hd(row,["분류"]),it:hd(row,["항목"]),st:hd(row,["생기부문체","생기부 문체"]),memo:hd(row,["메모"])};
+          if(c.nm>=0&&c.cat>=0&&c.st>=0){ws=wb.SheetNames[i];data=d;H=c;data=d.slice(r+1);break;}}
+      }
+      if(!ws){alert("'생기부 문체' 칸이 있는 시트를 찾지 못했어요.\n('학생별 정리' 시트처럼 학번·이름·분류·항목·생기부 문체 칸이 필요해요)");return;}
+      var by={},nStu=0;
+      data.forEach(function(r){
+        if(!r)return;var txt=String(r[H.st]==null?"":r[H.st]).trim();if(!txt)return;
+        var cat=String(r[H.cat]||"").trim();if(cat!=="자율"&&cat!=="진로")return;
+        var name=String(r[H.nm]||"").trim(),no=H.no>=0?parseInt(String(r[H.no]).replace(/\D/g,""),10):NaN;
+        var num=isNaN(no)?-1:(no>100?no%100:no)-1;
+        var memo=H.memo>=0?String(r[H.memo]||""):"";
+        var mk=(/[⭐🌟]/.test(memo)?"⭐ ":"")+(/📌/.test(memo)?"📌 ":"");
+        var item=H.it>=0?String(r[H.it]||"").trim():"";
+        var k=name+"|"+num+"|"+cat;
+        (by[k]=by[k]||{name:name,num:num,raw:H.no>=0?r[H.no]:"",cat:cat,lines:[]}).lines.push(mk+(item?"["+item+"] ":"")+txt.replace(/\s*\n+\s*/g," "));
+      });
+      var out={},miss=[],cnt={자율:0,진로:0},seen={};
+      Object.keys(by).forEach(function(k){
+        var g=by[k],idx=g.num;
+        if(g.name&&typeof window._gPickStu==="function")idx=window._gPickStu({list:dStudents,count:dStudents.length},g.name,g.num,g.raw,dClassName);
+        if(idx===-1&&g.name)idx=dStudents.findIndex(function(s){return s.name&&s.name.trim()===g.name;});
+        if(idx>=0&&idx<dStudents.length){out[keyOf(idx,g.cat)]={n:String(dStudents[idx].name||g.name).trim(),t:g.lines.join("\n")};cnt[g.cat]++;seen[idx]=1;}
+        else miss.push(g.name||"?");
+      });
+      var nS=Object.keys(seen).length;
+      if(!nS){alert("반영할 학생을 찾지 못했어요.\n현재 반의 이름·번호와 엑셀의 학번·이름이 맞는지 확인해 주세요.");return;}
+      var starN=0;Object.keys(out).forEach(function(k){if(/⭐/.test(out[k].t))starN++;});
+      if(!confirm("정리본 엑셀에서 "+nS+"명을 읽었어요.\n자율 "+cnt["자율"]+"명 · 진로 "+cnt["진로"]+"명 (⭐ 포함 "+starN+"명)"+(miss.length?"\n짝을 못 찾은 학생: "+miss.filter(function(v,i,a){return a.indexOf(v)===i;}).slice(0,6).join(", "):"")+"\n\n이 정리본을 생성에 쓸까요? (이 학생들의 이전 정리본만 바뀌고, 직접 만든 다른 정리본은 그대로예요)"))return;
+      var old=load(),mp=(old.cls===dClassName)?old.map:{};
+      Object.keys(out).forEach(function(k){mp[k]=out[k];var p=k.split("|");var ak=(parseInt(p[0],10)-1)+"|"+p[1];delete acMerged[ak];delete off[ak];});
+      save({cls:dClassName,at:Date.now(),map:mp});
+      apply();try{dRenderAcSection();}catch(e){}
+      alert("정리본을 올렸어요 ("+nS+"명). 학생을 누르면 '정리본을 사용 중'으로 보여요.");
+      paint(true);
+    }catch(err){alert("엑셀을 읽지 못했어요: "+err.message);}
+  };
+  rd.readAsBinaryString(file);
+}
+function paint(force){
+  var box=document.getElementById("g-acimp-box");
+  if(!tabOn()){if(box)box.style.display="none";return;}
+  var sec=document.getElementById("d-ac-section");if(!sec||!sec.parentNode)return;
+  if(!box){
+    box=document.createElement("div");box.id="g-acimp-box";
+    box.innerHTML='<div id="g-acimp-zone" style="display:flex;align-items:center;gap:8px;padding:9px 12px;border:1.5px dashed #9B8EC4;border-radius:9px;background:#fcfbff;cursor:pointer;">'
+      +'<span style="font-size:16px;">📥</span><div style="line-height:1.35;"><div style="font-size:12px;font-weight:700;color:#6b5fa0;">정리본 엑셀 올리기 <span style="font-weight:400;color:#9B8EC4;">(생기부 문체로 다듬은 활동 기록)</span></div>'
+      +'<div style="font-size:10px;color:#9ca3af;">엑셀(.xlsx) · 클릭하거나 끌어다 놓기 · 문체 칸의 글만 가져오고 ⭐ 표시는 유지돼요</div></div></div>'
+      +'<div id="g-acimp-st" style="font-size:11px;color:#6b7280;margin:5px 2px 0;"></div>'
+      +'<input type="file" id="g-acimp-file" accept=".xlsx,.xls" style="display:none;">';
+    box.style.cssText="margin-bottom:10px;";
+    sec.parentNode.insertBefore(box,sec);
+    var z=box.querySelector("#g-acimp-zone"),inp=box.querySelector("#g-acimp-file");
+    z.onclick=function(){inp.click();};
+    inp.onchange=function(){if(inp.files&&inp.files[0])handle(inp.files[0]);inp.value="";};
+    z.ondragover=function(e){e.preventDefault();z.style.background="#f1edff";z.style.borderColor="#6b5fa0";};
+    z.ondragleave=function(){z.style.background="#fcfbff";z.style.borderColor="#9B8EC4";};
+    z.ondrop=function(e){e.preventDefault();z.style.background="#fcfbff";z.style.borderColor="#9B8EC4";var f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f)handle(f);};
+  }
+  box.style.display="block";
+  var st=load(),n=Object.keys(st.map).length,k=keyOf(dSelStu),e=st.map[k],has=!!(e&&st.cls===dClassName&&String((dStudents[dSelStu]||{}).name||"").trim()===e.n),used=acMerged[mkey()]!==undefined&&has;
+  var t=document.getElementById("g-acimp-st");
+  if(t)t.textContent=n?(st.cls!==dClassName?"올려 둔 정리본은 "+st.cls+"반 것이라 지금 반에는 쓰이지 않아요 (다시 올리면 바뀌어요)":"올려 둔 정리본 "+n+"칸 · 이 학생 "+dActiveTab+": "+(has?(used?"✅ 정리본 사용 중":"올려 둔 정리본 있음 (쓰지 않기로 함)"):"없음 (원본 활동 사용)")):"";
+}
+setInterval(function(){try{apply();paint();}catch(e){}},800);
+})();
+</script>
 </body>
 </html>
