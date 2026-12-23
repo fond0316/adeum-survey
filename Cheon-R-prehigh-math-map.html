@@ -1210,5 +1210,22 @@ addEventListener('blur',()=>setTimeout(()=>{const a=document.activeElement;if(cl
 addEventListener('keydown',e=>{if(e.repeat&&/^[vVㅍ]$/.test(e.key))return;if(!classMode||modal!='card'||e.ctrlKey||e.metaKey||e.altKey)return;const c=CALL.find(x=>x.id==popId);if(!c||!YT[c.id]||locked(c.id))return;const tg=(e.target.tagName||'');if(tg=='INPUT'||tg=='TEXTAREA')return;
  if(e.key=='v'||e.key=='V'||e.key=='ㅍ'){cmToggle()}else if(e.key=='Escape'&&cmOpen){cmOpen=false;render()}else return;e.preventDefault();e.stopImmediatePropagation()},true);
 </script>
+<!-- ===== 🔗 단원 카드 바로 열기 (2026-12-23 · claude-hq #8): 블로그·PDF QR용 ?node=이름 (또는 ?unit=단원&node=이름) ===== -->
+<script>
+/* node 이름 → 개념 번호. 인쇄한 QR에 들어가니 한 번 정한 이름은 바꾸지 않아요 (추가만). 이름 대신 개념 번호(?node=5)도 돼요 */
+const DL_NODE={'sqrt':5,'factor':6,'exponent':14,'linear-ineq':3,'quadratic':7,'quad-func':9};
+/* 등록 전이라도 QR로 연 카드는 먼저 보여 주고(modal='peek'), 카드를 닫거나 다른 탭으로 가면 원래대로 등록 창이 떠요 */
+const _renderDL=render;render=function(){
+ const end=modal=='peek'&&!(V=='map'&&sheet);if(end)modal=null;
+ _renderDL.apply(this,arguments);
+ if(end&&V=='map'){document.querySelector('.box.pulse,.box.sel')?.scrollIntoView({block:'center'});setTimeout(()=>{pulse=null},1300)}};
+{const p=new URLSearchParams(location.search),un=(p.get('unit')||'').trim(),nd=(p.get('node')||'').trim().toLowerCase();
+ const u=un&&UNITS.find(x=>uReady(x.k)&&(x.k==un||x.n.startsWith(un))),c=nd&&CALL.find(x=>x.id==(Object.hasOwn(DL_NODE,nd)?DL_NODE[nd]:nd));
+ if(u||c){
+  useUnit(c?(u&&c.u.includes(u.k)?u.k:c.u[0]):u.k);
+  sel=c?c.id:sel0();bwSel=c?c.id:C[0].id;V='map';sheet=!!c;FS=new Set();
+  if(c){pulse=c.id;if(!modal)modal='peek'}
+  render();if(c)toast(`'${c.name}' 카드를 열었어요 📖`);else document.querySelector('.toast')?.remove()}}
+</script>
 </body>
 </html>
