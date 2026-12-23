@@ -156,7 +156,7 @@ function setCell(xml,L,rn,text){
   var nb=found?body.slice(0,found.idx)+cell+body.slice(found.idx+found.len):body.slice(0,insertAt)+cell+body.slice(insertAt);
   return xml.slice(0,openEnd)+nb+xml.slice(closeIdx)}
 async function readBook(file){
-  var zip=await JSZip.loadAsync(await file.arrayBuffer());
+  var zip=await JSZip.loadAsync(await file.arrayBuffer(),{createFolders:false});
   var wbf=zip.file("xl/workbook.xml");if(!wbf)throw new Error("엑셀(.xlsx) 파일이 아니에요.");
   var wb=await wbf.async("string"),relsF=zip.file("xl/_rels/workbook.xml.rels"),rels=relsF?await relsF.async("string"):"",relMap={};
   (rels.match(/<Relationship\b[^>]*>/g)||[]).forEach(function(r){var i=/\bId="([^"]+)"/.exec(r),t=/\bTarget="([^"]+)"/.exec(r);if(i&&t)relMap[i[1]]=t[1]});
@@ -179,9 +179,9 @@ function detect(sh){
   var rns=Object.keys(sh.rows).map(Number).sort(function(a,b){return a-b}),hdr=null;
   for(var q=0;q<rns.length&&rns[q]<=40;q++){var r=sh.rows[rns[q]],no=null,nm=null,tx=[];
     Object.keys(r).sort(function(a,b){return colNum(a)-colNum(b)}).forEach(function(L){var v=nz(r[L]);if(!v)return;
-      if(no===null&&/^(번호|학번|순번|No\.?)$/i.test(v))no=L;
+      if(no===null&&/^(번호|학번|순번|No\.?|반\/번호|학생개인번호)$/i.test(v))no=L;
       else if(nm===null&&/^(성명|이름|학생명)$/.test(v))nm=L;
-      else if(/(특기사항|종합의견|세부능력|내용|입력|활동사항|기록)/.test(v))tx.push(L)});
+      else if(/(특기사항|종합의견|세부능력|내용|입력|활동사항|기록)/.test(v)&&!/영재|발명/.test(v))tx.push(L)});
     if(no&&nm){hdr={row:rns[q],no:no,nm:nm,tx:tx,r:r};break}}
   if(!hdr)return null;
   var data=rns.filter(function(n){return n>hdr.row});
@@ -350,7 +350,7 @@ async function doSave(){
   var books=[];TABS.forEach(function(T){if(books.indexOf(T.book)<0)books.push(T.book)});
   var out=[];
   try{for(var b=0;b<books.length;b++){var bk=books[b],n=0,tabs=TABS.filter(function(T){return T.book===bk});
-    tabs.forEach(function(T){var xml=T.sh.xml,any=false;T.st.forEach(function(s){if(s.x!==s.o){xml=setCell(xml,T.col,s.row,s.x);n++;any=true}});if(any)bk.zip.file(T.sh.path,xml);else bk.zip.file(T.sh.path,T.sh.xml)});
+    tabs.forEach(function(T){var xml=T.sh.xml,any=false;T.st.forEach(function(s){if(s.x!==s.o){xml=setCell(xml,T.col,s.row,s.x);n++;any=true}});if(any)bk.zip.file(T.sh.path,xml,{createFolders:false});else bk.zip.file(T.sh.path,T.sh.xml,{createFolders:false})});
     var blob=await bk.zip.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
     out.push({t:tabs.map(function(T){return T.t}).filter(function(v,i,a){return a.indexOf(v)===i}).join("·"),name:bk.fn.replace(/\.xlsx$/i,"")+"_점검완료.xlsx",n:n,blob:blob})}}
   catch(e){toast("저장하지 못했어요: "+(e&&e.message||e));return}
