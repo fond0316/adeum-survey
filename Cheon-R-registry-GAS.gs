@@ -21,6 +21,8 @@
  *  11) 고1 수학 개념 지도 — app 값: h1map · 후기 탭 '후기_고1개념지도' · 일별 탭 '일별_고1개념지도' (예비고1 개념 지도와 같은 방식 · 기기 번호 'h1-…')
  *  12) 고1 수학 오개념 OX — app 값: h1-ox · 후기 탭 '후기_고1오개념OX' · 일별 탭 '일별_고1오개념OX' (등록은 고1 개념 지도 것을 같이 써요)
  *  13) 고1 수학 연산 드릴 — app 값: h1-drill · 후기 탭 '후기_고1연산드릴' · 일별 탭 '일별_고1연산드릴' (오개념 OX와 같은 방식)
+ *  14) 아듬's 수학탐험 — app 값: mathisland · 후기 탭 '후기_수학탐험' · 일별 탭 '일별_수학탐험' (선생님·기타만 등록: 기기 번호 'ms-…' · 학생 이름·학번은 오지 않아요 · 학생은 등록 없이 선생님 시트에만 기록)
+ *  15) 생기부 문장 사전 — app 값: sgbdict · 후기 탭 '후기_문장사전' · 일별 탭 '일별_문장사전' (선생님·기타만 등록: 기기 번호 'sd-…' · 사용목적 여러 개(쉼표로) · 시트 연결 없는 앱 · 학생 정보는 오지 않아요 · 2026-12-19 추가)
  *
  * ■ 새 앱을 추가할 때 체크리스트
  *   ① 아래 APPS에 앱 항목 추가 (이름·후기 칩·후기 탭·일별 탭·후기받기 설정 칸)
@@ -66,6 +68,7 @@
  *               접속기록_prehigh → 예비고1 수학 개념 지도 앱의 등록·접속 기록 ON / OFF (긴급 스위치 · 끄면 서버가 기록하지 않고, 앱은 그대로 쓸 수 있어요)
  *               후기받기_h1map / 후기받기_h1-ox / 후기받기_h1-drill → 고1 개념 지도 · 오개념 OX · 연산 드릴 앱의 후기 받기 ON / OFF (칸이 없으면 ON)
  *               접속기록_h1map → 고1 세 앱 공용 등록·접속 기록 긴급 스위치 · 관리자비번_h1map → 고1 세 앱 👑 관리자 모드 비밀번호
+ *               후기받기_sgbdict · 접속기록_sgbdict · 관리자비번_sgbdict → 생기부 문장 사전 후기 받기 / 등록·접속 기록 긴급 스위치 / 👑 관리자 모드 비밀번호
  *
  * [여러 앱 공용 등록부 — 앱이름 열]
  *  - '사용자' 탭 맨 끝 '앱이름' 칸: CLASS BOARD / 학부모상담예약. 예전에 등록한 줄(칸이 비어 있음)은 CLASS BOARD로 봐요.
@@ -214,6 +217,22 @@ var REVIEW_H1DR = { name: '후기_고1연산드릴', app: '고1 수학 연산 �
 APPS.h1map = { name: '고1 수학 개념 지도', review: REVIEW_H1MAP, head: mkHead_(REVIEW_H1MAP), daily: '일별_고1개념지도', confKey: '후기받기_h1map', seenKey: '후기확인_h1map' };
 APPS['h1-ox'] = { name: '고1 수학 오개념 OX', review: REVIEW_H1OX, head: mkHead_(REVIEW_H1OX), daily: '일별_고1오개념OX', confKey: '후기받기_h1-ox', seenKey: '후기확인_h1-ox' };
 APPS['h1-drill'] = { name: '고1 수학 연산 드릴', review: REVIEW_H1DR, head: mkHead_(REVIEW_H1DR), daily: '일별_고1연산드릴', confKey: '후기받기_h1-drill', seenKey: '후기확인_h1-drill' };
+/* ----- 아듬's 수학탐험(mathisland) · 칩 문구·순서는 앱 화면(reg.js)의 GOOD / BAD 와 같아야 해요 ----- */
+var REVIEW_MS = {
+  name: '후기_수학탐험', app: "아듬's 수학탐험",
+  chips: ['학생들이 재미있어해요', '문제를 직접 설정할 수 있어요', '전자칠판이 좋아요', '설치가 쉬웠어요', '태블릿에서 잘 돼요'],
+  lows: ['설치가 어려워요', '문제가 수업에 안 맞아요', '느리거나 끊겨요', '기능이 부족해요', '설명이 부족해요'],
+  kinds: ['기능 요청', '오류', '디자인', '기타']
+};
+APPS.mathisland = { name: "아듬's 수학탐험", review: REVIEW_MS, head: mkHead_(REVIEW_MS), daily: '일별_수학탐험', confKey: '후기받기_mathisland', seenKey: '후기확인_mathisland' };
+/* ----- 생기부 문장 사전(sgbdict) · 칩 문구·순서는 앱 화면의 RV_GOOD / RV_BAD 와 같아야 해요 (2026-12-19 추가) ----- */
+var REVIEW_SD = {
+  name: '후기_문장사전', app: '생기부 문장 사전',
+  chips: ['예시 문단이 기록에 도움 돼요', '표현 바꾸기가 쓸모 있어요', '기재요령 근거가 있어 믿을 만해요', '문장 점검이 편해요', '약한→강한 비교가 좋아요', '폰에서도 보기 편해요'],
+  lows: ['찾는 표현이 없어요', '사용법이 헷갈려요', '예시가 더 있으면 좋겠어요', '오류가 있었어요', '화면이 보기 불편해요'],
+  kinds: ['기능 요청', '오류', '디자인', '기타']
+};
+APPS.sgbdict = { name: '생기부 문장 사전', review: REVIEW_SD, head: mkHead_(REVIEW_SD), daily: '일별_문장사전', confKey: '후기받기_sgbdict', seenKey: '후기확인_sgbdict' };
 /** 요청의 app 값 → 'board' | 'consult' | 'grade' (없거나 모르는 값이면 board = 예전 클래스보드 앱과 똑같이 동작) */
 function appKey_(p) { var k = String((p && p.app) || '').trim(); return APPS[k] ? k : 'board'; }
 /** '사용자' 탭의 앱이름 칸 → 앱 키 (비어 있으면 board) */
@@ -254,6 +273,8 @@ function doGet(e) {
     else if ((appKey_(p) === 'prehigh-ox' || appKey_(p) === 'prehigh-drill') && PS_ACT.hasOwnProperty(p.action)) out = PS_ACT[p.action](p);   // 예비고1 오개념 OX · 연산 드릴 전용 (개념 지도 등록을 같이 써요)
     else if (appKey_(p) === 'h1map' && H1.map.hasOwnProperty(p.action)) out = H1.map[p.action](p);   // 고1 수학 개념 지도 전용
     else if ((appKey_(p) === 'h1-ox' || appKey_(p) === 'h1-drill') && H1.sub.hasOwnProperty(p.action)) out = H1.sub[p.action](p);   // 고1 오개념 OX · 연산 드릴 전용
+    else if (appKey_(p) === 'mathisland' && MS.map.hasOwnProperty(p.action)) out = MS.map[p.action](p);   // 아듬's 수학탐험 전용 (선생님·기타 등록만)
+    else if (appKey_(p) === 'sgbdict' && SD.map.hasOwnProperty(p.action)) out = SD.map[p.action](p);   // 생기부 문장 사전 전용 (선생님·기타 등록만)
     else if (p.action === 'check') out = check_(p);
     else if (p.action === 'register') out = (appKey_(p) === 'kcsat') ? registerKcsat_(p) : (appKey_(p) === 'awards') ? registerAwards_(p) : (appKey_(p) === 'activity') ? registerActivity_(p) : register_(p);
     else if (p.action === 'ownerList') out = (appKey_(p) === 'kcsat') ? ownerListKcsat_(p) : (appKey_(p) === 'awards') ? ownerListAwards_(p) : ownerList_(p);
@@ -286,8 +307,8 @@ function doGet(e) {
     .setMimeType(ContentService.MimeType.JAVASCRIPT);
 }
 
-var BACKUP_TAG = '2026-12-13-h1-math-set';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
-var SETUP_VER = 13;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
+var BACKUP_TAG = '2026-12-19-sgbdict';   // 이 값이 바뀐 코드가 처음 실행될 때, 시트를 바꾸기 전에 등록부 스프레드시트를 통째로 사본 백업해요 (Claude가 배포할 때마다 바꿔요)
+var SETUP_VER = 14;   // 시트 구조(새 탭·새 칸)가 바뀌는 새 코드를 배포할 때 올려요 (제가 알아서 올려 드려요)
 /** 요청마다 탭·머리글을 확인하면 느려서, 한 번 확인한 뒤에는 6시간 동안 건너뛰어요 */
 function setup_() {
   var cache = cache_(), key = 'setup:' + SETUP_VER + ':' + BACKUP_TAG;
@@ -344,6 +365,8 @@ function setupSheets_() {
     if (conf_(APPS[k].confKey) === '') setConf_(APPS[k].confKey, 'ON');
   });
   H1.setup(ss);   // 고1 세 앱 후기·일별 탭과 설정 칸
+  MS.setup(ss);   // 아듬's 수학탐험 후기·일별 탭과 설정 칸
+  SD.setup(ss);   // 생기부 문장 사전 후기·일별 탭과 설정 칸
   ensureSheet_(ss, SREVIEW.name, SREVIEW_HEAD);
   ensureSheet_(ss, STU.name, STU.head);
   ensureSheet_(ss, STUDEV.name, STUDEV.head);
@@ -1807,6 +1830,7 @@ function mkGradeSet_(cfg) {
     if (!id) throw new Error('기기 번호가 올바르지 않아요.');
     var kind = kcPick_(p.kind, cfg.kinds), region = kcPick_(p.region, KC_REGIONS), level = kcPick_(p.level, cfg.levels);
     var purpose = kind ? kcPick_(p.purpose, cfg.purposes[kind]) : '', uid = cut_(p.uid, 20);
+    if (cfg.multi && kind) { var pl = []; String(p.purpose || '').split(/\s*,\s*/).forEach(function (x) { x = x.trim(); if (cfg.purposes[kind].indexOf(x) >= 0 && pl.indexOf(x) < 0) pl.push(x); }); purpose = pl.join(', '); }   // 사용목적 여러 개 (multi: true 인 앱만 · 쉼표로 이어 적어요)
     if (!kind) throw new Error('구분을 선택해 주세요.');
     if (!uid) throw new Error('아이디(별명)를 적어 주세요.');
     if (!purpose) throw new Error('사용 목적을 선택해 주세요.');
@@ -1971,6 +1995,25 @@ var H1 = mkGradeSet_({
   purposes: {   // 고1 개념 지도 화면의 REG_PURPOSE 와 같아야 해요 (교사·기타는 예비고1과 같아요)
     '학생': ['고1 수학 개념 정리', '내신·시험 대비', '선생님이 내 준 과제', '기타'],
     '교사': PH_PURPOSES['교사'], '기타': PH_PURPOSES['기타']
+  }
+});
+var MS = mkGradeSet_({   // 아듬's 수학탐험 — 학생은 등록하지 않아요(이름·학번 미수집). 선생님·기타만.
+  map: 'mathisland', subs: [], pfx: 'ms', idRe: /^ms-[A-Za-z0-9]{6,}$/,
+  pw: '관리자비번_mathisland', log: '접속기록_mathisland',
+  kinds: ['교사', '기타'], levels: PH_LEVELS, use: PH_USE,
+  purposes: {   // 앱 화면(reg.js)의 PURPOSE 와 같아야 해요
+    '교사': ['수업 활동(대결 게임)', '복습·형성평가', '학급 행사·조회', '기타'],
+    '기타': ['앱 구경·체험', '연수·행사', '기타']
+  }
+});
+var SD = mkGradeSet_({   // 생기부 문장 사전 — 선생님용 도구라 학생은 등록하지 않아요. 선생님·기타만.
+  map: 'sgbdict', subs: [], pfx: 'sd', idRe: /^sd-[A-Za-z0-9]{6,}$/,
+  multi: true,   // 사용목적 여러 개 고를 수 있어요 (사용자 탭 사용목적 칸에 쉼표로)
+  pw: '관리자비번_sgbdict', log: '접속기록_sgbdict',
+  kinds: ['교사', '기타'], levels: PH_LEVELS, use: PH_USE,
+  purposes: {   // 앱 화면의 REG_PURPOSE 와 같아야 해요
+    '교사': ['담임 기록(행발·자율·진로)', '교과세특 기록', '기재 점검·연수 자료', '기타'],
+    '기타': ['앱 구경·체험', '연수·행사', '기타']
   }
 });
 
