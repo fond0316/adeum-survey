@@ -11650,6 +11650,7 @@ async function dHandleGenerate(){
     +(dEmphasisNote&&dEmphasisNote.trim()?"[강조 지시 — 글자수가 부족하면 이 지시를 최우선으로 반영할 것] "+dEmphasisNote.trim()+"\n":"")
     +"글자수 기준: "+(dByteGoals[dActiveTab]||dDefaultByteGoal(dActiveTab))+"바이트 내외 (한글 1자=3바이트) — 반드시 준수";
   var _exP=scExPick(dActiveTab); prompt+=scExBlock(_exP);
+  var _gi=dSelStu,_gs=dStudents[_gi],_gt=dActiveTab,_gg=window._dGrade?window._dGrade.begin(_gs,_gt):null; /* [담임 등급 문구] 시작 시점 학생·항목·문구 고정 */
   try{
     var res=await fetch("https://api.openai.com/v1/chat/completions",{
       method:"POST",
@@ -11660,15 +11661,18 @@ async function dHandleGenerate(){
     var data=await res.json();
     if(data.error){const errObj=data.error;throw Object.assign(new Error(errObj.message),{code:errObj.code,type:errObj.type});}
     trackApiCost(data.usage, getModel());
-    dResult=scFix(postProcess(data.choices[0].message.content||"")); // [v9] postProcess 적용 + 자체점검 보정
-    dStudents[dSelStu].results[dActiveTab]=dResult;
-    dStudents[dSelStu].done[dActiveTab]=true;
-    var _sc5=scSrcOf(prompt,null); _sc5.exo=scExOverlap(dResult,_exP);
-    (dStudents[dSelStu].scSrc=dStudents[dSelStu].scSrc||{})[dActiveTab]=_sc5;
-    if(!dStudents[dSelStu].history)dStudents[dSelStu].history={};
-    if(!dStudents[dSelStu].history[dActiveTab])dStudents[dSelStu].history[dActiveTab]=[];
-    dStudents[dSelStu].history[dActiveTab].unshift({text:dResult,time:new Date().toLocaleTimeString()});
-    if(dStudents[dSelStu].history[dActiveTab].length>5)dStudents[dSelStu].history[dActiveTab]=dStudents[dSelStu].history[dActiveTab].slice(0,5);
+    var _gr=scFix(postProcess(data.choices[0].message.content||"")); // [v9] postProcess 적용 + 자체점검 보정
+    if(_gg)_gr=window._dGrade.end(_gr,_gg); /* [담임 등급 문구] 마지막 문장 = 문구 원문 */
+    if(dStudents.indexOf(_gs)<0&&dStudents[_gi]&&dStudents[_gi].name===_gs.name)_gs=dStudents[_gi]; /* 생성 중 자료를 다시 불러온 경우 */
+    if(dStudents[dSelStu]===_gs&&dActiveTab===_gt)dResult=_gr; /* 생성 중 다른 학생·항목으로 옮겼으면 화면 글은 그대로 두고 원래 학생에게만 저장 */
+    _gs.results[_gt]=_gr;
+    _gs.done[_gt]=true;
+    var _sc5=scSrcOf(prompt,null); _sc5.exo=scExOverlap(_gr,_exP);
+    (_gs.scSrc=_gs.scSrc||{})[_gt]=_sc5;
+    if(!_gs.history)_gs.history={};
+    if(!_gs.history[_gt])_gs.history[_gt]=[];
+    _gs.history[_gt].unshift({text:_gr,time:new Date().toLocaleTimeString()});
+    if(_gs.history[_gt].length>5)_gs.history[_gt]=_gs.history[_gt].slice(0,5);
     dSaveStudents();
   }catch(e){
     var dErrMsg=getApiErrorMessage(e);
@@ -19613,7 +19617,7 @@ async function twoStep(f,url,opt,x,tab){
   {var WH={자율:"담임 자율활동 특기사항",진로:"담임 진로활동 특기사항",행발:"행동특성 및 종합의견"};try{out=await judgeFix(f,url,key,x.model,out,usage,WH[tab]||"담임 특기사항");}catch(e){}} /* 자율·진로·행발 모두 */
   {try{if(typeof window._miniClauseDedupe==="function")out=window._miniClauseDedupe(out);}catch(e){}} /* 겹치는 구절 빼기 (모든 탭) */
   try{if(typeof window._miniSelfWord==="function")out=window._miniSelfWord(out);}catch(e){} /* 내가 → 자신이 (담임 모든 탭) */
-  if(tab!=="행발"){try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:tab+"활동 특기사항",career:tab==="진로"?String(P["진로"]||""):""});}catch(e){}} /* 🎯 마지막 기대 문장 검사 (자율·진로) */
+  if(tab!=="행발"&&!(RULE&&RULE.grade&&RULE.grade.p)){try{if(typeof window._miniLastFix==="function")out=await window._miniLastFix(function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});},out,{what:tab+"활동 특기사항",career:tab==="진로"?String(P["진로"]||""):""});}catch(e){}} /* 🎯 마지막 기대 문장 검사 (자율·진로) */
   if(RULE)try{out=await RULE.after(out,tab,mn,mx,function(m,o){return call(f,url,key,x.model,m,o).then(function(d){addUsage(usage,d);return d;});});}catch(e){console.warn("[담임 마무리 점검]",e&&e.message);}
   return {content:out,usage:usage,model:x.model};
 }
@@ -26695,7 +26699,7 @@ setInterval(function(){try{marks();}catch(e){}},1000);
 </script>
 <script>
 /* ══ [담임 일괄 생성] (추가 모듈 · 기존 코드 수정 없음 · 2026-12-23 아듬샘 "학생이 ⭐한 거만 일단 체크하고 생성, 내가 더 체크하고")
-   - 자율·진로 탭 학생 열에 교과와 같은 '일괄생성 모드' 토글 · 전체선택/해제 · [⭐ 자동 체크] · 'N명 일괄 생성하기' · 진행 막대 · 중단 (행발은 숨김)
+   - 자율·진로 탭 학생 열에 교과와 같은 '일괄생성 모드' 토글 · 전체선택/해제 · [⭐ 자동 체크] · 'N명 일괄 생성하기' · 진행 막대 · 중단 (행발은 자료가 처음부터 모두 체크라 ⭐ 버튼만 숨김)
    - 자료 카드 체크를 학생별·항목별로 이 기기에 저장: 학생을 옮겨 다니거나 새로고침해도 남음 (활동 자체점검·클래스스터디·설문·누가기록)
      저장은 체크한 것만 하고, 이름이 바뀐 번호·정리본에서 순서가 바뀐 항목에는 붙이지 않음
    - 일괄 모드에서는 행사·키워드·특이사항·희망진로·강조 입력도 학생별로 따로 기억함 (모드를 끄거나 새로고침하면 사라짐)
@@ -26708,8 +26712,11 @@ var LS="adum_dbulk_chk_v1",AMB="#f59e0b";
 var bulk=false,sel=[],running=false,stop=false,inner=false,draft={},store=null;
 function $(id){return document.getElementById(id);}
 function E(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-function tabOn(){return dActiveTab==="자율"||dActiveTab==="진로";}
-function tabName(){return dActiveTab+"활동";}
+function tabOn(){return dActiveTab==="자율"||dActiveTab==="진로"||dActiveTab==="행발";}
+function tabName(){return V()?dActiveTab+"활동":"행동발달";}
+/* 행발은 자료가 처음부터 모두 체크된 상태 → 반대로 체크를 뺀 것을 기억 */
+function V(){return dActiveTab!=="행발";}
+function ck(m,k){return m[k]===true||(!V()&&m[k]===undefined);}
 function nameOf(i){var s=dStudents[i];return (s&&String(s.name||"").trim())||((i+1)+"번");}
 function norm(x){return String(x==null?"":x).replace(/\r\n?/g,"\n").trim();}
 function txt(i){var s=dStudents[i];return String((s&&s.results&&s.results[dActiveTab])||"");}
@@ -26729,30 +26736,30 @@ function entry(i,make){
 }
 function bare(t){return String(t||"").replace(/^✨\s*/,"");}
 function svLabels(){                                   /* 설문 카드 이름 (화면·프롬프트와 같은 순서) */
-  var k={"자율":"auto","진로":"career"}[dActiveTab],f=dGetSurveyStudent();if(!f||!k)return [];
+  var k={"자율":"auto","진로":"career","행발":"haengbal"}[dActiveTab],f=dGetSurveyStudent();if(!f||!k)return [];
   var a=(f.items&&f.items[k])||[];
   return (a.length?a.map(function(x){return String(x.label||"");}):(f.detail&&f.detail[k]?["(글)"]:[])).map(function(l,i){return {key:"d_"+k+"_"+i,l:l};});
 }
 function merged(){return typeof acMerged!=="undefined"&&acMerged[acMKey()]!==undefined;}
 /* 저장해 둔 체크 → 화면 상태 (dSelStu 기준) */
 function putAc(e){var it=acItemsForCurrent();it.forEach(function(x){
-  if(/^acx_/.test(x.key)){if(Object.keys(e.ac).some(function(k){return e.ac[k]===bare(x.name);}))acChecked[x.key]=true;}
-  else if(e.ac[x.key])acChecked[x.key]=true;});}
-function putCs(e){if(merged())return;csItemsForCurrent().forEach(function(x){if(e.cs[x.key])csChecked[x.key]=true;});}
-function putSv(e){svLabels().forEach(function(x){if(Object.keys(e.sv).some(function(k){return k===x.key&&e.sv[k]===x.l;}))dSurveyChecked[x.key]=true;});}
+  if(/^acx_/.test(x.key)){if(Object.keys(e.ac).some(function(k){return e.ac[k]===bare(x.name);}))acChecked[x.key]=V();}
+  else if(e.ac[x.key])acChecked[x.key]=V();});}
+function putCs(e){if(merged())return;csItemsForCurrent().forEach(function(x){if(e.cs[x.key])csChecked[x.key]=V();});}
+function putSv(e){svLabels().forEach(function(x){if(Object.keys(e.sv).some(function(k){return k===x.key&&e.sv[k]===x.l;}))dSurveyChecked[x.key]=V();});}
 function put(){
   if(!tabOn())return;var e=entry(dSelStu);if(!e)return;
   try{putAc(e);}catch(x){}try{putCs(e);}catch(x){}try{putSv(e);}catch(x){}
-  Object.keys(e.ng).forEach(function(k){dNugaChecked[k]=true;});
+  Object.keys(e.ng).forEach(function(k){dNugaChecked[k]=!!e.ng[k];});
 }
 /* 화면 상태 → 저장 */
 function snap(kind){
   if(!tabOn())return;var e=entry(dSelStu,true);if(!e)return;
   try{
-    if(kind==="ac"){e.ac={};acItemsForCurrent().forEach(function(x){if(acChecked[x.key]===true)e.ac[x.key]=bare(x.name);});}
-    if(kind==="cs"&&!merged()){e.cs={};csItemsForCurrent().forEach(function(x){if(csChecked[x.key]===true)e.cs[x.key]=1;});}
-    if(kind==="sv"){e.sv={};svLabels().forEach(function(x){if(dSurveyChecked[x.key]===true)e.sv[x.key]=x.l;});}
-    if(kind==="ng"){e.ng={};Object.keys(dNugaChecked).forEach(function(k){if(dNugaChecked[k])e.ng[k]=1;});}
+    if(kind==="ac"){e.ac={};acItemsForCurrent().forEach(function(x){if(acChecked[x.key]===V())e.ac[x.key]=bare(x.name);});}
+    if(kind==="cs"&&!merged()){e.cs={};csItemsForCurrent().forEach(function(x){if(csChecked[x.key]===V())e.cs[x.key]=1;});}
+    if(kind==="sv"){e.sv={};svLabels().forEach(function(x){if(dSurveyChecked[x.key]===V())e.sv[x.key]=x.l;});}
+    if(kind==="ng"){e.ng={};Object.keys(dNugaChecked).forEach(function(k){if(dNugaChecked[k]||!V())e.ng[k]=dNugaChecked[k]?1:0;});}
   }catch(x){}
   if(![e.ac,e.cs,e.sv,e.ng].some(function(o){return Object.keys(o).length;}))delete store[keyOf(dSelStu)];
   save();if(bulk)dRenderStuList();
@@ -26793,11 +26800,11 @@ function peek(i,fn){
 function info(i){
   try{return peek(i,function(){
     var ac=acItemsForCurrent(),r={star:0,chk:0,typed:false},s=dStudents[i];
-    ac.forEach(function(x){if(x.star)r.star++;if(acChecked[x.key]===true)r.chk++;});
-    csItemsForCurrent().forEach(function(x){if(csChecked[x.key]===true)r.chk++;});
-    svLabels().forEach(function(x){if(dSurveyChecked[x.key]===true)r.chk++;});
-    ((s&&s.nuga)||[]).forEach(function(x){if(dNugaArea(x)===dActiveTab&&x.content&&dNugaChecked[x.id])r.chk++;});
-    dRtRefItems(i).forEach(function(x){if(dNugaChecked[x.key])r.chk++;});
+    ac.forEach(function(x){if(x.star)r.star++;if(ck(acChecked,x.key))r.chk++;});
+    csItemsForCurrent().forEach(function(x){if(ck(csChecked,x.key))r.chk++;});
+    svLabels().forEach(function(x){if(ck(dSurveyChecked,x.key))r.chk++;});
+    ((s&&s.nuga)||[]).forEach(function(x){if(dNugaArea(x)===dActiveTab&&x.content&&dNugaIsChecked(x.id,"nuga"))r.chk++;});
+    dRtRefItems(i).forEach(function(x){if(dNugaIsChecked(x.key,"rt"))r.chk++;});
     if(merged()&&!r.chk)r.chk=1;                         /* '이 글로 사용' 정리본도 자료 1개로 */
     var d=draft[dKey()];r.typed=!!(d&&(d.ev.length||d.pe.length||String(d.ep).trim()));
     return r;
@@ -26848,7 +26855,7 @@ function paint(){
   $("d-bulk-toggle").style.background=b?AMB:"#d1d5db";$("d-bulk-thumb").style.left=b?"18px":"3px";
   $("d-bulk-label").style.color=b?AMB:"#6b7280";$("d-bulk-label").style.fontWeight=b?700:400;
   $("d-bulk-controls").style.display=b?"block":"none";
-  $("d-bulk-star").textContent="⭐ "+(sel.length?sel.length+"명":"전원")+" 자동 체크";
+  $("d-bulk-star").style.display=V()?"":"none";$("d-bulk-star").textContent="⭐ "+(sel.length?sel.length+"명":"전원")+" 자동 체크";
   $("d-bulk-gen").style.display=b?"flex":"none";$("d-gen-btn").style.display=b?"none":"";
   $("d-bulk-btn").style.display=running?"none":"block";$("d-bulk-btn").textContent="✦ "+sel.length+"명 "+tabName()+" 일괄 생성하기";
   $("d-stop-btn").style.display=running?"block":"none";$("d-bulk-progress").style.display=running?"block":"none";
@@ -27017,6 +27024,7 @@ window.addEventListener("beforeunload",function(e){if(running){e.preventDefault(
 var st=document.createElement("style");
 st.textContent="body.d-bulk-on #d-body-saengiboo{min-height:max-content;}body.d-bulk-run #d-stu-list,body.d-bulk-run #d-tabs,body.d-bulk-run #d-bulk-wrap{opacity:.55;cursor:progress;}";
 document.head.appendChild(st);
+window._dBulk={on:function(){return bulk&&tabOn();},running:function(){return running;},run:function(l){if(running)return;sel=l.slice();refresh();ask();}}; /* [담임 등급 그룹 일괄생성]에서 씀 */
 if(window._daminInited)try{put();dRenderInputCol();}catch(e){}
 paint();
 })();
@@ -27098,7 +27106,7 @@ window.fetch=function(url,opt){
     if(localStorage.getItem("damim_two_step_v1")==="0"&&String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("담임교사로서 학생의 '")>=0){
       var y=JSON.parse(opt.body),u=y.messages&&y.messages[1],a=items();
       if(u&&typeof u.content==="string"&&/글자수 기준:/.test(u.content)){
-        u.content+="\n"+(a.length?"\n## 체크한 자료 "+a.length+"개 전부 반영 (한 자료에 치우치지 말 것)\n"+list(a)+"\n":"")+STYLE;
+        u.content+="\n"+(a.length?"\n## 체크한 자료 "+a.length+"개 전부 반영 (한 자료에 치우치지 말 것)\n"+list(a)+"\n":"")+(window._dGrade?window._dGrade.style(STYLE):STYLE);
         opt=Object.assign({},opt,{body:JSON.stringify(y)});
       }
     }
@@ -27127,5 +27135,339 @@ window.dRenderStuList=function(){
 try{dRenderStuList();}catch(e){}
 })();
 </script>
+<script>
+/* ══ [담임 등급 문구] (추가 모듈 · 2026-12-23 아듬샘 "교과처럼 최상·상·중·하, 자율·진로·행발 따로")
+   - 학생별·항목별 등급 [최상·상·중·하] (다시 누르면 해제). 최상·상·중은 그 항목 문구 1개를 반에서 덜 쓴 것부터 배정
+   - 생성하면 문구를 글의 마지막 문장으로 원문 그대로 붙임 (AI가 쓰지 않고 코드가 붙임 → mini·4o 심화·예전 방식·일괄 생성 모두 같음)
+     AI에게는 문구 바이트만큼 뺀 목표를 주고 인성·태도 마무리 문장을 쓰지 않게 함. 하 = 문구 없이 담백한 말투만. 등급 없음 = 예전 그대로
+   - 학생·항목·문구는 생성 버튼을 누른 순간에 고정 (dHandleGenerate 안 [담임 등급 문구] 줄)
+   - 저장: 등급·문구는 학생 자료(dStudents[i].dGrade[항목] = {g:등급, p:문구, e:직접 고침}), 고친 문구 목록은 damin_v2_rt_phrases_grade_v1 (기기 동기화·학년 초 정리 때 유지되는 이름) ══ */
+(function(){
+"use strict";
+if(typeof window.dHandleGenerate!=="function"||typeof window.dRenderInputCol!=="function")return;
+var LS="damin_v2_rt_phrases_grade_v1";
+var GC={"최상":"#2563eb","상":"#0891b2","중":"#16a34a","하":"#d97706"},GS=["최상","상","중","하"],PG=["최상","상","중"],TABS=["자율","진로","행발"],TN={"자율":"자율활동","진로":"진로활동","행발":"행동발달"};
+var DEF={"자율": {"최상": ["학급의 일을 자기 일처럼 먼저 살피고 의견이 엇갈릴 때에는 양쪽의 까닭을 차분히 들어 모두가 납득할 방법을 끝까지 찾아내며, 이러한 책임감이 구성원의 마음을 하나로 모으는 구심점이 되어 탁월한 공동체 역량을 보여 줌", "눈에 잘 띄지 않는 궂은일까지 스스로 찾아 묵묵히 해내면서도 이를 드러내거나 대가를 바라지 않으며, 한결같은 성실함이 주변의 자발적인 참여를 불러일으켜 공동체 전체에 든든한 본보기가 되는 모습이 단연 돋보임", "맡은 역할이 공동체에 왜 필요한지를 깊이 이해하고 준비부터 마무리까지 한결같은 정성을 쏟으며, 부족한 부분은 먼저 찾아 보완하는 철저함이 있어 함께하는 이들이 믿고 의지하는 비범한 책임 의식을 지님", "함께하는 자리에서 소외되는 사람이 없는지 세심하게 둘러보고 자연스럽게 어울릴 수 있도록 먼저 말을 건네며, 서로 다른 구성원을 하나로 이어 주는 포용력이 매우 뛰어나 누구나 편안히 참여하는 분위기를 만들어 냄", "자신의 편의보다 공동의 이익을 먼저 생각하여 판단하고 그 기준을 말에 그치지 않고 행동으로 일관되게 실천하며, 이러한 태도가 구성원 사이에 깊은 신뢰를 쌓는 바탕이 되어 공동체 의식의 탁월함을 잘 보여 줌", "규칙을 단순한 제약으로 여기지 않고 그것이 필요한 까닭을 스스로 헤아려 누가 보지 않는 자리에서도 한결같이 지키며, 이러한 성숙한 준법정신이 서로를 존중하는 학급 문화를 이루는 데 중심적인 역할을 함", "함께 해야 할 일이 생기면 말보다 행동으로 먼저 움직이고 힘든 몫을 기꺼이 맡으며, 지시하거나 재촉하지 않고도 주변의 참여를 자연스럽게 이끌어 내는 솔선수범의 자세가 단연 탁월하여 공동체에 활력을 더함", "공동의 목표를 이루는 데 필요한 일을 한발 앞서 파악하고 놓치기 쉬운 부분까지 빈틈없이 준비하며, 전체의 흐름을 읽어 각자의 몫이 잘 어우러지도록 돕는 주도성이 또래 가운데 단연 뛰어나 깊은 신뢰를 받음", "함께 이룬 결과의 공을 동료에게 먼저 돌리고 드러나지 않은 수고까지 하나하나 알아주며, 앞에서 이끌기보다 곁에서 힘을 북돋우는 겸손한 리더십이 매우 뛰어나 구성원 모두가 자신의 역할에 자부심을 느끼게 함", "예상하지 못한 상황에서도 당황하지 않고 우선순위를 가려 필요한 일부터 차분하게 풀어 가며, 주변의 불안을 덜어 주고 함께 해결책을 찾도록 이끄는 침착함이 비범하여 공동의 일을 안정적으로 지탱하는 힘이 됨"], "상": ["맡은 역할을 빠뜨리지 않도록 스스로 확인하며 끝까지 챙기고 친구들의 의견도 중간에 끊지 않고 귀담아들으며, 이러한 성실함과 경청의 태도가 함께하는 일을 순조롭게 풀어 가는 데 꾸준히 보탬이 되는 학생임", "함께 정한 약속과 규칙을 가볍게 여기지 않고 성실히 지키며 공동생활의 질서를 존중하는 자세가 몸에 배어 있어, 서로 배려하며 생활하는 편안한 학급 분위기를 만드는 데 조용하지만 꾸준하게 기여함", "도움이 필요한 일을 보면 망설이지 않고 손을 보태며 자신의 몫을 마친 뒤에도 주변의 일을 함께 거드는 협동심을 지니고 있어, 여럿이 힘을 모으는 활동에서 적극적으로 참여하는 모습이 자주 눈에 띔", "여럿이 함께 쓰는 공간과 물건을 내 것처럼 아끼고 사용한 뒤에는 제자리에 정돈하는 습관이 있으며, 다음에 쓸 사람까지 생각하는 이러한 공공 의식이 쾌적한 학급 환경을 가꾸는 데 실질적인 도움이 됨", "자신의 생각을 분명하게 말하면서도 다른 의견의 좋은 점을 인정할 줄 알고 함께 정한 결정은 존중하여 따르며, 이러한 민주적인 태도가 구성원이 서로의 의견을 편안하게 나누는 분위기를 만드는 데 보탬이 됨", "주어진 몫을 미루지 않고 제때 마무리하려 노력하며 어려움이 생기면 혼자 덮어 두지 않고 함께하는 이들과 상의하여 풀어 가는 책임감이 있어, 공동의 일을 맡길 때 안심할 수 있는 믿음직한 학생임", "활동에 앞서 준비할 것을 꼼꼼히 확인하고 정해진 순서와 방법을 차분히 익힌 뒤 참여하는 성실함이 돋보이며, 이러한 준비성이 자신의 역할은 물론 함께하는 활동의 진행을 매끄럽게 하는 데에도 도움이 됨", "구성원의 서로 다른 성향과 속도를 이해하고 상대에 맞추어 역할을 조율하려는 협력적인 자세를 지니고 있으며, 누구와 함께하더라도 원만하게 힘을 모아 공동의 일을 차근차근 완성해 가는 모습이 돋보임", "공동의 일에 꾸준히 관심을 두고 불편하거나 아쉬운 점을 발견하면 불평에 그치지 않고 도움이 될 의견을 스스로 제안하며, 더 나은 학급을 함께 만들어 가려는 적극적인 참여 의식이 생활 속에서 잘 드러남", "다른 사람의 수고를 당연하게 여기지 않고 작은 도움에도 고마운 마음을 말과 행동으로 표현할 줄 알며, 이러한 따뜻한 공동체 의식이 구성원 사이에 서로를 격려하고 존중하는 분위기를 만드는 데 보탬이 됨", "작은 역할도 가볍게 여기지 않고 처음 정한 대로 꾸준히 이어 가며 번거로운 일에도 쉽게 싫증을 내지 않는 책임감이 있어, 함께하는 이들이 각자의 몫에 집중할 수 있도록 뒤에서 받쳐 주는 든든함이 드러남", "전달 사항을 주의 깊게 듣고 해야 할 일을 스스로 챙겨 실천하며 미처 내용을 놓친 친구에게도 친절하게 알려 주는 모습을 보이고, 이러한 자율적인 태도가 학급의 일이 차질 없이 진행되는 데 도움이 됨", "서로의 바람이 부딪치는 순간에 한 걸음 물러설 줄 알고 자신과 가까운 사람에게 치우치지 않도록 공정하게 판단하려 노력하며, 이러한 균형 잡힌 태도가 의견을 원만하게 모아 가는 과정에서 자연스럽게 드러남", "동료의 제안에 긍정적으로 호응하고 잘된 점을 먼저 찾아 말해 주며 함께하는 즐거움을 소중히 여기는 태도를 지니고 있어, 활동의 분위기를 밝고 편안하게 만들고 서로의 참여를 북돋우는 데 꾸준히 기여함", "부족한 점에 대한 조언을 열린 마음으로 받아들이고 고칠 부분을 스스로 정리하여 이어지는 활동에 바로 적용하며, 함께 더 나은 결과를 만들고자 자신의 방식을 기꺼이 바꾸는 유연함이 인상적으로 드러남"], "중": ["맡은 역할의 내용과 순서를 확인하고 자신의 몫을 차근차근 해내며, 함께하는 일에 성실하게 참여하는 모습이 확인됨", "학급에서 함께 정한 약속을 이해하고 생활 속에서 하나씩 지키려 노력하며, 공동생활의 질서를 존중하는 태도가 엿보임", "다른 구성원의 의견을 차분히 듣고 자신의 생각도 간단히 나누며, 함께 결정한 내용을 존중하여 따르는 모습을 보임", "여럿이 힘을 모으는 자리에서 자신이 할 수 있는 일을 찾아 참여하고, 주변과 보조를 맞추며 협력하려는 태도를 지님", "전달받은 내용을 귀담아듣고 해야 할 일을 확인하여 실천하며, 학급의 일정에 맞추어 성실히 생활하는 모습이 확인됨", "함께 쓰는 공간과 물건을 아껴 사용하고 쓰고 난 자리를 정돈하며, 다음에 쓸 사람을 생각하는 공공 의식이 엿보임", "도움을 요청받으면 자신의 일을 잠시 멈추고 손을 보태며, 공동의 일을 함께 마무리하는 데 협조적인 자세를 보임", "활동에 필요한 준비물과 방법을 미리 살펴보고 안내에 따라 참여하며, 자신의 순서와 역할을 지키려는 노력이 엿보임", "공동의 일을 할 때 주변의 진행 상황을 살피고 자신의 속도를 조절하며, 구성원과 호흡을 맞추려는 모습이 확인됨", "작은 역할도 책임 있게 받아들이고 정해진 시간에 맞추어 해내려 노력하며, 자신의 몫을 성실히 챙기는 태도를 지님", "궁금하거나 헷갈리는 부분은 주변에 물어 확인한 뒤 참여하며, 공동의 일을 바르게 해내려는 진지한 자세가 엿보임", "친구의 제안에 귀를 기울이고 좋은 의견에는 고개를 끄덕이며 호응하는 등, 함께하는 분위기에 자연스럽게 어울림", "의견이 서로 다를 때 상대의 설명을 먼저 들어 보고 자신의 생각을 조정하며, 원만하게 뜻을 맞추려는 태도가 엿보임", "공동체의 구성원으로서 자신이 할 일을 알고 차례와 규칙을 지켜 참여하며, 서로를 배려하는 모습이 생활에서 확인됨", "활동을 마친 뒤 잘된 점과 고칠 점을 스스로 돌아보고, 이를 자신의 역할에 하나씩 반영하려 노력하는 모습을 보임"]}, "진로": {"최상": ["관심 분야에서 생긴 의문을 스스로 구체적인 물음으로 다듬고 납득할 만한 답에 이를 때까지 자료를 거듭 살피며, 하나의 답에서 다시 새로운 물음을 끌어내는 깊이 있는 탐구 태도가 또래 가운데 단연 탁월함", "관심 주제를 접할 때 드러난 사실에 머물지 않고 그 배경과 원리, 다른 개념과의 관계까지 차근차근 연결해 살피며, 흩어진 정보를 하나의 흐름으로 꿰어 핵심을 짚어 내는 통찰력과 사고의 깊이가 매우 뛰어남", "자신의 흥미와 강점을 막연한 느낌이 아니라 구체적인 경험에 비추어 객관적으로 살피고 이를 바탕으로 필요한 배움을 스스로 찾아 실천하며, 진로의 방향을 주도적으로 설계해 나가는 안목이 비범함", "서로 다른 분야의 지식과 관점을 자유롭게 엮어 관심 주제를 새로운 시각으로 바라보고 그 연결의 타당성까지 스스로 따져 보며, 익숙한 주제에서도 독창적인 해석을 이끌어 내는 융합적 사고가 매우 탁월함", "관심 주제를 조사할 때 여러 자료를 나란히 놓고 근거와 출처를 비교하며 정보의 신뢰성을 꼼꼼히 따지고, 자신의 생각과 어긋나는 자료까지 공정하게 검토하는 비판적 탐구 자세가 동료들에게 훌륭한 본보기가 됨", "탐구할 내용과 순서를 스스로 계획하여 흔들림 없이 실천하고 단계마다 처음의 목적에 맞게 가고 있는지를 철저히 점검하며, 필요하면 과감하게 방향을 바로잡는 자기 주도적 탐구 역량이 매우 뛰어남", "쉽게 풀리지 않는 문제 앞에서도 접근 방법을 바꾸어 가며 끝까지 실마리를 모색하고 막힌 지점의 원인을 정확히 짚어 내며, 어려운 주제일수록 더욱 몰입하여 파고드는 지적 끈기와 집요함이 남달리 뛰어남", "관심 분야의 지식을 익히는 데 그치지 않고 그것이 사회와 사람에게 미치는 영향까지 함께 헤아리며, 서로 다른 입장을 두루 고려하여 책임 있는 쓰임을 고민하는 매우 성숙하고 폭넓은 시야를 지님", "탐구한 내용을 그대로 옮기지 않고 자신만의 언어와 구조로 재구성하여 듣는 사람의 눈높이에 맞게 명료하게 전달하며, 알맞은 예와 근거를 들어 어려운 내용도 설득력 있게 풀어내는 표현력이 단연 탁월함", "익숙한 현상에서도 남들이 무심코 지나치는 의문을 포착하여 탐구할 만한 주제로 구체화하며, 관심 분야의 새로운 내용을 만날 때마다 스스로 자료를 찾아 이해의 폭을 넓혀 가는 지적 호기심이 매우 비범함"], "상": ["관심 분야에 대한 정보를 스스로 찾아보고 필요한 내용을 가려 차근차근 정리하는 자기 주도적인 태도가 돋보이며, 새로 알게 된 점과 더 알고 싶은 점을 구분하여 다음 탐색으로 이어 가는 성실함이 잘 드러남", "진로를 진지하게 고민하며 자신이 무엇을 좋아하고 잘하는지를 여러 경험에 비추어 꾸준히 살피는 자세를 지니고 있으며, 서둘러 결론을 내리기보다 충분히 알아보고 신중하게 방향을 찾아 가는 모습이 인상적임", "관심 주제를 접하며 생긴 궁금한 점을 그냥 넘기지 않고 질문하거나 관련 자료를 찾아 확인하려는 탐구심을 지니고 있으며, 이러한 습관이 진로에 대한 이해를 구체적으로 다져 가는 데 든든한 바탕이 됨", "한 분야에만 머물지 않고 여러 분야에 열린 마음으로 다가가 각각의 특징과 매력을 살펴보며, 자신의 흥미와 견주어 어떤 점이 잘 맞는지 생각해 보는 폭넓은 진로 탐색의 태도가 꾸준하게 드러남", "새롭게 알게 된 내용을 따로 외워 두기보다 이미 배운 지식과 연결하여 이해하려 노력하며, 교과에서 익힌 개념을 관심 분야의 주제에 적용해 보는 과정을 통해 배움의 쓰임을 스스로 확인하는 모습이 돋보임", "진로와 관련하여 해야 할 일을 단계별로 나누어 계획하고 실천 가능한 것부터 차분히 옮겨 가는 태도를 지니고 있으며, 계획대로 되지 않은 부분은 까닭을 살펴 다시 조정하는 꼼꼼한 계획성이 잘 드러남", "관심 분야에 대한 다른 사람의 설명과 의견을 주의 깊게 듣고 배울 점을 찾아 자신의 탐구에 반영하는 수용적인 태도를 보이며, 이를 통해 미처 생각하지 못한 부분을 보완하여 내용을 알차게 채워 가는 모습이 돋보임", "관심 주제의 핵심 내용을 파악하여 중요한 것과 덜 중요한 것을 가려 정리하고 자신의 말로 알기 쉽게 풀어내려 노력하며, 이러한 정리 습관이 주제를 정확하게 이해하고 다른 사람과 나누는 데 큰 도움이 됨", "낯선 주제를 만나도 어렵다고 피하지 않고 기본 용어와 개념부터 하나씩 익혀 나가는 도전적인 자세가 눈에 띄며, 이해한 내용을 바탕으로 조금 더 깊은 자료에도 관심을 보이는 적극적인 탐색 태도를 지님", "진로와 관련된 내용을 접할 때마다 집중하여 듣고 필요한 부분을 놓치지 않도록 기록하는 습관이 있으며, 기록한 내용을 다시 살펴보면서 자신의 관심사와 이어지는 지점을 찾아보려는 성실한 자세가 드러남", "자신의 강점과 보완할 점을 솔직하게 돌아보고 관심 분야에 필요한 역량과 견주어 보는 성찰적인 태도를 지니고 있으며, 이를 막연한 다짐으로 두지 않고 구체적인 실천 목표로 옮기려는 노력이 돋보임", "탐구가 뜻대로 진행되지 않아도 조급해하지 않고 어느 부분에서 막혔는지를 차분히 되짚어 보며, 자료를 다시 확인하거나 다른 방법을 시도하면서 자신이 정한 주제를 끝까지 다루어 보려는 끈기가 잘 드러남", "관심 주제를 한 가지 관점으로만 바라보지 않고 여러 입장과 자료를 비교하며 생각을 넓혀 가는 유연함을 지니고 있으며, 자신의 판단에 부족한 점이 있으면 기꺼이 고쳐 생각하는 열린 탐구 태도가 돋보임", "탐구에 필요한 자료를 성실하게 준비하고 내용의 출처와 근거를 정확히 밝히려 노력하며, 자신의 생각과 인용한 내용을 분명히 구분하는 정직한 태도가 있어 정리한 결과물에서 꼼꼼함과 신뢰감이 느껴짐", "현재의 배움이 관심 분야와 어떻게 이어지는지를 스스로 생각하며 학습에 의미를 부여하는 태도를 지니고 있으며, 이러한 목적의식이 평소의 공부와 진로 탐색을 꾸준히 이어 가는 건강한 동기로 작용함"], "중": ["자신이 좋아하는 것과 잘하는 것을 차분히 떠올려 보고, 이를 관심 분야와 연결하여 생각해 보는 태도가 엿보임", "관심 분야에 대한 기본 정보를 찾아 읽고 중요한 내용을 간단히 정리하며, 진로를 알아 가려 노력하는 모습이 확인됨", "진로와 관련된 설명을 주의 깊게 듣고 필요한 내용을 기록하며, 자신의 관심과 이어지는 부분을 찾아보려는 자세를 보임", "여러 분야의 특징을 살펴보고 자신의 흥미와 비교해 보며, 어떤 방향이 잘 맞는지 천천히 알아 가는 모습이 확인됨", "관심 주제에서 궁금한 점을 골라 자료를 찾아보고, 알게 된 내용을 자신의 말로 옮겨 정리하려는 노력이 엿보임", "교과에서 배운 내용이 관심 분야에서 어떻게 쓰이는지 관심을 두고 살피며, 배움과 진로를 연결해 보려는 태도를 지님", "진로를 위해 지금 할 수 있는 일을 생각해 보고 작은 목표부터 세워, 하나씩 실천하려 노력하는 모습이 확인됨", "관심 분야의 낯선 용어를 찾아 뜻을 확인하고 기본 개념을 익히며, 주제의 내용을 차근차근 이해하려는 성실한 자세가 엿보임", "다른 사람의 진로 이야기를 관심 있게 듣고 자신의 생각과 비교해 보며, 참고할 점을 찾아 정리하는 모습을 보임", "자신의 강점과 보완할 점을 솔직하게 적어 보고, 관심 분야에 필요한 역량이 무엇인지 스스로 살펴보는 태도를 지님", "관심 주제를 조사한 자료에서 필요한 내용을 골라 순서에 맞게 정리하고, 출처를 함께 적어 두려는 성실한 모습이 확인됨", "관심 주제에 대한 자신의 생각을 간단한 이유와 함께 표현하고, 주변의 의견을 들으며 내용을 보완하려는 태도가 엿보임", "진로 선택에서 중요하게 여기는 가치를 스스로 생각해 보고, 이를 자신의 관심사와 견주어 살피는 진지한 자세를 보임", "탐색 과정에서 막히는 부분이 생기면 질문하거나 자료를 다시 읽어 확인하며, 스스로 정한 주제를 차분히 마무리하려 노력함", "진로에 대한 생각이 바뀌는 과정을 자연스럽게 받아들이고, 새로운 분야에도 관심을 두며 차분히 탐색하는 모습이 확인됨"]}, "행발": {"최상": ["상대의 처지와 마음을 먼저 헤아려 말 한마디와 행동 하나도 신중하게 가려 하는 깊은 배려심을 지니고 있으며, 꾸밈없고 한결같은 따뜻함이 주변 사람의 마음을 편안하게 하여 급우들에게 두루 본보기가 됨", "자신에게 이로운지 불리한지를 따지지 않고 옳다고 여기는 바를 한결같이 실천하며, 보는 사람이 없는 자리에서도 말과 행동이 흐트러지지 않는 올곧은 성품이 보기 드물 만큼 탁월하여 깊은 신뢰를 받음", "하루하루의 생활을 스스로 계획하고 사소한 것까지 흐트러짐 없이 지켜 내는 절제력이 비범하며, 누가 시키지 않아도 해야 할 일을 먼저 해내는 성실함이 생활 전반에 깊이 배어 있어 주변에 좋은 자극이 됨", "어려운 상황이나 억울한 마음이 드는 순간에도 감정에 휘둘리지 않고 한 걸음 물러나 차분하게 생각한 뒤 행동하며, 상대의 감정까지 살펴 부드럽게 풀어 가는 정서적 성숙함이 또래 가운데 매우 뛰어남", "자신의 뛰어난 점을 내세우지 않고 누구에게서나 배울 점을 찾으려는 겸손함이 깊이 배어 있으며, 칭찬 앞에서도 들뜨지 않고 스스로를 돌아보는 진중한 인품이 있어 주변 사람들의 두터운 신뢰와 존중을 받음", "친구의 표정이나 말투에 나타나는 작은 변화도 놓치지 않고 알아차려 조심스럽게 안부를 묻고 조용히 곁을 지켜 주며, 상대가 부담을 느끼지 않도록 마음을 쓰는 세심한 공감 능력이 단연 탁월함", "자신의 잘못을 알게 되면 변명하거나 미루지 않고 솔직하게 인정하며 상대에게 진심을 담아 사과하고 곧바로 바로잡는 모습을 보이고, 이러한 정직함과 용기가 평소 생활에 확고하게 자리 잡고 있어 단연 모범적임", "웃어른을 향한 예의와 또래를 향한 존중이 어느 자리에서나 한결같고 상대의 지위나 친한 정도에 따라 태도를 달리하지 않으며, 바른 말씨와 공손한 몸가짐에서 매우 훌륭한 인품이 자연스럽게 배어 나옴", "남들이 꺼리는 힘든 일일수록 앞장서면서도 생색내지 않고 도움을 받은 사람이 미안해하지 않도록 마음을 쓰며, 이러한 헌신적인 태도가 주변 사람들도 서로를 돕게 만드는 매우 큰 선한 영향력으로 이어짐", "한번 마음먹은 일은 스스로 높은 기준을 세워 끝까지 완성해 내고 힘에 부치는 순간에도 쉽게 타협하지 않으며, 흔들릴 때마다 자신을 다잡아 다시 나아가는 강한 의지와 끈기가 남달리 뛰어나 깊은 인상을 줌"], "상": ["밝은 표정으로 먼저 인사를 건네고 친한 정도와 관계없이 누구에게나 예의 바르게 대하는 태도가 몸에 배어 있으며, 상냥한 말투와 바른 몸가짐이 주변 사람의 기분까지 환하게 만들어 좋은 인상을 줌", "친구의 이야기를 섣불리 판단하지 않고 끝까지 들어 주며 어려움이 있을 때 선뜻 도움을 건네는 따뜻한 마음을 지니고 있어, 주변 친구들이 고민이나 속마음을 편안하게 털어놓을 수 있는 든든한 존재가 됨", "매일의 생활에서 해야 할 일을 스스로 챙기고 귀찮거나 힘든 날에도 꾸준함을 잃지 않으려 노력하는 성실한 학생으로, 기본에 충실한 태도가 생활 곳곳에서 드러나 지켜보는 이에게 믿음직한 느낌을 줌", "차분하고 신중한 성격으로 말하기 전에 상대가 어떻게 받아들일지를 한 번 더 생각하며, 쉽게 들뜨거나 서두르지 않고 상황을 살펴 행동하는 사려 깊은 모습이 있어 주변 사람에게 편안함과 안정감을 줌", "교사의 지도를 존중하는 마음으로 귀담아듣고 고칠 점을 스스로 찾아 생활 습관을 하나씩 다듬어 가며, 조언을 서운하게 여기지 않고 자신을 위한 관심으로 받아들이는 열린 자세가 인상적으로 드러남", "시간 약속을 소중히 여겨 여유 있게 준비하고 정해진 일과를 규칙적으로 지키는 생활 태도가 몸에 배어 있으며, 자신의 하루를 스스로 관리하는 이러한 습관이 안정되고 성실한 학교생활의 밑바탕이 됨", "친구들과 스스럼없이 어울리면서도 상대가 싫어할 만한 말이나 장난은 삼갈 줄 아는 분별력을 지니고 있으며, 함께 있는 사람을 편안하게 해 주는 친근한 성품 덕분에 원만한 대인 관계를 꾸준히 이어 감", "자신의 자리를 깨끗이 정리하고 필요한 물건을 스스로 잘 챙기는 단정한 생활 습관을 지니고 있으며, 작은 것도 함부로 다루지 않는 차분하고 꼼꼼한 성품이 평소의 옷차림과 행동에서도 자연스럽게 드러남", "실수를 하거나 일이 뜻대로 되지 않아도 오래 낙담하지 않고 마음을 추슬러 다시 시도하는 긍정적인 성품을 지니고 있으며, 웃음을 잃지 않는 밝은 에너지가 곁에 있는 친구들에게도 기분 좋은 힘이 됨", "생각이 다른 사람과 이야기할 때에도 목소리를 높이거나 상대를 몰아세우지 않고 차분히 대화로 풀어 가며, 자신의 마음을 부드럽게 표현할 줄 아는 온화함이 있어 친구들과 다툼 없이 원만하게 지냄", "말과 행동이 다르지 않도록 스스로를 살피고 작은 약속도 잊지 않고 지키려 노력하며, 지키기 어려운 일은 솔직하게 미리 알리는 진실한 태도가 있어 친구들에게 믿고 의지할 수 있는 사람으로 받아들여짐", "조용한 가운데에서도 자신이 할 일을 묵묵히 해내고 힘든 점이 있어도 쉽게 불평하지 않는 진중함을 지니고 있으며, 주변 분위기에 휩쓸리지 않고 자신의 속도를 지켜 가는 단단한 내면이 평소 모습에서 드러남", "상대가 불편해하지 않도록 말투와 행동을 조심하고 자신의 편의 때문에 다른 사람이 곤란해지지 않는지를 살피며, 이러한 세심한 배려가 특별한 때가 아니라 평범한 일상 속에서 자연스럽게 묻어나는 학생임", "모르는 것이나 어려운 점을 감추지 않고 솔직하게 말하며 필요할 때 도움을 청할 줄 아는 진솔한 태도를 지니고 있고, 받은 도움에는 진심으로 고마움을 전하는 꾸밈없는 모습이 주변 사람에게 호감을 줌", "맡은 일에 정성을 다하고 결과가 좋고 나쁨에만 매이지 않으며 그 과정에서 배우고 느낀 점을 소중히 여기는 건강한 가치관을 지니고 있어, 남과 비교하기보다 자신의 걸음을 충실히 이어 가는 모습이 돋보임"], "중": ["주변 사람에게 예의를 갖추어 인사하고 바른 말씨를 쓰려 노력하며, 웃어른과 친구를 존중하는 태도가 생활에서 엿보임", "하루의 일과를 스스로 확인하고 해야 할 일을 차례대로 해 나가며, 평소의 학교생활에 성실하게 임하는 모습이 확인됨", "친구의 말을 끝까지 듣고 상대의 마음을 이해하려 노력하며, 가까운 친구들과 원만한 관계를 이어 가는 모습을 보임", "교사의 조언을 귀담아듣고 고칠 점을 생각해 보며, 생활 습관을 하나씩 바르게 다듬으려 노력하는 태도가 엿보임", "차분한 태도로 자신의 할 일을 챙기고 주변 상황을 살펴 행동하며, 안정된 모습으로 학교생활을 성실하게 이어 감", "시간 약속을 지키려 노력하고 필요한 준비를 스스로 챙기며, 규칙적인 생활을 이어 가려는 성실한 자세가 확인됨", "친구들과 편안하게 어울리면서 상대의 기분을 살펴 말하려 노력하며, 함께 지내는 사람을 배려하는 마음이 엿보임", "자신의 자리와 물건을 스스로 정리하고 필요한 것을 미리 챙기며, 단정한 생활 습관을 지켜 가려는 모습이 확인됨", "실수한 일은 솔직하게 인정하고 바로잡을 방법을 스스로 생각하며, 자신의 행동에 책임을 지려는 진솔한 태도를 지님", "어려운 일이 있을 때 주변에 도움을 청하고 받은 도움에 고마움을 표현하며, 사람을 대하는 순수한 마음이 엿보임", "자신의 감정을 차분히 살피고 알맞은 말로 표현하려 노력하며, 친구와의 생각 차이를 대화로 풀어 가는 모습을 보임", "곤란해하는 친구를 보면 괜찮은지 물어보고 자신이 도울 수 있는 일을 찾아 거들며, 따뜻한 마음을 행동으로 옮김", "작은 약속도 기억하여 지키려 노력하고 말과 행동을 스스로 돌아보며, 주변 사람에게 믿음을 주는 성실한 성품을 지님", "힘들게 느껴지는 일도 할 수 있는 부분부터 시작하고 자신의 속도에 맞추어 이어 가며, 끝까지 해 보려는 자세를 보임", "친구의 좋은 점을 찾아 칭찬하고 배울 점은 자신의 생활에 적용해 보며, 스스로를 가꾸려 노력하는 모습이 확인됨"]}};
+function $(id){return document.getElementById(id);}
+function E(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function clean(t){return String(t==null?"":t).replace(/\s+/g," ").trim().replace(/\.+$/,"");}
+function bytes(t){return dCalcBytes(t);}
+function sents(t){return String(t).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(function(x){return x.trim();});}
+function grams(s){s=String(s).replace(/[^가-힣a-zA-Z0-9]/g,"");var g={};for(var i=0;i<s.length-1;i++)g[s.substr(i,2)]=1;return g;}
+function sim(a,b){var A=grams(a),B=grams(b),n=0,na=0,nb=0,k;for(k in A){na++;if(B[k])n++;}for(k in B)nb++;return na&&nb?n/Math.min(na,nb):0;}
+
+/* ── 문구 목록 (고친 묶음만 저장) ── */
+function custom(){try{return JSON.parse(localStorage.getItem(LS))||{};}catch(e){return {};}}
+function list(tab,g){var c=custom();return (c[tab]&&Array.isArray(c[tab][g])?c[tab][g]:(DEF[tab]&&DEF[tab][g])||[]).slice();}
+function setList(tab,g,a){var c=custom();c[tab]=c[tab]||{};if(a)c[tab][g]=a;else delete c[tab][g];if(!Object.keys(c[tab]).length)delete c[tab];if(Object.keys(c).length)localStorage.setItem(LS,JSON.stringify(c));else localStorage.removeItem(LS);}
+function isCustom(tab,g){var c=custom();return !!(c[tab]&&c[tab][g]);}
+
+/* ── 학생 등급 ── */
+function of(s,tab){return (s&&s.dGrade&&s.dGrade[tab])||null;}
+function put(s,tab,v){s.dGrade=s.dGrade||{};if(v)s.dGrade[tab]=v;else delete s.dGrade[tab];}
+function stus(){return dStudents.slice(0,dCount);}
+function isOut(s){return !!(s&&(s.transfer||(s.tags||[]).some(function(t){return /전출|작성\s*제외/.test(t);})));}
+function isLock(s,tab){var x=s.results&&s.results[tab],c=s.chkLock&&s.chkLock[tab];return !!(x&&((s.finalT&&s.finalT[tab]===x)||(c&&String(c.text).trim()===String(x).trim())));}
+function usage(tab,skip){var u={};stus().forEach(function(s){if(s===skip||isOut(s))return;var o=of(s,tab);if(o&&o.p)u[o.p]=(u[o.p]||0)+1;});return u;}
+/* 반에서 덜 쓴 문구부터 (같으면 무작위) */
+function pick(tab,g,s,not){var a=list(tab,g).filter(function(t){return t!==not;}),u=usage(tab,s);if(!a.length)return not||"";
+  var m=Math.min.apply(null,a.map(function(t){return u[t]||0;}));a=a.filter(function(t){return (u[t]||0)===m;});return a[Math.floor(Math.random()*a.length)];}
+function setGrade(i,tab,g){var s=dStudents[i];if(!s)return;var o=of(s,tab);
+  put(s,tab,o&&o.g===g?null:PG.indexOf(g)>=0?{g:g,p:pick(tab,g,s,"")}:{g:g});dSaveStudents();paint();}
+function reroll(i,tab){var s=dStudents[i],o=of(s,tab);if(!o||!GC[o.g]||o.g==="하")return;put(s,tab,{g:o.g,p:pick(tab,o.g,s,o.p)});dSaveStudents();paint();}
+
+/* ── 작성 화면 카드 ── */
+var LB="font-size:11px;color:#6b7280;",SB="padding:5px 10px;border:1px solid #e5e7eb;border-radius:7px;background:white;color:#374151;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;";
+function gBtn(g,on,attr){return '<button type="button" class="grade-btn" '+attr+' data-g="'+g+'" style="font-size:12px;padding:4px 10px;border:1.5px solid '+(on?GC[g]+" !important":"#e5e7eb")+";background:"+(on?GC[g]+" !important":"white")+";color:"+(on?"white !important":"#6b7280")+";font-weight:"+(on?700:400)+';">'+g+"</button>";}
+var tm=0;function later(){clearTimeout(tm);tm=setTimeout(function(){tm=0;dSaveStudents();},400);}
+function note(){
+  var el=$("d-gr-note");if(!el)return;var o=of(dStudents[dSelStu],dActiveTab),p=clean(o&&o.p);
+  if(!p){el.innerHTML='<span style="color:#d97706;">문구가 비어 있어요. 이대로 생성하면 AI가 마무리 문장을 써요.</span>';return;}
+  var dup=stus().map(function(s,i){return i!==dSelStu&&!isOut(s)&&clean((of(s,dActiveTab)||{}).p)===p?(i+1)+"번 "+(s.name||""):"";}).filter(Boolean);
+  el.innerHTML="글 맨 끝에 이 문장이 그대로 붙어요 · "+p.length+"자 "+bytes(p+".")+"B"+(dup.length?'<br><span style="color:#d97706;font-weight:700;">같은 문구를 쓰는 학생: '+E(dup.join(", "))+"</span>":"");
+}
+function card(){
+  var c=$("d-gr-card");
+  if(!c){var ev=$("d-ev-section");if(!ev)return;
+    c=document.createElement("div");c.id="d-gr-card";c.style.cssText="background:white;border-radius:9px;border:1px solid #e5e7eb;padding:12px 14px;";
+    c.onclick=function(e){var b=e.target.closest("button");if(!b)return;var a=b.getAttribute("data-a");
+      if(a==="g")setGrade(dSelStu,dActiveTab,b.getAttribute("data-g"));
+      else if(a==="re")reroll(dSelStu,dActiveTab);
+      else if(a==="pick")openList(dActiveTab,(of(dStudents[dSelStu],dActiveTab)||{}).g,true);
+      else if(a==="board")openBoard(dActiveTab);};
+    c.oninput=function(e){if(e.target.id!=="d-gr-ta")return;var o=of(dStudents[dSelStu],dActiveTab);if(!o)return;o.p=clean(e.target.value);o.e=1;note();later();};
+    ev.parentNode.insertBefore(c,ev);}
+  var o=of(dStudents[dSelStu],dActiveTab),g=o&&o.g;
+  c.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;"><div style="font-size:12px;font-weight:700;color:#111;">'+TN[dActiveTab]+' 등급 <span style="color:#9ca3af;font-weight:400;">(다시 누르면 해제)</span></div>'
+    +'<button type="button" data-a="board" style="'+SB+'">🎚️ 반 전체 등급 매기기</button></div>'
+    +'<div style="display:flex;align-items:center;gap:6px;"><span style="'+LB+'min-width:34px;flex-shrink:0;">등급</span><div id="d-gr-btns" style="display:flex;gap:4px;flex-wrap:wrap;">'+GS.map(function(x){return gBtn(x,x===g,'data-a="g"');}).join("")+"</div></div>"
+    +(g&&g!=="하"?'<textarea id="d-gr-ta" class="ta" rows="3" aria-label="'+g+' 문구" placeholder="문구를 직접 쓰거나 목록에서 골라 주세요." style="margin-top:9px;box-sizing:border-box;resize:vertical;font-family:inherit;"></textarea>'
+        +'<div id="d-gr-note" style="font-size:11px;line-height:1.6;color:#6b7280;margin-top:3px;"></div>'
+        +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;"><button type="button" data-a="re" style="'+SB+'">🎲 다른 문구</button><button type="button" data-a="pick" style="'+SB+'">목록에서 고르기</button></div>'
+      :'<div style="font-size:11px;line-height:1.6;color:#9ca3af;margin-top:8px;">'+(g==="하"?"정해진 문구 없이 한 일 위주로 담백하게 써요.":"등급을 고르지 않으면 AI가 마무리 문장까지 써요.")+"</div>");
+  if($("d-gr-ta")){$("d-gr-ta").value=o.p||"";note();}
+}
+var _in=window.dRenderInputCol;
+window.dRenderInputCol=function(){var r=_in.apply(this,arguments);try{card();}catch(e){}return r;};
+function paint(){try{card();}catch(e){}if($("d-gr-board"))drawBoard();if($("d-gr-modal"))drawList();}
+
+/* ── 창 틀 (교과 '참여도 및 태도 선택' 창과 같은 모양) ── */
+function modal(id,w){var m=document.createElement("div");m.id=id;m.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:14px;z-index:"+(id==="d-gr-modal"?7600:7500)+";";
+  m.innerHTML='<div style="background:white;border-radius:16px;width:100%;max-width:'+w+'px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 24px 80px rgba(0,0,0,.2);"></div>';(($("d-personality-section-label")||document.body).closest("#app-damin")||document.body).appendChild(m);return m;}
+document.addEventListener("keydown",function(e){if(e.key!=="Escape")return;var m=$("d-gr-modal")||$("d-gr-board");if(m)m.remove();});
+function tabBar(keys,cur,name,label){return '<div style="display:flex;border-bottom:1px solid #e5e7eb;flex-shrink:0;padding:0 14px;">'+keys.map(function(k){var on=k===cur;return '<button type="button" data-'+name+'="'+k+'" style="padding:9px 13px;font-size:12px;font-weight:'+(on?700:600)+";border:none;background:none;cursor:pointer;border-bottom:2px solid "+(on?"#2563eb":"transparent")+";color:"+(on?"#2563eb":"#6b7280")+';">'+label(k)+"</button>";}).join("")+"</div>";}
+function head(t,sub,right){return '<div style="padding:14px 18px;border-bottom:1px solid #e5e7eb;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-shrink:0;"><div><span style="font-size:14px;font-weight:700;">'+t+'</span><span style="margin-left:8px;font-size:12px;color:#6b7280;">'+sub+'</span></div><div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">'+right+"</div></div>";}
+var DONE='<button type="button" data-a="x" style="padding:5px 12px;border:none;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;background:#2563eb;color:white;">✓ 완료</button>',GH="padding:5px 12px;border:1px solid #e5e7eb;border-radius:7px;font-size:11px;cursor:pointer;background:white;color:#6b7280;";
+
+/* ── 문구 목록 창: 고르기 + 고치기·추가·삭제·기본값 ── */
+var L={tab:"자율",g:"최상",sel:false,edit:-1};
+function openList(tab,g,sel){L={tab:tab,g:PG.indexOf(g)>=0?g:"최상",sel:sel,edit:-1};
+  if(!$("d-gr-modal")){var m=modal("d-gr-modal",620);m.onclick=onList;}drawList();}
+function drawList(){
+  var box=$("d-gr-modal").firstChild,old=$("d-gr-lb"),sc=old?old.scrollTop:0,a=list(L.tab,L.g),s=dStudents[dSelStu],o=L.sel&&of(s,L.tab),u=usage(L.tab,null);
+  var item=function(t,i){var on=!!(o&&o.g===L.g&&o.p===t);
+    if(L.edit===i)return '<div style="padding:10px 12px;border-radius:8px;margin-bottom:6px;background:#f8fafc;border:1.5px solid #2563eb;"><textarea id="d-gr-ed" class="ta" rows="4" style="box-sizing:border-box;font-family:inherit;resize:vertical;">'+E(t)+'</textarea><div style="display:flex;gap:6px;justify-content:flex-end;margin-top:6px;"><button type="button" data-a="ec" style="'+GH+'">취소</button><button type="button" data-a="es" style="padding:5px 12px;border:none;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer;background:#2563eb;color:white;">저장</button></div></div>';
+    return '<div data-i="'+i+'" style="display:flex;align-items:flex-start;gap:10px;padding:10px 12px;'+(L.sel?"cursor:pointer;":"")+"border-radius:8px;margin-bottom:6px;background:"+(on?"#eff6ff":"#f8fafc")+";border:1.5px solid "+(on?"#2563eb":"#e5e7eb")+';">'
+      +(L.sel?'<div style="width:17px;height:17px;border-radius:4px;flex-shrink:0;margin-top:1px;box-sizing:border-box;border:'+(on?"none":"1.5px solid #d1d5db")+";background:"+(on?GC[L.g]:"white")+';display:flex;align-items:center;justify-content:center;">'+(on?'<span style="color:white;font-size:10px;font-weight:700">✓</span>':"")+"</div>":'<span style="flex-shrink:0;min-width:17px;font-size:11px;line-height:19px;color:#9ca3af;">'+(i+1)+"</span>")
+      +'<div style="flex:1;font-size:12px;color:#1f2937;line-height:1.6;">'+E(t)+(u[t]?' <span style="color:'+(u[t]>1?"#d97706":"#6b7280")+';font-weight:700;white-space:nowrap;">· '+u[t]+"명 사용 중</span>":"")+"</div>"
+      +'<div style="display:flex;gap:2px;flex-shrink:0;"><button type="button" data-a="e" style="border:none;background:none;color:#6b7280;font-size:11px;cursor:pointer;padding:3px 5px;">수정</button><button type="button" data-a="d" style="border:none;background:none;color:#dc2626;font-size:11px;cursor:pointer;padding:3px 5px;">삭제</button></div></div>';};
+  box.innerHTML=head(TN[L.tab]+" 문구",L.sel?E((dSelStu+1)+"번 "+((s&&s.name)||""))+" · 누르면 이 문구로 정해져요":"고치면 다음 배정부터 쓰여요",(isCustom(L.tab,L.g)?'<button type="button" data-a="def" style="'+GH+'">↩ '+L.g+" 기본값으로</button>":"")+DONE)
+    +tabBar(PG,L.g,"g",function(g){return g+" "+list(L.tab,g).length;})
+    +'<div id="d-gr-lb" style="flex:1;overflow-y:auto;padding:12px 16px;">'+a.map(item).join("")
+    +(L.edit===a.length?item("",a.length):'<button type="button" data-a="add" style="width:100%;padding:9px;border:1.5px dashed #2563eb;border-radius:7px;background:#eff6ff;color:#2563eb;font-size:12px;font-weight:700;cursor:pointer;">+ '+L.g+" 문구 추가</button>")+"</div>";
+  $("d-gr-lb").scrollTop=sc;if($("d-gr-ed"))$("d-gr-ed").focus();
+}
+function onList(e){
+  var m=$("d-gr-modal");if(e.target===m){if(!$("d-gr-ed"))m.remove();return;}
+  var t=e.target.closest("[data-g]");if(t){L.g=t.getAttribute("data-g");L.edit=-1;$("d-gr-lb").scrollTop=0;drawList();return;}
+  var b=e.target.closest("[data-a]"),row=e.target.closest("[data-i]"),i=row?Number(row.getAttribute("data-i")):-1,k=b&&b.getAttribute("data-a"),a=list(L.tab,L.g);
+  if(k==="x")m.remove();
+  else if(k==="e"){L.edit=i;drawList();}
+  else if(k==="add"){L.edit=a.length;drawList();var lb=$("d-gr-lb");lb.scrollTop=lb.scrollHeight;}
+  else if(k==="ec"){L.edit=-1;drawList();}
+  else if(k==="es"){
+    var v=clean($("d-gr-ed").value),was=a[L.edit];if(!v){alert("문구를 써 주세요.");return;}
+    if(a.some(function(x,j){return x===v&&j!==L.edit;})){alert("같은 문구가 이미 있어요.");return;}
+    a[L.edit]=v;setList(L.tab,L.g,a);
+    if(was)dStudents.forEach(function(s){var o=of(s,L.tab);if(o&&o.g===L.g&&o.p===was)o.p=v;});   /* 그 문구를 쓰던 학생도 새 문구로 */
+    dSaveStudents();L.edit=-1;paint();
+  }
+  else if(k==="d"){var n=usage(L.tab,null)[a[i]]||0;if(!confirm("이 문구를 목록에서 지울까요?"+(n?"\n지금 쓰는 학생 "+n+"명의 문구는 그대로 남아요.":"")))return;a.splice(i,1);setList(L.tab,L.g,a);L.edit=-1;drawList();}
+  else if(k==="def"){if(!confirm(TN[L.tab]+" "+L.g+" 문구를 처음 목록으로 되돌릴까요?\n직접 고치거나 추가한 문구는 목록에서 사라져요. (학생에게 이미 정한 문구는 그대로)"))return;setList(L.tab,L.g,null);L.edit=-1;drawList();}
+  else if(L.sel&&i>=0&&!k&&a[i]){put(dStudents[dSelStu],L.tab,{g:L.g,p:a[i]});dSaveStudents();paint();}
+}
+
+/* ── 반 전체 등급 보드 ── */
+var B="자율";
+function openBoard(tab){B=tab;if(!$("d-gr-board")){var m=modal("d-gr-board",860);m.onclick=onBoard;}drawBoard();}
+function drawBoard(){
+  var box=$("d-gr-board").firstChild,old=$("d-gr-bb"),sc=old?old.scrollTop:0,n={},u=usage(B,null),non=0;
+  var rows=stus().map(function(s,i){
+    if(!String(s.name||"").trim())return "";
+    var nm='<span style="flex:0 0 104px;font-size:12px;color:#111;word-break:keep-all;"><span style="font-size:10px;color:#9ca3af;margin-right:5px;">'+String(i+1).padStart(2,"0")+"</span>"+E(s.name)+"</span>";
+    if(isOut(s))return '<div style="display:flex;align-items:center;gap:8px;padding:7px 4px;border-bottom:1px solid #f5f5f5;opacity:.5;">'+nm+'<span style="font-size:11px;color:#9ca3af;">전출·작성 제외</span></div>';
+    var o=of(s,B),g=o&&o.g;if(g)n[g]=(n[g]||0)+1;else non++;
+    return '<div data-i="'+i+'" style="display:flex;align-items:center;gap:8px;padding:5px 4px;border-bottom:1px solid #f5f5f5;">'+nm
+      +'<span style="display:flex;gap:4px;flex-shrink:0;">'+GS.map(function(x){return gBtn(x,x===g,'data-a="g"').replace('style="','style="min-width:42px;min-height:30px;');}).join("")+"</span>"
+      +'<span title="'+E(o&&o.p||"")+'" style="flex:1;min-width:0;font-size:11px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+(o&&o.p?(u[o.p]>1?'<b style="color:#d97706;">겹침 </b>':"")+E(o.p):g==="하"?"문구 없이 담백하게":"")+"</span>"
+      +(o&&o.p?'<button type="button" data-a="re" title="다른 문구로 바꾸기" style="border:none;background:none;font-size:13px;cursor:pointer;min-width:30px;min-height:30px;padding:0;flex-shrink:0;">🎲</button>':"")+"</div>";
+  }).join("");
+  box.innerHTML=head("🎚️ "+E(dClassName)+" 등급 매기기",GS.map(function(g){return '<b style="color:'+GC[g]+' !important;">'+g+" "+(n[g]||0)+"</b>";}).join(" · ")+" · 미정 "+non,'<button type="button" data-a="deal" style="'+GH+'">🎲 문구 다시 나누기</button>'+DONE)
+    +tabBar(TABS,B,"t",function(t){return TN[t];})
+    +'<div id="d-gr-bb" style="flex:1;overflow-y:auto;padding:8px 16px 14px;">'+(rows||'<div style="padding:30px 0;text-align:center;font-size:12px;color:#9ca3af;">학생 이름을 먼저 넣어 주세요.</div>')+"</div>";
+  $("d-gr-bb").scrollTop=sc;
+}
+function onBoard(e){
+  var m=$("d-gr-board");if(e.target===m){m.remove();return;}
+  var t=e.target.closest("[data-t]");if(t){B=t.getAttribute("data-t");drawBoard();return;}
+  var b=e.target.closest("[data-a]"),row=e.target.closest("[data-i]"),i=row?Number(row.getAttribute("data-i")):-1,k=b&&b.getAttribute("data-a");
+  if(k==="x")m.remove();else if(k==="g")setGrade(i,B,b.getAttribute("data-g"));else if(k==="re")reroll(i,B);else if(k==="deal")deal(B);
+}
+/* 다시 나누기: 확정한 학생·직접 고친 문구는 그대로 */
+function deal(tab){
+  var t=stus().filter(function(s){var o=of(s,tab);return o&&o.g!=="하"&&!o.e&&!isOut(s)&&!isLock(s,tab);});
+  if(!t.length){alert("다시 나눌 학생이 없어요.");return;}
+  if(!confirm(TN[tab]+" 최상·상·중 "+t.length+"명에게 문구를 하나씩 다시 나눌까요?\n(직접 고친 문구와 확정한 학생은 그대로 · 이미 만든 글은 다시 생성해야 바뀌어요)"))return;
+  t.forEach(function(s){of(s,tab).p="";});
+  for(var j=t.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1)),x=t[j];t[j]=t[r];t[r]=x;}
+  t.forEach(function(s){var o=of(s,tab);o.p=pick(tab,o.g,s,"");});
+  dSaveStudents();paint();
+}
+
+/* ── 설정 탭 카드 ── */
+(function(){var v=$("d-view-settings"),y=v&&v.querySelectorAll(".stat-card")[1];if(!y)return;
+  var c=document.createElement("div");c.className="stat-card";c.id="d-gr-set";
+  c.innerHTML='<div style="font-size:13px;font-weight:700;color:#111;margin-bottom:6px;">🎚️ 등급 문구</div><div style="font-size:12px;color:#6b7280;line-height:1.6;margin-bottom:12px;">최상·상·중 학생 글의 마지막 문장으로 붙는 문구예요. 고치기·추가·삭제할 수 있어요.</div><div style="display:flex;gap:8px;flex-wrap:wrap;">'
+    +TABS.map(function(t){return '<button type="button" data-t="'+t+'" style="padding:8px 16px;border:1px solid #e5e7eb;background:white;color:#374151;border-radius:7px;font-size:12px;cursor:pointer;">'+TN[t]+" 문구</button>";}).join("")+"</div>";
+  c.onclick=function(e){var b=e.target.closest("[data-t]");if(b)openList(b.getAttribute("data-t"),"최상",false);};
+  y.parentNode.insertBefore(c,y.nextSibling);})();
+
+/* ══ 생성 ══ */
+var NOEND="인성·태도를 종합하는 마무리 문장과 '기대됨'·전망·다짐 문장은 쓰지 말 것 (교사가 마지막 문장을 따로 붙임). 마지막은 활동에서 한 구체 행동 문장으로 끝낼 것",
+    PLAIN="담백한 말투로 쓸 것: '탁월함·뛰어남·돋보임·인상적임' 같은 강한 평가어 없이, 한 일과 참여한 모습을 사실 위주로 차분하게 씀 ('~에 참여함', '~하려 노력함'). 마지막 문장도 과한 칭찬 없이 짧게. 부족함을 지적하는 말은 쓰지 않음";
+var FUT=/기대(됨|가 됨|함)|발전시킬|성장할|것으로 보임|잠재력이/;
+var CUR=null,ACT=null;
+/* 마지막 전망 문장 떼기 (남는 분량이 min 이상일 때만) */
+function dropFut(t,min){var a=sents(t);while(a.length>2&&FUT.test(a[a.length-1])&&bytes(a.slice(0,-1).join(" "))>=min)a.pop();return a.join(" ");}
+window._dGrade={
+  /* 생성 버튼을 누른 순간의 학생·항목·문구를 고정 */
+  begin:function(s,tab){var o=of(s,tab);CUR=o&&GC[o.g]?{g:o.g,p:o.g==="하"?"":clean(o.p),tab:tab,goal:dByteGoals[tab]||dDefaultByteGoal(tab)}:null;if(CUR&&!CUR.p&&CUR.g!=="하")CUR=null;return CUR;},
+  /* 모든 보정이 끝난 글 맨 끝에 문구를 원문 그대로 */
+  end:function(text,c){
+    if(!c||!c.p||!text)return text;
+    var P=c.p+".",t=dropFut(String(text),c.goal*0.86-bytes(" "+P)),a=sents(t);
+    var b=a.filter(function(x){return sim(x.replace(/\*\*/g,""),c.p)<0.7;});if(!b.length)b=a;      /* AI가 같은 뜻 문장을 이미 썼으면 뺌 */
+    t=b.join(" ").trim();if(t&&!/[.]$/.test(t))t+=".";
+    return t+" "+P;
+  },
+  /* 4o 심화 생성에 붙는 마무리 규칙을 등급에 맞게 */
+  style:function(st){return ACT?fit(st,ACT):st;},
+  pick:pick,list:list,of:of,set:setGrade,out:isOut,lock:isLock,paint:paint
+};
+function fit(st,c){
+  if(c.p)return st.replace(/- 마지막 문장은 교사가 지켜본[^\n]*/,"- "+NOEND);
+  return st.replace(/ \(예: '~하는 모습이 인상적임\.'[^\n]*/,"")+"- "+PLAIN+"\n";
+}
+/* 4o-mini 모듈의 훅(_dRule)을 등급이 있는 학생에게만 바꿔 끼움 */
+var R=window._dRule;
+if(R&&R.snap){var _snap=R.snap;R.snap=function(){
+  var o=_snap.apply(this,arguments),c=ACT;if(!c)return o;
+  var bw=o.write,ba=o.after;o.grade=c;
+  o.write=function(sys,tab){
+    if(c.p)sys=sys.replace(/\n(?:\d+\. )?마지막 한 문장:[^\n]*/g,"");
+    sys=fit(bw.call(this,sys,tab),c);
+    var k=sys.lastIndexOf("## 출력"),add="## ⛔ 등급 규칙 (다른 마무리 규칙·마무리 후보보다 우선)\n- "+(c.p?NOEND:PLAIN)+"\n\n";
+    return k>=0?sys.slice(0,k)+add+sys.slice(k):sys+"\n"+add;
+  };
+  o.after=async function(out,tab,mn,mx,ask){
+    var ask2=function(m,op){
+      var s=m[0].content;
+      if(c.p&&s.indexOf("마지막 문장만 바꿉니다")>=0)return Promise.reject(new Error("등급 문구로 대신함"));
+      s=c.p?s.replace("마지막 문장은 교사가 본 인성·태도 평가",NOEND):s.replace("마지막 문장은 교사가 본 인성·태도 평가","마지막 문장은 과한 칭찬 없는 태도 한 문장")+" "+PLAIN+".";
+      return ask([{role:"system",content:s}].concat(m.slice(1)),op);};
+    if(c.p){
+      out=dropFut(out,0);
+      if(tab!=="행발"&&typeof window._miniLastFix==="function")try{   /* 마지막 기대 문장 고치기는 건너뛰고 나머지 낱말 정리만 */
+        out=await window._miniLastFix(function(m,op){return /마지막 문장을 검토/.test(m[0].content)?Promise.resolve({choices:[{message:{content:'{"적절":true}'}}]}):ask(m,op);},out,{what:tab+"활동 특기사항"});}catch(e){}
+    }
+    out=await ba.call(this,out,tab,mn,mx,ask2);
+    if(c.p){
+      out=dropFut(out,0);
+      if(bytes(out)<mn*0.95)try{                                       /* 전망 문장을 떼어 모자라면 활동 문장으로 한 번 보충 */
+        var mat=this.items().map(function(x){return x.name+": "+String(x.text).slice(0,2500);}).join("\n");
+        if(mat){var d=await ask([{role:"system",content:"생활기록부 문단에 이어질 문장 1~2개만 씁니다. [자료]에서 [지금 글]에 아직 없는 구체 행동을 골라 "+Math.round(mn-bytes(out))+"~"+Math.round(mx-bytes(out))+"바이트(한글 1자=3바이트)로. 자료에 없는 사실 금지, 주어 생략, ~함·~임·~됨, 과거형 금지. "+NOEND+". 이어질 문장만 출력."},{role:"user",content:"[지금 글]\n"+out+"\n\n[자료]\n"+mat}],{temperature:0.3});
+          var v=String(d.choices[0].message.content||"").trim().replace(/\s+/g," ");if(v&&!FUT.test(v)&&bytes(out+" "+v)<=mx&&!sents(v).some(function(x){return sents(out).some(function(y){return sim(x,y)>=0.6;});}))out+=" "+v;}
+      }catch(e){}
+    }
+    return out;
+  };
+  return o;};}
+/* 맨 바깥: 이 생성 요청에만 목표 바이트(문구만큼 뺌)와 등급 규칙을 넣음 */
+var _f=window.fetch;
+window.fetch=function(url,opt){
+  var c=CUR;
+  if(c&&String(url).indexOf("api.openai.com")>=0&&opt&&typeof opt.body==="string"&&opt.body.indexOf("담임교사로서 학생의 '")>=0){
+    CUR=null;
+    try{
+      var y=JSON.parse(opt.body),s=y.messages[0],u=y.messages[1];
+      if(typeof u.content==="string"&&/글자수 기준:/.test(u.content)){
+        if(c.p){var n=Math.max(250,c.goal-bytes(" "+c.p+"."));
+          u.content=u.content.replace(/(글자수 기준:\s*)\d+/,"$1"+n);
+          s.content=s.content.split(c.goal+"바이트").join(n+"바이트");}
+        u.content+="\n[등급 규칙 — 다른 마무리 규칙보다 우선] "+(c.p?NOEND:PLAIN);
+        opt=Object.assign({},opt,{body:JSON.stringify(y)});
+      }
+    }catch(e){}
+    ACT=c;try{return _f.apply(this,[url,opt].concat(Array.prototype.slice.call(arguments,2)));}finally{ACT=null;}
+  }
+  return _f.apply(this,arguments);
+};
+try{if(window._daminInited)card();}catch(e){}
+})();
+</script>
+<!-- ══ [담임 등급 그룹 일괄생성] (추가 모듈 · 2026-12-23 아듬샘 "교과랑 같은 시스템으로") [교과 등급 그룹 일괄생성] 보드를 그대로 옮김: 담임 일괄생성 모드에서 '미정 + 최상 상 중 하' 칸.
+     등급·문구 저장과 배정은 [담임 등급 문구], 생성은 [담임 일괄 생성]을 그대로 씀. 등급은 지금 항목(자율·진로·행발) 기준 ══ -->
+<style>
+#d-gg-board{container-type:inline-size;flex-shrink:0;}
+#d-gg-board span{word-break:keep-all;}
+@container (max-width: 900px){
+  #d-gg-board div[style*="grid-template-columns"]{grid-template-columns:repeat(4,minmax(0,1fr)) !important;}
+  #d-gg-board div[style*="grid-template-columns"] > div:first-child{grid-column:1 / -1;flex-direction:row !important;flex-wrap:wrap;align-items:flex-start;min-height:0 !important;max-height:260px !important;}
+  #d-gg-board div[style*="grid-template-columns"] > div:first-child > div:first-child{flex:0 0 100%;}
+  #d-gg-board div[style*="grid-template-columns"] > div:first-child > div:not(:first-child){flex:0 0 190px;}
+  #d-gg-board div[style*="grid-template-columns"] > div:not(:first-child) span[style*="text-overflow"]{white-space:normal !important;overflow:visible !important;word-break:keep-all;line-height:1.3;}
+  #d-gg-board div[style*="grid-template-columns"] > div:not(:first-child) > div > div{padding:5px 4px !important;gap:2px !important;}
+}
+</style>
+<script>
+(function(){
+  var D=window._dGrade,K=window._dBulk;if(!D||!K)return;
+  var G=[["최상","#3b5bdb","#eef2ff"],["상","#0891b2","#ecfeff"],["중","#16a34a","#f0fdf4"],["하","#d97706","#fffbeb"]],PG=["최상","상","중"];
+  var sig="";
+  function $(id){return document.getElementById(id);}
+  function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+  function stus(){return dStudents.slice(0,dCount).map(function(s,i){return {i:i,s:s};}).filter(function(o){return o.s&&String(o.s.name||"").trim()&&!D.out(o.s);});}
+  function gr(s){return D.of(s,dActiveTab)||{};}
+  function tn(){return dActiveTab==="행발"?"행동발달":dActiveTab+"활동";}
+  function group(label){return stus().filter(function(o){return gr(o.s).g===label;});}
+  window._dggSet=function(i,label){
+    if(K.running())return;var g=gr(dStudents[i]).g;
+    if(label?g!==label:g)D.set(i,dActiveTab,label||g);   /* 같은 등급을 다시 넘기면 해제 */
+    draw();
+  };
+  window._dggRun=function(label){var l=group(label).map(function(o){return o.i;});if(l.length)K.run(l);};
+  /* 누를 때마다 그 등급 학생에게 문구를 하나씩 새로 (확정한 학생·직접 고친 문구는 그대로) */
+  window._dggDeal=function(label){
+    if(K.running())return;
+    var tab=dActiveTab,all=group(label),lock=all.filter(function(o){return D.lock(o.s,tab);}).length;
+    var tg=all.filter(function(o){return !D.lock(o.s,tab)&&!gr(o.s).e;}),mine=all.length-lock-tg.length;
+    var kept=(lock?"\n· 확정한 학생 "+lock+"명은 그대로 둬요":"")+(mine?"\n· 문구를 직접 고친 학생 "+mine+"명은 그대로 둬요":"");
+    if(!tg.length){alert(tn()+" "+label+" 학생 중 문구를 나눌 학생이 없어요."+kept);return;}
+    if(!confirm(tn()+" "+label+" "+tg.length+"명에게 문구를 한 명에 하나씩 다시 나눌까요?\n· 이미 만든 글은 그대로예요 → 다시 생성하면 새 문구로 써져요"+kept))return;
+    tg.forEach(function(o){gr(o.s).p="";});
+    for(var j=tg.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1)),t=tg[j];tg[j]=tg[r];tg[r]=t;}
+    tg.forEach(function(o){gr(o.s).p=D.pick(tab,label,o.s,"");});
+    dSaveStudents();D.paint();draw();
+    var u={},dup=0;all.forEach(function(o){var p=gr(o.s).p;if(p){if(u[p])dup++;u[p]=1;}});
+    alert("🎲 다시 나눴어요. (누를 때마다 새로 섞여요)\n"+label+" "+tg.length+"명 / 문구 "+D.list(tab,label).length+"개 — 겹침 "+dup);
+  };
+  function draw(){
+    var box=$("d-gg-board");if(!box)return;
+    var on=K.on();box.style.display=on?"block":"none";if(!on)return;
+    var all=stus(),run=K.running(),tab=dActiveTab;
+    function done(o){return !!String((o.s.results||{})[tab]||"").trim();}
+    var s2=JSON.stringify([tab,dClassName,run,all.map(function(o){var g=gr(o.s);return [o.i,o.s.name,g.g,g.p,done(o)];})]);
+    if(s2===sig)return;sig=s2;
+    var old=box.querySelectorAll('div[style*="overflow-y"]'),sc=[].map.call(old,function(x){return x.scrollTop;});
+    function chip(o,unassigned){var nm=esc((o.i+1)+". "+o.s.name),p=String(gr(o.s).p||"");
+      if(unassigned)return '<div style="background:white;border:1px solid #e5e7eb;border-radius:7px;padding:6px;display:flex;flex-direction:column;gap:5px;"><span style="display:flex;align-items:center;gap:4px;"><span style="font-size:12px;flex:1;">'+nm+'</span></span><span style="display:flex;gap:3px;">'+
+        G.map(function(g){return '<button '+(run?'disabled ':'')+'onclick="_dggSet('+o.i+',\''+g[0]+'\')" style="flex:1;min-height:30px;font-size:10px;font-weight:700;border-radius:5px;border:1px solid '+g[1]+';color:'+g[1]+';background:white;cursor:pointer;padding:0;">'+g[0]+'</button>';}).join("")+'</span></div>';
+      return '<div'+(p?' title="'+esc(p.length>70?p.slice(0,70)+"…":p)+'"':'')+' style="background:white;border:1px solid #e5e7eb;border-radius:7px;padding:5px 6px;display:flex;align-items:center;gap:4px;font-size:12px;min-height:34px;"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">'+nm+'</span>'+(done(o)?'<span title="생성 완료" style="color:#16a34a;font-weight:700;">✓</span>':'')+
+        '<button '+(run?'disabled ':'')+'onclick="_dggSet('+o.i+',\'\')" title="미정으로" style="border:none;background:none;color:#9ca3af;cursor:pointer;font-size:13px;min-width:24px;min-height:28px;padding:0;">✕</button></div>';}
+    var un=all.filter(function(o){return G.every(function(g){return g[0]!==gr(o.s).g;});});
+    box.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;"><b style="font-size:13px;">🎚️ 등급 그룹 · '+esc(dClassName)+' '+tn()+'</b>'+(run?'<span style="font-size:11px;color:#d97706;font-weight:700;">⏳ 생성 중… 끝나면 다음 그룹을 눌러 주세요</span>':'')+
+      '<span style="display:flex;flex-wrap:wrap;gap:6px;">'+PG.map(function(g){return '<button '+(run?'disabled ':'')+'onclick="_dggDeal(\''+g+'\')" title="'+g+' 학생에게 문구를 하나씩 겹치지 않게 나눠요. 누를 때마다 새로 섞어요 (확정한 학생은 그대로)" style="font-size:11px;font-weight:700;border-radius:7px;border:1px solid #c4b5fd;color:#6d28d9;background:#f5f3ff;cursor:pointer;padding:0 10px;min-height:30px;">🎲 '+g+' 문구 한 명씩 뿌리기</button>';}).join("")+'</span></div>'+
+      '<div style="font-size:11px;color:#9ca3af;margin-bottom:8px;">미정 학생의 등급 버튼을 누르면 그 칸으로 옮겨져요 · ✕를 누르면 다시 미정으로 · 최상·상·중은 문구 1개가 자동으로 정해져요 (이름에 마우스를 올리면 보여요) · 그룹별로 생성해요</div>'+
+      '<div style="display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:6px;">'+
+      '<div style="background:#f3f4f6;border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px;min-height:120px;max-height:420px;overflow-y:auto;"><div style="font-size:12px;font-weight:700;color:#374151;display:flex;justify-content:space-between;">미정<span style="color:#6b7280;font-weight:400;">'+un.length+'명</span></div>'+un.map(function(o){return chip(o,true);}).join("")+'</div>'+
+      G.map(function(g){var m=all.filter(function(o){return gr(o.s).g===g[0];});
+        return '<div style="background:'+g[2]+';border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px;min-height:120px;"><div style="font-size:12px;font-weight:700;color:'+g[1]+';display:flex;justify-content:space-between;">'+g[0]+'<span style="color:#6b7280;font-weight:400;">'+m.length+'명</span></div>'+
+          '<div style="display:flex;flex-direction:column;gap:5px;max-height:330px;overflow-y:auto;">'+m.map(function(o){return chip(o,false);}).join("")+'</div><div style="flex:1;"></div>'+
+          '<button '+(run||!m.length?'disabled ':'')+'onclick="_dggRun(\''+g[0]+'\')" style="min-height:40px;border:none;border-radius:8px;background:'+(m.length&&!run?g[1]:'#d1d5db')+';color:white;font-size:11px;font-weight:700;cursor:'+(m.length&&!run?'pointer':'default')+';">'+g[0]+' '+m.length+'명 생성</button></div>';}).join("")+
+      '</div>';
+    [].forEach.call(box.querySelectorAll('div[style*="overflow-y"]'),function(x,i){x.scrollTop=sc[i]||0;});
+  }
+  function mount(){
+    if(!$("d-gg-board")){var ev=$("d-ev-section");if(!ev)return;
+      var d=document.createElement("div");d.id="d-gg-board";d.className="card";d.style.cssText="display:none;";ev.parentNode.insertBefore(d,ev.parentNode.firstChild);}
+    draw();
+  }
+  document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#app-damin"))setTimeout(mount,0);});
+  setInterval(function(){try{mount();}catch(e){}},700);
+})();
+</script>
+<style>/* [담임 등급: 교과와 같게] 교과에 없는 "반 전체 등급 매기기" 창 버튼은 숨김 — 일괄생성 모드의 등급 그룹 보드를 씀 (2026-12-23) */
+button[data-a="board"]{display:none!important;}
+</style>
 </body>
 </html>
