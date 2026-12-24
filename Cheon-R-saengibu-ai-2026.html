@@ -27857,5 +27857,123 @@ window.gGetSurveyStudent=function(){
 };
 })();
 </script>
+<script>
+/* ══ [수정 요청: 성취기준 추가] (추가 모듈, 2026-12-24 · 아듬샘: "성취기준 추가해달라니까 저문장을 추가했어")
+   - 원인: 수정 요청은 AI에게 글과 요청 말만 보내고 학생이 고른 성취기준은 안 보냄 → AI가 칭찬 문장을 지어내 분량을 채움
+   - 교과 수정 창에서 '성취기준 넣어줘'류 요청이면: 지금 글은 한 글자도 안 바꾸고, 고른 성취기준 중 글에 아직 없는 것만 학습 문장으로 끼워 넣음 (목표 하한까지, 최대 4문장)
+   - 고른 것이 이미 다 글에 있으면 같은 단원의 다른 성취기준을 보여 주고 물어본 뒤 넣음
+   - AI 문장이 칭찬 말이거나 이상하면 성취기준 문구로 코드가 직접 만든 문장을 씀
+   - '성취기준 문장 다듬어줘'처럼 고치는 요청은 예전 방식 + 성취기준 자료를 같이 보냄. 그 밖의 요청은 예전 그대로
+   - 콘솔 '[수정 요청] 성취기준 …' ══ */
+(function(){
+"use strict";
+var TOKEN="[[독서탐구고정문장]]";
+var BAD=/탁월|뛰어|우수|열정|책임감|성실|적극|주도|자기주도|스스로|꾸준|돋보|인상적|관찰|엿보|보임|모습|자세|태도|기대|성장|가능성|잠재|노력|의지|흥미|부족|미흡|발표|조별|모둠|탐구|성취기준|성취수준/;
+var GEN=/^(개념|뜻|이해|활용|이용|설명|방법|문제|해결|여러|가지|사이|알고|있다|있음|있고|있는|학습|익힘|익히|간단|성질|관계|구할|구하|계산|나타|그릴|그리|증명할|이를|그$)/;
+var LEARN=/(학습함|익힘|이해함|배움|학습에 참여함)\.$/;
+var TAIL=/(밝힘|언급함|이야기함|전함|기대됨|확신함|관찰됨|보임|나타남|돋보임|엿보임|인상적임|탁월함)\.$|기대|1학기에 비해|1학기보다/;
+var _o=window.applyCustomRequest;
+if(typeof _o!=="function")return;
+function plain(t){return String(t||"").replace(/\*\*/g,"");}
+function split(t){return String(t||"").replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);}
+function bytes(t){var x=plain(t);try{if(x.indexOf(TOKEN)>=0&&typeof buildReadingFixedSentence==="function")x=x.split(TOKEN).join(buildReadingFixedSentence()||"");}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
+function range(){var G=typeof window._gByteGoal==="function"?window._gByteGoal():0;return G?[Math.round(G*0.9),Math.round(G*1.1)]:[settings.minChar*3,settings.maxChar*3];}
+function words(t){return (plain(t).match(/[가-힣]{2,}/g)||[]).map(function(w){return w.replace(/(으로|에서|하고|하여|이고|을|를|이|가|은|는|의|와|과|도|로)$/,"");}).filter(function(w){return w.length>=2&&!GEN.test(w);}).filter(function(w,i,a){return a.indexOf(w)===i;});}
+/* 한 문장 안에 그 성취기준의 핵심 낱말이 60% 넘게 있으면 '이미 있음' */
+function used(d,ss){var bs=basic(d);if(ss.some(function(x){return plain(x).indexOf(bs)>=0;}))return true;var w=words(d.text);if(w.length<2)w=(d.text.match(/[가-힣]{2,}/g)||[]).map(function(x){return x.replace(/(을|를|의|과|와)$/,"");}).filter(function(x){return x.length>=2&&!/^(이해|있다|이용)/.test(x);}); /* 낱말이 하나뿐이면(집합·행렬) 개념·관계까지 봄 */
+  return !!w.length&&ss.some(function(x){x=plain(x);return w.filter(function(k){return x.indexOf(k)>=0;}).length/w.length>=0.6;});}
+function pick(st){
+  var sel=(st&&st.input&&st.input.selStds)||[],mine=[],near=[];
+  Object.values(CURRICULUM).forEach(function(c){c.units.forEach(function(u){
+    var hit=u.standards.filter(function(d){return sel.indexOf(d.code)>=0;});if(!hit.length)return;
+    mine=mine.concat(hit);near=near.concat(u.standards.filter(function(d){return sel.indexOf(d.code)<0;}));
+  });});
+  return {mine:mine,near:near};
+}
+/* AI 없이 성취기준 문구로 만드는 문장: '…구할 수 있다.' → '…구하는 방법을 익힘.' / '…이해한다.' → '…학습함.' */
+function basic(d){
+  var t=String(d.text).trim().replace(/\.$/,"");
+  if(/(을|를) 설명할 수 있다$/.test(t))return t.replace(/ 설명할 수 있다$/," 학습함.");
+  var m=/^(.*?)([가-힣]) 수 있다$/.exec(t);
+  if(m){
+    if(m[2]==="을")return m[1]+"는 방법을 익힘.";
+    var c=m[2].charCodeAt(0)-0xAC00;if(c>=0&&c%28===8)return m[1]+String.fromCharCode(0xAC00+c-8)+"는 방법을 익힘.";
+  }
+  if(/(을|를) 이해한다$/.test(t))return t.replace(/ 이해한다$/," 학습함.");
+  return t.replace(/한다$/,"하는 과정을 학습함").replace(/다$/,"는 내용을 학습함")+".";
+}
+async function write(list,cur){
+  var sys="당신은 고등학교 수학 교사입니다. 학생이 배운 내용을 생활기록부 문장으로 씁니다.\n"
+    +"- [성취기준] 번호마다 한 문장씩, 그 성취기준에 있는 수학 개념으로만 '무엇을 배웠는지' 씀\n"
+    +"- 한 문장 25~60자, 끝은 '~을 학습함.' '~을 익힘.' '~을 이해함.' 중 하나. 문장마다 끝말을 다르게\n"
+    +"- 성취기준 문구를 통째로 베끼지 말고 자연스럽게 풀어 씀. 성취기준에 없는 활동·장면·결과는 지어내지 않음\n"
+    +"- 금지: 칭찬·태도·평가 말(탁월·열정·책임감·성실·적극·주도·스스로·돋보임), 주어, 굵게(**), 따옴표, [지금 글]에 있는 내용 되풀이\n"
+    +"\n## 출력 (JSON 하나만)\n{\"문장\":[{\"번호\":1,\"글\":\"한 문장\"}]}";
+  var body={model:getModel(),temperature:0.4,response_format:{type:"json_object"},messages:[{role:"system",content:sys},{role:"user",content:"[지금 글]\n"+plain(cur)+"\n\n[성취기준]\n"+list.map(function(d,i){return (i+1)+". "+d.text;}).join("\n")}]};
+  var r=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+getApiKey()},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  var j=await r.json();try{trackApiCost(j.usage,getModel());}catch(e){}
+  var a=JSON.parse(j.choices[0].message.content||"{}")["문장"],out={};
+  (Array.isArray(a)?a:[]).forEach(function(x,i){if(x)out[(Number(x["번호"])||i+1)-1]=String(typeof x==="string"?x:x["글"]||"");});
+  return out;
+}
+function good(t,d){
+  t=plain(t).replace(/\s+/g," ").replace(/["'“”‘’]/g,"").trim();if(!t)return "";if(!/\.$/.test(t))t+=".";
+  if(split(t).length!==1||t.length<15||t.length>90||BAD.test(t)||!/(학습함|익힘|이해함)\.$/.test(t))return "";
+  return words(d.text).some(function(k){return t.indexOf(k)>=0;})?t:"";
+}
+/* 끼울 자리: 배운 내용 문장이 있으면 그 뒤, 없으면 자기평가·교사평가 문장 앞 */
+function place(ss,stds){
+  var i=-1;ss.forEach(function(x,k){if(TAIL.test(plain(x)))return;if(LEARN.test(plain(x))||stds.some(function(d){return used(d,[x]);}))i=k;});
+  if(i>=0)return i+1;
+  for(var k=1;k<ss.length;k++)if(TAIL.test(plain(ss[k])))return k;
+  return ss.length>2?ss.length-1:ss.length; /* 마지막은 교사 마무리일 수 있어 그 앞에 */
+}
+var busy=false;
+async function addStd(){
+  var pid=popupStuId,st=pid&&getClsData(pid.cls).list[pid.idx],p=pick(st),base=result,ss=split(base);
+  if(!p.mine.length){alert("이 학생은 고른 성취기준이 없어요.\n작성 화면에서 성취기준을 고른 뒤 다시 요청해 주세요.");return;}
+  var list=p.mine.filter(function(d){return !used(d,ss);});
+  var rg=range(),want=Math.max(1,Math.min(4,Math.ceil((rg[0]-bytes(base))/90)));
+  if(!list.length){
+    list=p.near.filter(function(d){return !used(d,ss);}).slice(0,want);
+    if(!list.length){alert("고른 성취기준과 같은 단원 내용이 이미 글에 다 들어 있어요.");return;}
+    if(!confirm("이 학생이 고른 성취기준 "+p.mine.length+"개는 이미 글에 들어 있어요.\n같은 단원의 다른 성취기준으로 더 넣을까요?\n\n"+list.map(function(d){return "· "+d.text;}).join("\n")))return;
+  }
+  list=list.slice(0,want);
+  if(!getApiKey()){try{showGlobalApiModal();}catch(e){alert("API 키를 먼저 넣어 주세요.");}return;}
+  var btn=document.getElementById("rp-request-btn");busy=true;btn.textContent="⏳ 수정 중...";btn.disabled=true;
+  try{
+    var J={};try{J=await write(list,base);}catch(e){try{console.warn("[수정 요청] 성취기준 AI 문장 실패 → 기본 문장 · "+e.message);}catch(x){}}
+    if(popupStuId!==pid||result!==base){alert("글이 그사이 바뀌어서 성취기준 문장을 넣지 않았어요. 다시 눌러 주세요.");return;}
+    var add=[],raw=0;
+    list.forEach(function(d,i){
+      var t=good(J[i],d);if(!t||add.indexOf(t)>=0){t=basic(d);raw++;}
+      if(add.length&&bytes(ss.concat(add,[t]).join(" "))>rg[1])return; /* 첫 문장은 꼭 넣고, 그다음은 목표 상한까지만 */
+      add.push(t);
+    });
+    var at=place(ss,p.mine.concat(p.near));
+    popupPrevResult=base;
+    result=ss.slice(0,at).concat(add,ss.slice(at)).join(" ");
+    renderResultPopup();
+    document.getElementById("rp-request-input").value="";
+    try{console.log("[수정 요청] 성취기준 "+add.length+"문장 넣음 (기본 문장 "+raw+") · "+bytes(result)+"B");}catch(e){}
+  }finally{busy=false;btn.textContent="수정 요청";btn.disabled=false;}
+}
+window.applyCustomRequest=async function(){
+  var q="";try{q=document.getElementById("rp-request-input").value.trim();}catch(e){}
+  if(!/성취\s*기준/.test(q)||!result||!popupStuId)return _o.apply(this,arguments);
+  if(busy)return;
+  if(/빼|삭제|지워|지우|제거|없애|넣지|하지\s*마|말고|옮|순서/.test(q))return _o.apply(this,arguments);
+  if(/바꿔|바꾸|고쳐|고치|다듬|줄여|자연스럽/.test(q)){
+    var s=pick(getClsData(popupStuId.cls).list[popupStuId.idx]).mine;if(!s.length)return _o.apply(this,arguments);
+    return doRevise("다음 요청에 따라 수정해줘: "+q+". 성취기준 내용은 아래에 있는 것만 쓰고, 요청하지 않은 문장은 그대로 두고, 칭찬 문장을 새로 만들지 마.\n[이 학생의 성취기준]\n"+s.map(function(d){return "- "+d.text;}).join("\n")+"\n수정된 전체 문단만 출력해줘.");
+  }
+  if(!/넣|추가|더|채워|채우|포함|반영|써|쓰|적어|늘려|^\s*성취\s*기준\s*$/.test(q))return _o.apply(this,arguments);
+  return addStd();
+};
+window._gStdReq={basic:basic,used:used,place:place};
+})();
+</script>
 </body>
 </html>
