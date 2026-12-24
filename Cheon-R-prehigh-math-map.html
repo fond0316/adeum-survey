@@ -1257,5 +1257,66 @@ function bfClip(){const f=document.getElementById('cmfly'),ft=classMode&&documen
 const _renderA=render;render=function(){_renderA.apply(this,arguments);bfClip();requestAnimationFrame(bfClip)};
 addEventListener('scroll',bfClip,true);addEventListener('resize',bfClip);
 </script>
+<!-- ===== 공식 끊어 읽기 줄바꿈 (2026-12-24 아듬샘 A안) — 폰 개념 카드 공식 칸만: 글자 그대로, ⇔ · → · : · 쉼표 · 괄호 설명 앞에서만 줄을 넘김. 태블릿·PC는 그대로 ===== -->
+<style>
+.formula .sg,.formula .pc{white-space:nowrap}
+body.fwA .m :is(.sheet,.modal) .formula .fl.fa{white-space:normal;line-height:1.55;padding:3px 0;text-wrap:balance}
+body.fwA .m :is(.sheet,.modal) .formula .fl.fa .sg{display:inline-block}
+body.fwA .m :is(.sheet,.modal) .formula .fl.fa .sg.brk{display:inline;white-space:normal}
+body.fwA .m :is(.sheet,.modal) .formula .fl.fa .pc{display:inline-block}
+body.fwA .m :is(.sheet,.modal) .formula.wrapd .fl.fa+.fl.fa{margin-top:6px;padding-top:9px;border-top:1.5px dashed color-mix(in srgb,var(--main) 38%,transparent)}
+</style>
+<script>
+(()=>{
+/* 끊는 자리 찾기: 중괄호{}·괄호()·태그<> 밖의 빈칸에서만 (1단: ⇔ → : , 괄호 설명 / 2단: = 부등호·한글 낱말 사이) */
+const HG=/[가-힣]/;
+function cut(l,tier){const out=[];let d=0,p=0,tag=false,st=0;
+ const top=()=>d==0&&p==0&&!tag;
+ for(let i=0;i<l.length;i++){const ch=l[i];
+  if(ch=='<'&&/^<\/?[a-z]/i.test(l.slice(i,i+3))){tag=true;continue}if(tag){if(ch=='>')tag=false;continue}
+  if(ch=='{'){d++;continue}if(ch=='}'){d--;continue}
+  if(d==0){if(ch=='('){
+     if(tier==1&&top()&&/\s{2,}$/.test(l.slice(0,i))&&HG.test(l.slice(i,l.indexOf(')',i)+1))){if(l.slice(st,i).trim()){out.push(l.slice(st,i));st=i}}
+     p++;continue}if(ch==')'){p=Math.max(0,p-1);continue}}
+  if(!top()||ch!=' ')continue;
+  const nx=l.slice(i+1).replace(/^\s+/,''),pv=l.slice(0,i).replace(/\s+$/,'');if(!nx||!pv)continue;
+  let at=-1;
+  if(tier==1){
+   if(/^[⇔→]/.test(nx))at=i;
+   else if(/(^|\s)[:,·]$/.test(pv)||/\s,$/.test(pv))at=i;
+   else if(/,$/.test(pv)&&/^\s{2,}/.test(l.slice(i)))at=i;
+  }else{
+   if(/^[=≥≤<>]\s/.test(nx)&&!/[=≥≤<>]$/.test(pv))at=i;
+   else if(HG.test(nx[0])&&(HG.test(pv.slice(-1))||/[,)]$/.test(pv))&&!/^(이|가|을|를|은|는|의|에|로|와|과)(\s|$)/.test(nx))at=i;
+   else if(HG.test(pv.slice(-1))&&!HG.test(nx[0])&&!/^[,.)]/.test(nx))at=i;
+  }
+  if(at>=0&&l.slice(st,at).trim()){out.push(l.slice(st,at));st=at}
+ }
+ out.push(l.slice(st));return out}
+/* 앞뒤 빈칸은 덩어리 밖에 둬요 → 글자(textContent)는 원래와 똑같고, 빈칸에서만 줄이 넘어가요 */
+const wrapS=(s,f)=>{const m=s.match(/^(\s*)([\s\S]*?)(\s*)$/);return m[2]?m[1]+f(m[2])+m[3]:s};
+const segHTML=l=>cut(l,1).map(s=>wrapS(s,a=>`<span class="sg">${cut(a,2).map(x=>wrapS(x,b=>`<span class="pc">${M(b)}</span>`)).join('')}</span>`)).join('');
+const fH0=fHTML;fHTML=function(c){return isM()?c.f.split('|').map(l=>`<span class="fl fa">${segHTML(l)}</span>`).join(''):fH0.apply(this,arguments)};
+/* 글자만 있는 조각이 그래도 넘칠 때: 한글 낱말 사이 · 쉼표 뒤 · 괄호 앞에서 한 번 더 나눠요 (글자 크기를 줄이지 않으려고) */
+const fine=t=>{const out=[];let st=0;for(let i=0;i<t.length;i++){if(t[i]!=' ')continue;const pv=t.slice(0,i).replace(/\s+$/,''),nx=t.slice(i+1).replace(/^\s+/,'');if(!pv||!nx)continue;
+ if((HG.test(pv.slice(-1))&&HG.test(nx[0])&&!/^(이|가|을|를|은|는|의|에|로|와|과)(\s|$)/.test(nx))||/,$/.test(pv)||/^\(/.test(nx)){if(t.slice(st,i).trim()){out.push(t.slice(st,i));st=i}}}
+ out.push(t.slice(st));return out};
+/* 칸 맞추기: 넘치는 덩어리만 안에서 한 번 더 끊고, 그래도 안 들어가는 한 조각만 조금 줄여요 */
+const nLines=fl=>{const R=[...fl.querySelectorAll('.pc')].map(x=>x.getBoundingClientRect()).sort((a,b)=>a.top-b.top);let n=0,bot=-1e9;R.forEach(r=>{if(r.top>=bot-3){n++;bot=r.bottom}else bot=Math.max(bot,r.bottom)});return Math.max(1,n)};
+const fit0=fitF;fitF=function(){fit0.apply(this,arguments);
+ const on=isM();document.body.classList.toggle('fwA',on);if(!on)return;
+ document.querySelectorAll('.m .sheet .formula,.m .modal .formula').forEach(b=>{
+  if(!b.querySelector('.fl.fa'))return;
+  b.style.fontSize='';b.classList.remove('wrapd');
+  const av=b.clientWidth-28,f0=parseFloat(getComputedStyle(b).fontSize);
+  b.querySelectorAll('.fl.fa').forEach(fl=>{fl.style.fontSize='';fl.querySelectorAll('.sg').forEach(s=>s.classList.remove('brk'))});
+  b.querySelectorAll('.fl.fa').forEach(fl=>{
+   fl.querySelectorAll('.sg').forEach(s=>{if(s.getBoundingClientRect().width>av+.5)s.classList.add('brk')});
+   fl.querySelectorAll('.pc').forEach(x=>{if(x.children.length||x.getBoundingClientRect().width<=av+.5)return;const P=fine(x.textContent);if(P.length<2)return;
+    const fr=document.createDocumentFragment();P.forEach(s=>{const m=s.match(/^(\s*)([\s\S]*?)(\s*)$/);if(m[1])fr.append(m[1]);if(m[2]){const e=document.createElement('span');e.className='pc';e.textContent=m[2];fr.append(e)}if(m[3])fr.append(m[3])});x.replaceWith(fr)});
+   let fs=f0;while(fs>12&&[...fl.querySelectorAll('.pc')].some(x=>x.getBoundingClientRect().width>av+.5)){fs-=.5;fl.style.fontSize=fs+'px'}
+   if(nLines(fl)>1)b.classList.add('wrapd')})})};
+})();
+</script>
 </body>
 </html>
