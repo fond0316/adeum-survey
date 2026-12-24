@@ -27479,7 +27479,6 @@ button[data-a="board"]{display:none!important;}
 "use strict";
 var TOKEN="[[독서탐구고정문장]]";
 var WISH=/세특에\s*꼭\s*넣고\s*싶은/,GROW=/1학기.*성장|성장한\s*점/;
-var GROWN=/1학기|전보다|이전보다|비해|성장|나아|향상|발전|늘어|늘었/;
 var SELF=/(밝힘|언급함|이야기함|전함)\s*\.?\s*$/;
 function isC2(){return !window._gC2Off&&typeof curName==="string"&&curName==="공통수학2";}
 function pick(re){
@@ -27503,11 +27502,11 @@ window._gC2Flow=function(){
   f.push("마지막 1문장 교사평가(강점을 짚은 기대·확신, 등급 규칙에 맞는 강도)");
   return f.join(" → ")+". 핵심 재료는 학생 글을 그대로 옮기지 말고 교사 관찰 문장으로 다듬고, 거기 없는 사실은 보태지 않음. 태도 문장 없이 시작하며 등급 규칙의 '첫 문장 끝' 표현은 쓰지 않음 (앞에 공통수학1 글이 있음)";
 };
-var snap=null; /* 작성 때 읽은 학생 자료를 마지막 단계에서도 그대로 씀 (생성 중 다른 학생을 눌러도 안 섞임) */
+var snap=null,att=[]; /* 작성 때 읽은 학생 자료를 마지막 단계에서도 그대로 씀 (생성 중 다른 학생을 눌러도 안 섞임) */
 var _pm=window._gPresMat;
 window._gPresMat=function(){
   var o="";try{o=typeof _pm==="function"?_pm():"";}catch(e){o="";}
-  try{var m=mats();snap=m;if(m){
+  try{if(isC2()){att=attList();o+="\n주의: 캐릭터·인물·상품 이름은 쓰지 말고 '좋아하는 캐릭터', '좋아하는 인물'처럼 일반 표현으로 씀. 태도 문장은 쓰지 않음";}var m=mats();snap=m;if(m){
     o+="\n## 핵심 재료 (이 글의 중심 — 학생이 설문에 쓴 원문. 활동 자료가 적어도 반드시 씀)";
     if(m.w)o+="\n핵심1 — 꼭 넣고 싶은 내용: "+m.w;
     if(m.g)o+="\n핵심2 — 1학기 대비 성장: "+m.g;
@@ -27519,37 +27518,49 @@ function plain(t){return String(t).replace(/\*\*/g,"");}
 function bytes(t){var x=plain(t);try{var f=(typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||"";if(x.indexOf(TOKEN)>=0)x=x.split(TOKEN).join(f);}catch(e){}return typeof window._gNeisBytes==="function"?window._gNeisBytes(x):x.length*3;}
 function words(t){var seen={};return (String(t).match(/[가-힣]{2,}/g)||[]).map(function(w){return w.replace(/(으로|에서|하고|해서|하며|했음|했고|을|를|이|가|은|는|에|의|와|과|도|로|함)$/,"");}).filter(function(w){if(w.length<2||/^(1학기|공통수학|학기|예전|지금|정말|많이|조금|생각|문제)/.test(w)||seen[w])return false;seen[w]=1;return true;});}
 function cover(src,t){var w=words(src);if(!w.length)return 0;var x=plain(t),h=0;w.forEach(function(k){if(x.indexOf(k)>=0)h++;});return h/w.length;}
-function hasGrow(text,src){
-  var ss=split(text);
-  return ss.slice(0,-1).some(function(x){return /1학기|전보다|이전보다|에 비해/.test(x);})||(cover(src,text)>=0.3&&ss.slice(0,-1).some(function(x){return GROWN.test(x);}));
-}
-function beforeSelf(t){ /* 순서: 성장 → 자기평가 → 교사평가 */
-  var ss=split(t),gi=-1,si=-1;
-  ss.forEach(function(x,i){var q=plain(x);if(si<0&&SELF.test(q))si=i;if(gi<0&&i>0&&i<ss.length-1&&/1학기|전보다|이전보다/.test(q)&&!SELF.test(q))gi=i;});
-  if(si<1||gi<=si)return t;
-  var g=ss.splice(gi,1)[0];ss.splice(si,0,g);return ss.join(" ");
-}
+var MARK=/1학기에 비해|1학기와 비교|1학기보다|1학기 때보다|전보다|이전보다|학기 초에 비해/; /* 성장 문장 = 1학기와 견준 말이 있어야 함 */
+function hasGrow(text){return split(text).slice(0,-1).some(function(x){return MARK.test(plain(x));});}
 async function addGrow(ask,text,info,G){
-  if(hasGrow(text,G))return {t:text,s:"들어 있음"};
-  var ss=split(text);if(ss.length<3)return {t:text,s:"글이 짧음 — 직접 확인"};
-  var mx=typeof window._gByteGoal==="function"?Math.round(window._gByteGoal()*1.1):bytes(text)+200;
-  var sys="당신은 고등학교 수학 교사입니다. 다 쓴 생활기록부 수학 세특에 [1학기와 비교해 성장한 점]을 한 문장(40~80자)으로 넣습니다. 이것 한 가지만 합니다.\n"
-    +"- 교사가 지켜본 변화로 '1학기에 비해 …'처럼 쓰고, 자기평가 문장과 마지막 문장보다 앞에 넣음. 학생 원문에 없는 사실 금지, 끝말 ~함·~임·~음 ('~음을 밝힘' 아님)\n"
-    +"- 넣은 만큼 덜 중요한 설명을 줄여 전체를 NEIS "+mx+"바이트 이하로 (지금 "+bytes(text)+"바이트, 한글 1자≈3바이트)\n"
-    +"- 첫 문장, 마지막 문장, "+TOKEN+"은 글자 하나도 바꾸지 말 것\n"+(info.extra?info.extra+"\n":"")+"\n## 출력\n완성된 문단만";
-  for(var k=0;k<2;k++){
+  if(hasGrow(text))return {t:text,s:"들어 있음"};
+  var ss=split(text);if(ss.length<2)return {t:text,s:"글이 짧음 — 직접 확인"};
+  /* AI에게는 한 문장만 받고, 넣는 자리는 코드가 정함 (전체를 다시 쓰게 하면 자주 실패) */
+  var sys="당신은 고등학교 수학 교사입니다. [학생이 쓴 성장한 점]을 교사가 지켜본 변화로 바꾼 생활기록부 문장을 딱 한 문장(40~80자)만 씁니다.\n"
+    +"- '1학기에 비해 '로 시작. 끝말은 ~함·~임·~음. '~음을 밝힘'·'느낌'·'다짐' 같은 학생 말 전달 금지. 학생 글에 없는 사실 금지. 주어·이름 생략, 캐릭터·인물·상품 이름은 일반 표현으로\n"+(info.extra?info.extra+"\n":"")+"## 출력\n그 한 문장만";
+  for(var k=0;k<3;k++){
     try{
-      var d=await ask([{role:"system",content:sys},{role:"user",content:"[1학기와 비교해 성장한 점]\n"+G+"\n\n[글]\n"+text}],{temperature:0.3});
-      var nt=String(d.choices[0].message.content||"").trim().replace(/^\s*["“]|["”]\s*$/g,"");if(!nt)continue;
-      var ns=split(nt);
-      if(nt.split(TOKEN).length!==text.split(TOKEN).length)continue;
-      if(plain(ns[0])!==plain(ss[0])||plain(ns[ns.length-1])!==plain(ss[ss.length-1]))continue;
-      if(bytes(nt)>mx||!hasGrow(nt,G))continue;
-      if(typeof info.ok==="function"&&!info.ok(nt)&&info.ok(text))continue; /* 원래 글(고정 마지막 문장)에 이미 있던 말은 탓하지 않음 */
-      return {t:beforeSelf(nt),s:"넣음"};
+      var d=await ask([{role:"system",content:sys},{role:"user",content:"[학생이 쓴 성장한 점]\n"+G}],{temperature:0.3});
+      var one=split(String(d.choices[0].message.content||"").trim().replace(/^\s*["“]|["”]\s*$/g,""))[0]||"";
+      if(one&&!/\.$/.test(one))one+=".";
+      var q=plain(one),n=q.length;
+      if(n<15||n>160||SELF.test(q)||/(다|요)\.$/.test(q))continue;
+      if(!MARK.test(q))one="1학기에 비해 "+one;
+      if(typeof info.ok==="function"&&!info.ok(one))continue;
+      var at=-1;for(var i=1;i<ss.length;i++){if(SELF.test(plain(ss[i]))){at=i;break;}} /* 자기평가가 있으면 그 앞 */
+      if(at<0)at=ss.length-1; /* 없으면 마지막(교사평가) 앞 */
+      var out=ss.slice();out.splice(at,0,one);
+      return {t:out.join(" "),s:"넣음"};
     }catch(e){}
   }
   return {t:text,s:"못 넣음 — 원래 글 유지 (직접 확인 필요)"};
+}
+/* 공통수학2에는 태도 문장을 넣지 않음: 고른 '참여도·태도' 문구를 베낀 문장을 코드가 뺌 (활동 낱말이 있는 문장은 둠) */
+var ACT=/함수|방정식|그래프|도형|좌표|이동|직선|거리|원의|내분|대칭|순열|조합|집합|명제|행렬|경우의 수|로고|수행평가|팀장|팀원|모둠|조별/;
+function attList(){
+  var out=[];
+  try{(selAttitudes||[]).forEach(function(k){if(k==="__direct__")return;var p=String(k).split("-"),g=ATTITUDE_GRADES.find(function(x){return x.label===p[0];});if(g&&g.items[+p[1]])out.push(g.items[+p[1]]);});}catch(e){}
+  try{var d=document.getElementById("attitude-custom");if(d&&d.value&&(selAttitudes||[]).indexOf("__direct__")>=0)out.push(d.value);}catch(e){}
+  return out;
+}
+function dropAtt(text,list){
+  var ss=split(text),n=0;if(!list||!list.length||ss.length<3)return {t:text,n:0};
+  var src=list.map(function(x){return String(x).replace(/\s+/g,"");});
+  var keep=ss.filter(function(x,i){
+    if(i===ss.length-1||x.indexOf("[[")>=0||ACT.test(x)||SELF.test(plain(x)))return true;
+    var w=words(plain(x));if(w.length<4)return true;
+    var hit=src.some(function(a){return w.filter(function(k){return a.indexOf(k)>=0;}).length/w.length>=0.6;});
+    if(hit)n++;return !hit;
+  });
+  return n&&keep.length>=2?{t:keep.join(" "),n:n}:{t:text,n:0};
 }
 var o=window._miniLastFix;
 if(typeof o==="function"){
@@ -27557,6 +27568,7 @@ if(typeof o==="function"){
     var r=await o.apply(this,arguments);
     try{
       if(info&&/수학 과목세부능력/.test(String(info.what||""))&&typeof r==="string"){
+        if(isC2()){var x=dropAtt(r,att);if(x.n){r=x.t;try{console.log("[교과 mini] 공통수학2 태도 문장 "+x.n+"개 뺌");}catch(e){}}}
         var m=isC2()?snap:null;if(m&&m.g){var a=await addGrow(ask,r,info,m.g);try{console.log("[교과 mini] 성장한 점 · "+a.s);}catch(e){}r=a.t;}
       }
     }catch(e){}
@@ -27565,7 +27577,7 @@ if(typeof o==="function"){
   Object.keys(o).forEach(function(k){try{nf[k]=o[k];}catch(e){}});
   window._miniLastFix=nf;
 }
-window._gC2={mats:mats,addGrow:addGrow,hasGrow:hasGrow};
+window._gC2={mats:mats,addGrow:addGrow,hasGrow:hasGrow,dropAtt:dropAtt};
 })();
 </script>
 </body>
