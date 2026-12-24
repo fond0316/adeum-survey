@@ -8639,5 +8639,24 @@ body.tdemo .cmpBackBar{top:70px}
 .sdxR2{position:relative}.sdxR2 .ddw{position:static}.sdxR2 .ddw .ddm{left:auto;right:0;top:auto;margin-top:4px;min-width:0;width:min(280px,100%)}
 }
 </style>
+<script>
+/* [12-24] 현황 › 학생별: 번호 내림차순(거꾸로) 토글 — 표·카드 둘 다. 기존 함수는 감싸기만 */
+(function(){
+  let desc = false; try{ desc = localStorage.getItem('ac_studesc_v1') === '1'; }catch(e){}
+  const flip = (shown) => { if (!desc) return shown; const r = shown.slice().reverse(); try{ sdList = r.map(x => x.s.sid); }catch(e){} return r; };
+  const _mx = mxHtml; mxHtml = function(shown, items){ return _mx(flip(shown), items); };
+  const _cd = cardsHtml; cardsHtml = function(shown){ return _cd(flip(shown)); };
+  const _rs = renderStat;
+  renderStat = function(){
+    _rs();
+    try{
+      if (statMode !== 'stu') return;
+      const v = $('viewSel'); if (v && !v.querySelector('[data-a="stuDesc"]')) v.insertAdjacentHTML('beforeend', `<button class="chip ${desc ? 'on' : ''}" data-a="stuDesc" title="학생 줄 순서를 거꾸로 (끝 번호부터)">${desc ? '⬆ 번호 오름차순으로' : '⬇ 번호 내림차순'}</button>`);
+      const th = document.querySelector('#statBody th.mxn'); if (th){ th.style.cursor = 'pointer'; th.dataset.a = 'stuDesc'; if (!th.querySelector('.sdArw')) th.insertAdjacentHTML('beforeend', `<br><span class="sdArw" style="font-size:11px;font-weight:700;color:var(--mainD,#6B5B9A)">${desc ? '번호 ▼' : '번호 ▲'}</span>`); th.title = '누르면 번호 순서가 거꾸로 바뀌어요 ' + (desc ? '(지금 내림차순)' : '(지금 오름차순)'); }
+    }catch(e){ console.warn('stuDesc', e); }
+  };
+  ACT.stuDesc = () => { desc = !desc; try{ localStorage.setItem('ac_studesc_v1', desc ? '1' : '0'); }catch(e){} renderStat(); };
+})();
+</script>
 </body>
 </html>
