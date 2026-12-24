@@ -129,6 +129,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-conten
 .din input:focus{outline:none;border-color:var(--main)}
 .din select{height:52px;border:2px solid var(--line);border-radius:12px;font-size:20px;font-weight:700;padding:0 8px;color:var(--deep);background:#fff}
 .din .lab{font-size:15px;color:#6b6678}
+.din .ig{display:inline-flex;align-items:center;gap:8px}
 .dchoice{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .dchoice button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;color:#4a4658;min-height:48px}
 .dchoice button.on{border-color:var(--main);background:var(--soft);color:var(--deep)}
@@ -294,6 +295,7 @@ function poly(ts){let o='';ts.forEach(([k,v])=>{if(k==0)return;const a=Math.abs(
 const lin=(a,x)=>poly([[a,x]]);
 const xm=p=>p==0?'x':p>0?`(x − ${p})`:`(x + ${-p})`;     // (x − p)
 const xp=p=>p==0?'x':p>0?`(x + ${p})`:`(x − ${-p})`;     // (x + p)
+const FX=(...f)=>f.sort((a,b)=>(b=='x')-(a=='x')).join('');   // 인수 나열: x 를 맨 앞에 — x(x + 3)
 const KIND={2:'두 근',1:'중근',0:'근이 없다'};
 const SUP=n=>String(n).split('').map(d=>'⁰¹²³⁴⁵⁶⁷⁸⁹'[d]).join('');   // 지수 위 첨자
 const X=e=>e==0?'':e==1?'x':'x'+SUP(e);
@@ -308,13 +310,13 @@ const G={
  3:()=>{const a=nz(-5,5)==0?2:pick([-5,-4,-3,-2,2,3,4,5]),x0=ri(-6,6),b=nz(-9,9),ops=['<','>','≤','≥'],op=pick(ops),c=a*x0+b;const fl={'<':'>','>':'<','≤':'≥','≥':'≤'};const op2=a<0?fl[op]:op;
    return{q:`${poly([[a,'x'],[b,'']])} ${op} ${N(c)}`,ask:'부등식을 푸세요',in:[['x','op'],['','num']],ineq:true,ans:[op2,x0],sol:`${lin(a,'x')} ${op} ${N(c-b)}  →  ${a<0?'음수 '+N(a)+'(으)로 나누니까 방향이 바뀌어요  →  ':''}x ${op2} ${N(x0)}`}},
  4:()=>{const a=nz(-6,6),b=nz(-9,9);return{q:`y = ${poly([[a,'x'],[b,'']])}`,ask:'기울기와 y절편을 쓰세요',in:[['기울기'],['y절편']],ans:[a,b],sol:`y = ax + b 에서 a = ${N(a)}, b = ${N(b)}`}},
- 5:()=>{const t=ri(0,4),n=ri(2,12);if(t==0)return{q:`R{${n*n}}`,ask:'값을 구하세요',in:[['']],ans:[n],sol:`${n}² = ${n*n} 이고 R{ } 는 양의 제곱근  →  ${n}`};
+ 5:()=>{const t=ri(0,4),n=ri(2,12);if(t==0)return{q:`R{${n*n}}`,ask:'값을 구하세요',in:[['']],ans:[n],sol:`${n}² = ${n*n} 이고 R{${n*n}} 는 양의 제곱근  →  ${n}`};
    if(t==1)return{q:`−R{${n*n}}`,ask:'값을 구하세요',in:[['']],ans:[-n],sol:`R{${n*n}} = ${n}  →  −${n}`};
    if(t==2)return{q:`R{(−${n})²}`,ask:'값을 구하세요',in:[['']],ans:[n],sol:`(−${n})² = ${n*n}  →  R{${n*n}} = ${n}  (음수가 아니에요!)`};
    const m=pick([2,3,5,6,7,10,11,13,15]);if(t==3)return{q:`(R{${m}})²`,ask:'값을 구하세요',in:[['']],ans:[m],sol:`(R{a})² = a  →  ${m}`};
    return{q:`(−R{${m}})²`,ask:'값을 구하세요',in:[['']],ans:[m],sol:`음수의 제곱은 양수  →  ${m}`}},
  6:()=>{let p,q;do{p=nz(-9,9);q=nz(-9,9)}while(p>q);return{q:`${poly([[1,'x²'],[p+q,'x'],[p*q,'']])}`,ask:'(x + □)(x + □) 꼴로 인수분해하세요 · 음수는 −를 붙여요',in:[['(x +'],[')(x +'],[')','end']],pair:true,ans:[p,q],sol:`곱해서 ${N(p*q)}, 더해서 ${N(p+q)} 인 두 수: ${N(p)}, ${N(q)}  →  ${p==q?xp(p)+'²':xp(p)+xp(q)}`}},
- 7:()=>{let r,s;do{r=ri(-9,9);s=ri(-9,9)}while(r>=s);return{q:`${poly([[1,'x²'],[-(r+s),'x'],[r*s,'']])} = 0`,ask:'두 근을 구하세요 (순서는 상관없어요)',in:[['x ='],['또는 x =']],pair:true,ans:[r,s],sol:`${xm(r)}${xm(s)} = 0  →  x = ${N(r)} 또는 x = ${N(s)}`}},
+ 7:()=>{let r,s;do{r=ri(-9,9);s=ri(-9,9)}while(r>=s);return{q:`${poly([[1,'x²'],[-(r+s),'x'],[r*s,'']])} = 0`,ask:'두 근을 구하세요 (순서는 상관없어요)',in:[['x ='],['또는 x =']],pair:true,ans:[r,s],sol:`${FX(xm(r),xm(s))} = 0  →  x = ${N(r)} 또는 x = ${N(s)}`}},
  8:()=>{const want=pick([2,1,0]);let a,b,c,D;do{a=pick([1,1,1,2,3]);if(want==1){const k=nz(-5,5);a=1;b=2*k;c=k*k}else{b=ri(-8,8);c=nz(-9,9)}D=b*b-4*a*c}while((want==2&&D<=0)||(want==0&&D>=0)||(want==1&&D!=0));
    return{q:`${poly([[a,'x²'],[b,'x'],[c,'']])} = 0`,ask:'근이 몇 개인지 고르세요',choice:[['두 근','서로 다른 두 근'],['중근','중근 (1개)'],['근이 없다','근이 없다']],ans:[KIND[D>0?2:D==0?1:0]],sol:`b² − 4ac = ${P(b)}² − 4·${a}·${P(c)} = ${N(D)}  →  ${D>0?'0보다 크니까 서로 다른 두 근':D==0?'0이니까 중근':'0보다 작으니까 근이 없다'}`}},
  9:()=>{const a=pick([1,-1,2,-2,3,-3]),p=ri(-6,6),q=ri(-6,6);const sq=p==0?'x²':xm(p)+'²';const lead=a==1?'':a==-1?'−':N(a);
@@ -373,7 +375,7 @@ const G={
  21:()=>{const t=ri(0,2);
    if(t==0){const m=ri(2,6),n=ri(2,6),w=pick([['티셔츠','바지','하나씩 골라 입는'],['빵','음료','하나씩 골라 사는'],['자음','모음','하나씩 골라 글자를 만드는']]);return{q:`${w[0]} ${m}가지, ${w[1]} ${n}가지 중에서 ${w[2]} 경우`,ask:'경우의 수를 구하세요',in:[[''],['가지','end']],ans:[m*n],at:`${m*n}가지`,sol:`${w[0]} ${m}가지 각각에 ${w[1]} ${n}가지씩  →  ${m} × ${n} = ${m*n}  (더하면 안 돼요)`}}
    if(t==1){const m=ri(2,5),n=ri(2,5);return{q:`A 지점에서 B 지점으로 가는 길이 ${m}가지, B 지점에서 C 지점으로 가는 길이 ${n}가지일 때, A에서 B를 거쳐 C로 가는 경우`,ask:'경우의 수를 구하세요',in:[[''],['가지','end']],ans:[m*n],at:`${m*n}가지`,sol:`A → B 를 ${m}가지로 간 다음, 그 각각에 B → C 가 ${n}가지  →  ${m} × ${n} = ${m*n}`}}
-   const c=ri(0,3),d=c==0?pick([2,3]):ri(c==3?0:1,c==3?0:1),v=2**c*6**d,parts=[c?`동전 ${c}개`:'',d?`주사위 ${d}개`:''].filter(Boolean).join('와 ');
+   const c=ri(0,3),d=c==0?pick([2,3]):ri(c==3?0:1,c==3?0:1),v=2**c*6**d,parts=[c?`${c>1?'서로 다른 ':''}동전 ${c}개`:'',d?`${d>1?'서로 다른 ':''}주사위 ${d}개`:''].filter(Boolean).join('와 ');
    return{q:`${parts}를 동시에 던질 때 나오는 모든 경우`,ask:'경우의 수를 구하세요',in:[[''],['가지','end']],ans:[v],at:`${v}가지`,sol:`${c?'동전 1개는 2가지':''}${c&&d?', ':''}${d?'주사위 1개는 6가지':''}  →  ${[...Array(c).fill(2),...Array(d).fill(6)].join(' × ')} = ${v}`}},
  22:()=>{const t=ri(0,3),f=n=>n<=1?1:n*f(n-1),ch=n=>Array.from({length:n},(_,i)=>n-i).join(' × ');
    if(t==0){const n=ri(3,6);return{q:`${n}명을 한 줄로 세우는 경우`,ask:'경우의 수를 구하세요',in:[[''],['가지','end']],ans:[f(n)],at:`${f(n)}가지`,sol:`맨 앞 ${n}명, 그다음 ${n-1}명, … 1씩 줄여 곱해요  →  ${ch(n)} = ${f(n)}`}}
@@ -418,9 +420,9 @@ const G={
    return{q,ask:'정수인지, 정수가 아닌 유리수인지 고르세요',choice:[['정수','정수'],['유리수','정수가 아닌 유리수']],ans:[isInt?'정수':'유리수'],sol}},
  32:()=>{let g,x,y;do{g=ri(2,12);x=ri(2,9);y=ri(3,9)}while(x>=y||gcd(x,y)!=1||g*y>180);const A=g*x,B=g*y,L=g*x*y;
    return{q:`${A}, ${B}`,ask:'최대공약수와 최소공배수를 쓰세요',in:[['최대공약수'],['최소공배수']],ans:[g,L],at:`최대공약수 ${g}, 최소공배수 ${L}`,sol:`${A} = ${g} × ${x},  ${B} = ${g} × ${y}  (${x}, ${y}: 서로소)  →  최대공약수 ${g},  최소공배수 ${g} × ${x} × ${y} = ${L}`}},
- 36:()=>{if(rnd()<.5){const a=nz(-6,6),x0=nz(-5,5),x1=nz(-9,9);return{q:`y 가 x 에 정비례하고, x = ${N(x0)} 일 때 y = ${N(a*x0)}`,ask:'a 의 값과 y 의 값을 쓰세요 · y = ax',in:[['a ='],[`x = ${N(x1)} 일 때 y =`]],ans:[a,a*x1],at:`a = ${N(a)},  y = ${N(a*x1)}`,sol:`y = ax 에 넣으면 ${N(a*x0)} = a × ${P(x0)}  →  a = ${N(a)}  →  y = ${lin(a,'x')} 에 x = ${N(x1)}  →  y = ${N(a*x1)}`}}
+ 36:()=>{if(rnd()<.5){const a=nz(-6,6),x0=nz(-5,5);let x1;do x1=nz(-9,9);while(x1==x0);return{q:`y 가 x 에 정비례하고, x = ${N(x0)} 일 때 y = ${N(a*x0)}`,ask:`y = ax 로 놓고 a 의 값과, x = ${N(x1)} 일 때 y 의 값을 구하세요`,in:[['a ='],[`x = ${N(x1)} 일 때 y =`]],ans:[a,a*x1],at:`a = ${N(a)},  y = ${N(a*x1)}`,sol:`y = ax 에 넣으면 ${N(a*x0)} = a × ${P(x0)}  →  a = ${N(a)}  →  y = ${lin(a,'x')} 에 x = ${N(x1)}  →  y = ${N(a*x1)}`}}
    const a=pick([6,12,-12,24,-6,18,-18,36]),D=[];for(let i=1;i<=Math.abs(a);i++)if(Math.abs(a)%i==0){D.push(i);D.push(-i)}const x0=pick(D.filter(v=>Math.abs(v)<10)),x1=pick(D.filter(v=>v!=x0&&Math.abs(v)<13));
-   return{q:`y 가 x 에 반비례하고, x = ${N(x0)} 일 때 y = ${N(a/x0)}`,ask:'a 의 값과 y 의 값을 쓰세요 · y = a/x',in:[['a ='],[`x = ${N(x1)} 일 때 y =`]],ans:[a,a/x1],at:`a = ${N(a)},  y = ${N(a/x1)}`,sol:`y = F{a}{x} 에서 a = xy = ${P(x0)} × ${P(a/x0)} = ${N(a)}  →  x = ${N(x1)} 일 때 y = F{${N(a)}}{${N(x1)}} = ${N(a/x1)}`}},
+   return{q:`y 가 x 에 반비례하고, x = ${N(x0)} 일 때 y = ${N(a/x0)}`,ask:`y = F{a}{x} 로 놓고 a 의 값과, x = ${N(x1)} 일 때 y 의 값을 구하세요`,in:[['a ='],[`x = ${N(x1)} 일 때 y =`]],ans:[a,a/x1],at:`a = ${N(a)},  y = ${N(a/x1)}`,sol:`y = F{a}{x} 에서 a = xy = ${P(x0)} × ${P(a/x0)} = ${N(a)}  →  x = ${N(x1)} 일 때 y = F{${N(a)}}{${N(x1)}} = ${N(a/x1)}`}},
  37:()=>{const t=ri(0,2),k=nz(-5,5);
    if(t==0){const a=nz(-6,6),b=ri(-9,9),v=a*k+b;return{q:`f(x) = ${poly([[a,'x'],[b,'']])} 일 때, f(${N(k)})`,ask:'값을 구하세요',in:[['']],ans:[v],at:N(v),sol:`x 자리에 ${P(k)} 대입: ${N(a)} × ${P(k)}${b?` ${b<0?'−':'+'} ${Math.abs(b)}`:''} = ${N(v)}`}}
    if(t==1){const a=nz(-3,3),b=ri(-9,9),v=a*k*k+b;return{q:`f(x) = ${poly([[a,'x²'],[b,'']])} 일 때, f(${N(k)})`,ask:'값을 구하세요',in:[['']],ans:[v],at:N(v),sol:`${N(a)} × ${P(k)}²${b?` ${b<0?'−':'+'} ${Math.abs(b)}`:''} = ${N(a)} × ${k*k}${b?` ${b<0?'−':'+'} ${Math.abs(b)}`:''} = ${N(v)}${k<0?`  ((${N(k)})² = ${k*k})`:''}`}}
@@ -606,11 +608,11 @@ function dCheck(){if(dRes!=null)return;let ok;const a=dr.ans;
   ok=dr.pair?([...v].sort((p,q)=>p-q).join()==[...a].sort((p,q)=>p-q).join()):v.join()==a.join()}
  dRes=ok;dStreak=ok?dStreak+1:0;dLog.push(ok);if(dLog.length>10)dLog=dLog.slice(-10);
  const t=S.tot[sel]=S.tot[sel]||{n:0,r:0,d:''};t.n++;if(ok)t.r++;t.d=today();save();render()}
-function dKey(e){if(e.key=='Enter'){e.preventDefault();dRes==null?dCheck():(newDrill(),render())}}
+function dKey(e){if(e.key=='Enter'){e.preventDefault();e.stopPropagation();dRes==null?dCheck():(newDrill(),render())}}
 function drillIn(){const off=dRes!=null?'disabled':'';
  if(dr.choice)return `<div class="dchoice">${dr.choice.map(([v,t])=>`<button class="${dIn.ch==v?'on':''}" ${off} onclick="dIn.ch='${v}';render()">${t}</button>`).join('')}</div>`;
  if(dr.ineq)return `<div class="din"><span>x</span><select aria-label="부등호" onchange="dIn.op=this.value" ${off}><option value="">?</option>${['<','>','≤','≥'].map(o=>`<option ${dIn.op==o?'selected':''}>${o}</option>`).join('')}</select><input aria-label="수" inputmode="text" autocomplete="off" value="${esc(dIn[1]??'')}" oninput="dIn[1]=this.value" onkeydown="dKey(event)" ${off}></div>`;
- let j=0;return `<div class="din">${dr.in.map(([lab,t])=>{if(t=='end')return `<span class="lab">${lab}</span>`;const k=j++;return `<span class="lab">${lab}</span><input aria-label="답 ${k+1}" inputmode="text" autocomplete="off" value="${esc(dIn[k]??'')}" oninput="dIn[${k}]=this.value" onkeydown="dKey(event)" ${off}>`}).join('')}</div>`}
+ let j=0;return `<div class="din">${dr.in.map(([lab,t],n)=>{if(t=='end')return `<span class="lab">${lab}</span></span>`;const k=j++,e=dr.in[n+1]&&dr.in[n+1][1]=='end';return `<span class="ig"><span class="lab">${lab}</span><input aria-label="답 ${k+1}" inputmode="text" autocomplete="off" value="${esc(dIn[k]??'')}" oninput="dIn[${k}]=this.value" onkeydown="dKey(event)" ${off}>${e?'':'</span>'}`}).join('')}</div>`}
 function drillV(){if(!dr)newDrill();const c=C.find(x=>x.id==sel),t=S.tot[sel];
  const list=`<div class="slist">${fromMap.length?`<div class="slabel">🗺️ ${FROM}에서 넘어온 개념</div>`:''}${order().map((id,j)=>{const s=S.tot[id];
   return `${fromMap.length&&j==fromMap.length?'<div class="slabel">나머지 개념</div>':''}<button class="si ${sel==id?'on':''}" onclick="goC(${id})"><span class="mk ${fromMap.includes(id)?'':'no'}"></span><span>${cn(id)}${noTag(id)}</span><span class="pg">${s?s.r+'/'+s.n:'—'}</span></button>`}).join('')}</div>`;
@@ -619,7 +621,7 @@ function drillV(){if(!dr)newDrill();const c=C.find(x=>x.id==sel),t=S.tot[sel];
  <div class="chead"><div class="cname"><span class="g-tag">${c.g}</span> ${c.name}</div><div class="acts" style="margin:0">${dStreak>=2?`<span class="streak">🔥 ${dStreak}연속 정답</span>`:''}<a class="btn ghost sm" href="${OX_URL}?c=${sel}&u=${unit}&from=drill">⭕ 이 개념 오개념 OX →</a></div></div>
  <div class="dq">${M(dr.q)}</div><div class="dask">${M(dr.ask)}</div>${drillIn()}
  <div style="text-align:center;margin-top:16px">${dRes==null?`<button class="btn" onclick="dCheck()">확인</button>`:`<button class="btn" onclick="newDrill();render()">다음 문제 →</button>`}</div>
- ${dRes!=null?`<div class="res ${dRes?'r':'w'}"><div class="h">${dRes?'✓ 정답!':'✗ 정답은 '+ansTxt(dr)}</div>${M(dr.sol)}${dRes?'':`<div class="acts"><button class="btn ghost sm" onclick="modal=${sel};render()">📖 개념 다시 보기</button></div>`}</div>`:''}
+ ${dRes!=null?`<div class="res ${dRes?'r':'w'}"><div class="h">${dRes?'✓ 정답!':'✗ 정답은 '+M(ansTxt(dr))}</div>${M(dr.sol)}${dRes?'':`<div class="acts"><button class="btn ghost sm" onclick="modal=${sel};render()">📖 개념 다시 보기</button></div>`}</div>`:''}
  ${dRes!=null&&dLog.length>=10&&dLog.filter(Boolean).length<=6?`<div class="nudge">🙋 이번 10문제 중 ${dLog.filter(Boolean).length}개 맞았어요. 개념을 한 번 더 보고 오면 훨씬 쉬워져요.<div class="acts"><button class="btn ghost sm" onclick="modal=${sel};render()">📖 개념 다시 보기</button><a class="btn ghost sm" href="${MAP_URL}?open=${sel}">🗺️ 지도에서 보기</a><a class="btn ghost sm" href="${OX_URL}?c=${sel}&u=${unit}&from=drill">⭕ 오개념 OX</a></div></div>`:''}
  <div class="dsum">${Array.from({length:10},(_,k)=>`<div class="${dLog[k]==null?'':dLog[k]?'r':'w'}">${k+1}</div>`).join('')}</div>
  <div class="hint" style="text-align:center;margin-top:8px">숫자는 매번 새로 바뀌어요 · 이번에 푼 10문제 · 이 개념 누적 ${t?t.r+' / '+t.n:'0 / 0'}</div></div></div></div>`}
@@ -629,7 +631,7 @@ function seeded(s){return()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s
 function makeSheet(){const keep=rnd;rnd=seeded(shSeed*7919);const items=[];try{shSel.forEach(id=>{const seen=new Set();let k=0,guard=0;while(k<shN&&guard<200){guard++;const d=G[id]();if(seen.has(d.q))continue;seen.add(d.q);items.push({c:id,d});k++}})}finally{rnd=keep}return items}
 const qTxt=d=>M(d.q)+' <span class="ask">· '+M(d.ask.replace(/ · .*/,'').replace('고르세요','쓰세요'))+'</span>';
 function paperHTML(items,key){return `<div class="paper"><div class="ph"><h3>${key?'정답':'예비고1 수학 · 연산 드릴 학습지'}</h3><span class="nm">${key?shSel.map(cn).join(' · '):'날짜 ____ / ____   이름 ______________'}</span></div>
- ${shSel.map(id=>{const L=items.filter(it=>it.c==id);const base=items.indexOf(L[0]);return `<div class="sec2">${cn(id)}</div><div class="grid">${L.map((it,j)=>`<div class="pq ${key?'k':''}"><b>${base+j+1}.</b> ${qTxt(it.d)}${key?`<div class="ka">→ ${ansTxt(it.d)}</div>`:''}</div>`).join('')}</div>`}).join('')}
+ ${shSel.map(id=>{const L=items.filter(it=>it.c==id);const base=items.indexOf(L[0]);return `<div class="sec2">${cn(id)}</div><div class="grid">${L.map((it,j)=>`<div class="pq ${key?'k':''}"><b>${base+j+1}.</b> ${qTxt(it.d)}${key?`<div class="ka">→ ${M(ansTxt(it.d))}</div>`:''}</div>`).join('')}</div>`}).join('')}
  <div class="foot2">예비고1 수학 연산 드릴 · made by Cheon R</div></div>`}
 function sheetV(){const items=shSel.length?makeSheet():[];
  return `<div class="sheetset"><div class="card"><b>학습지 만들기</b><div class="hint" style="margin:4px 0 14px">개념을 고르면 숫자가 다른 문제로 A4 학습지를 만들어요</div>
@@ -683,7 +685,7 @@ function coverHTML(){const L=[...new Set(shSel.map(i=>{const c=C.find(x=>x.id==i
  return `<div class="paper cov"><div class="cu">${esc(APP_NAME.replace(' 연산 드릴',''))} · ${esc(L[0]||'')}${L.length>1?' 외 '+(L.length-1)+'단원':''}</div><div class="ct">오답노트</div><div class="cl">${shSel.map(i=>esc(cn(i))).join(' · ')}</div><div class="sp"></div><hr><div style="font-size:14px;color:#888">이름 ______________________</div><div class="cf"><span>${d.getFullYear()}. ${d.getMonth()+1}. ${d.getDate()}</span><span>약한 개념 ${shSel.length} · 문제 ${shSel.length*shN}</span></div></div>`}
 {const _paper=paperHTML;paperHTML=function(items,key){return (!key&&rCover&&rCover==shSel.join(',')?coverHTML():'')+_paper(items,key)}}   // 문제지 앞에만 표지 (정답지에는 안 붙어요)
 {const _rec=recV;recV=function(){return reportV()+_rec()}}   // 기존 '개념별 기록' 위에 리포트를 얹어요
-function conceptV(){const c=C.find(x=>x.id==modal);return box(`<span class="g-tag">${c.g}</span><h2>${c.name}</h2><div class="hint" style="font-size:14px">${c.core}</div>
+function conceptV(){const c=C.find(x=>x.id==modal);return box(`<span class="g-tag">${c.g}</span><h2>${c.name}</h2><div class="hint" style="font-size:14px">${M(c.core)}</div>
  <div class="formula">${c.f.split('|').map(l=>`<span class="fl">${M(l)}</span>`).join('')}</div><div style="font-size:14px;line-height:1.9"><b style="color:var(--deep)">예시</b> ${M(c.ex)}</div>
  <div class="mbtns"><a class="btn ghost" href="${MAP_URL}?open=${c.id}">🗺️ 개념 지도에서 보기</a><button class="btn" onclick="modal=null;render()">닫기</button></div>`)}
 function setV(){return box(`<h2>⚙️ 설정</h2>
