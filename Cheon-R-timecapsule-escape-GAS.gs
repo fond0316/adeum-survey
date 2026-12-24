@@ -7,11 +7,11 @@
  * 코드 수정 후 재배포는 반드시 "배포 관리 → 수정(연필) → 새 버전 → 배포" (= 수정 배포). 새 배포를 만들면 주소가 바뀜.
  * 시트 탭은 지우지 마세요. 잘못 지웠으면 setup() 을 한 번 실행하면 머리글이 다시 만들어져요.
  *
- * 탭: 설정 / 편지 / 판 / 팀 / 기록
+ * 탭: 설정 / 편지 / 판 / 팀 / 기록 / 추억(연말판: 모둠별 1년 기억 적기)
  */
 var APP_NAME = '사라진 타임캡슐';
 var INIT_PW = '타임캡슐';            // 처음 비밀번호 = 앱 이름. 관리자 화면에서 꼭 바꾸기
-var VER = '1.0';
+var VER = '1.1';
 var TZ = 'Asia/Seoul';
 
 var HEAD = {
@@ -19,18 +19,19 @@ var HEAD = {
   '편지': ['번호', '날짜(고정)', '숫자(고정)', '편지 내용', '서명 줄'],
   '판': ['판코드', '만든 시각', '상태', '난이도', '제한(초)', '시작 시각(ms)', '종료 시각(ms)'],
   '팀': ['판코드', '모둠', '팀 이름', '팀원', '캐릭터', '들어온 시각', '기기ID'],
-  '기록': ['시각', '판코드', '모둠', '순번', '종류', '방', '내용', '경과(초)']
+  '기록': ['시각', '판코드', '모둠', '순번', '종류', '방', '내용', '경과(초)', '순위 기록(초)'],
+  '추억': ['시각', '판코드', '모둠', '팀 이름', '누가', '1년 한마디', '제일 재밌었던 일', '제일 기억에 남는 순간', '고마운 친구', '숨김']
 };
 var DEF_LETTERS = [
-  ['1', '3월 2일', '2', '너희 자리를 1년 동안 지켜봤지.\n첫날 너희는 서로 이름도 몰라서 교실이 조용했어.\n타임캡슐은 내가 잠깐 맡아 둘게. 찾으러 와 봐.', '— X (오늘도 커피 두 잔째)'],
-  ['2', '12월 18일', '6', '실험은 늘 실패에서 시작해.\n기말고사가 끝난 오늘, 다들 정말 고생 많았어.\n계단을 내려가면 조용한 곳이 나올 거야.', '— X (손에 흰 분필 가루가 묻은 채로)'],
-  ['3', '7월 15일', '2', '답은 늘 책 속에 있었어.\n여름방학 전날, 교실에서 떠들던 너희 목소리가 아직 들려.', '— X (수학 문제 풀 때가 제일 행복한 사람)'],
-  ['4', '5월 8일', '0', '우리 반 노래를 기억해?\n체육대회 날 목이 쉬도록 같이 불렀잖아.\n거울 너머에서 기다릴게.', '— X (출석부를 매일 들고 다님. 5교시엔 "얘들아, 졸지 마!")']
+  ['1', '3월 2일', '2', '첫날 너희 너무 조용해서 내가 더 긴장했잖아 ㅋㅋ\n그때부터 1년 동안 너희 자리를 다 지켜봤지.\n타임캡슐? 내가 데려갔어. 찾으러 와 봐~', '— X (오늘도 커피 두 잔째. 아직 안 졸림)'],
+  ['2', '12월 18일', '6', '실험은 원래 실패부터야. 기말도… 뭐 그렇지? ㅋㅋ\n그래도 끝까지 버틴 너희, 진짜 칭찬해.\n계단을 내려가면 조용한 곳이 나올 거야. 쉿.', '— X (손에 흰 분필 가루 묻은 채로 채점 중)'],
+  ['3', '7월 15일', '2', '답은 늘 책 속에 있었어. 너희가 안 펴서 그렇지 ㅋㅋ\n방학 전날 에어컨 앞에 다 모여 있던 너희, 아직 눈에 선해.', '— X (수학 문제 풀 때가 제일 행복한 사람. 진심임)'],
+  ['4', '5월 8일', '0', '우리 반 노래 기억하지?\n체육대회 날 목 쉬어서 다음 날 다들 쉰 목소리였잖아 ㅋㅋ\n거울 너머에서 기다릴게.', '— X (출석부를 매일 들고 다님. 5교시엔 "얘들아, 졸지 마!")']
 ];
 var DEF_SET = [
   ['관리자비밀번호', INIT_PW],
   ['X의 정체', '담임 선생님'],
-  ['엔딩 편지', '1년 동안 우리 반이어서 정말 고마웠어.\n처음엔 서로 이름도 어색했던 너희가\n이제는 서로의 가장 든든한 편이 되었네.\n2학년이 되어도 오늘처럼 같이 웃자!\n— 너희의 X, 담임 선생님이'],
+  ['엔딩 편지', '얘들아, 1년 동안 우리 반이어서 진짜 고마웠어.\n3월엔 서로 이름도 어색해서 조용하더니\n이제는 시끄러워서 내가 "조용!"을 외치게 됐네 ㅋㅋ\n체육대회, 시험 기간, 방학 전날… 다 너희라서 좋았어.\n2학년 가서도 오늘처럼 같이 웃자. 진심이야.\n— 너희의 X, 담임 선생님이'],
   ['엔딩 깨달음 대사', '커피 두 잔, 수학, 출석부, "얘들아 졸지 마!", 흰 분필과 초록 칠판… 설마?!'],
   ['설치ID', ''],
   ['관리자기기', '']
@@ -137,6 +138,9 @@ function route_(p) {
     case 'start': return setStatus_(p, 'play');
     case 'reveal': return setStatus_(p, 'reveal');
     case 'ev': return ev_(p);
+    case 'memo': return memo_(p);
+    case 'memos': return memos_(p);
+    case 'memoHide': return memoHide_(p);
     default: return { ok: false, msg: '알 수 없는 요청' };
   }
 }
@@ -202,7 +206,7 @@ function teams_(g) {
 }
 function events_(g) {
   return rows_('기록').filter(function (r) { return String(r[1]) === String(g); })
-    .map(function (r, i) { return { i: i + 1, t: +r[2], q: +r[3], k: String(r[4]), room: +r[5], x: String(r[6]), el: +r[7] }; });
+    .map(function (r, i) { return { i: i + 1, t: +r[2], q: +r[3], k: String(r[4]), room: +r[5], x: String(r[6]), el: +r[7], ef: (r[8] === '' || r[8] == null) ? +r[7] : +r[8] }; });
 }
 function state_(g, since) {
   var c = CacheService.getScriptCache(), key = 'st:' + g, v = c.get(key), o;
@@ -222,7 +226,7 @@ function join_(p) {
     var G = findGame_(p.g); if (!G) return { ok: false, msg: '판을 찾을 수 없어요. 칠판의 QR을 다시 찍어 주세요' };
     var T = teams_(p.g), mine = T.filter(function (x) { return x.t === team; })[0];
     if (mine && mine.dev !== String(p.dev)) return { ok: false, taken: true, msg: team + '모둠은 이미 들어왔어요' };
-    var row = [p.g, team, String(p.name || (team + '모둠')).slice(0, 20), String(p.mem || '').slice(0, 80), String(p.ch || 'girl'), now_(), String(p.dev || '')];
+    var row = [p.g, team, memoCut_(p.name || (team + '모둠'), 20), memoCut_(p.mem, 80), String(p.ch || 'girl'), now_(), String(p.dev || '')];
     if (mine) {
       var r = rows_('팀');
       for (var i = 0; i < r.length; i++) if (String(r[i][0]) === String(p.g) && +r[i][1] === team) { sh_('팀').getRange(i + 2, 1, 1, row.length).setValues([row]); break; }
@@ -237,14 +241,52 @@ function ev_(p) {
     var G = findGame_(p.g); if (!G) return { ok: false, msg: '판 없음' };
     var E = events_(p.g), team = +p.t, q = +p.q;
     var dup = E.filter(function (e) { return e.t === team && e.q === q; })[0];
-    if (!dup) sh_('기록').appendRow([now_(), p.g, team, q, String(p.k), +p.room || 0, String(p.x || '').slice(0, 60), +p.el || 0]);
+    if (!dup) sh_('기록').appendRow([now_(), p.g, team, q, memoCut_(p.k, 20), +p.room || 0, memoCut_(p.x, 60), +p.el || 0, p.ef == null || p.ef === '' ? +p.el || 0 : +p.ef]);
     var rank = 0;
     if (String(p.k) === 'escape') {
-      var done = E.filter(function (e) { return e.k === 'escape'; }).map(function (e) { return e.t; });
-      if (done.indexOf(team) < 0) done.push(team);
+      // 연말판: 순위 기록(ef = 기억 적는 동안 멈춘 시간 빼고, 힌트 벌점 더한 초)이 짧은 순서. 같으면 먼저 도착한 팀.
+      var seen = {}, esc = E.filter(function (e) { if (e.k !== 'escape' || seen[e.t]) return false; seen[e.t] = 1; return true; });
+      if (!seen[team]) esc.push({ t: team, ef: p.ef == null || p.ef === '' ? +p.el || 0 : +p.ef, i: 1e9 });
+      esc.sort(function (a, b) { return (a.ef - b.ef) || (a.i - b.i); });
+      var done = esc.map(function (e) { return e.t; });
       rank = done.indexOf(team) + 1;
     }
     CacheService.getScriptCache().remove('st:' + p.g);
     return { ok: true, rank: rank, status: G.status };
+  });
+}
+
+/* ---------- 추억 (연말판: 1년 기억 적기 → 칠판 추억 벽) ---------- */
+// 한 줄 = (판, 모둠, 누가). 누가 = '(모둠)'이면 모둠이 같이 쓴 칸(재밌었던 일·기억에 남는 순간), 이름이면 그 친구 칸(1년 한마디·고마운 친구).
+// 학생 답은 이 선생님 시트에만 저장돼요 (등록부로 보내지 않음). 같은 판·모둠·누가는 마지막 답으로 덮어써요.
+function memoCut_(v, n) { return String(v == null ? '' : v).replace(/^[=+\-@]/, "'$&").slice(0, n); }
+function memo_(p) {
+  return lock_(function () {
+    var G = findGame_(p.g); if (!G) return { ok: false, msg: '판 없음' };
+    var team = +p.t; if (!(team >= 1 && team <= 15)) return { ok: false, msg: '모둠 번호가 이상해요' };
+    var who = memoCut_(p.who || '(모둠)', 20);
+    var tm = teams_(p.g).filter(function (x) { return x.t === team; })[0];
+    var row = [now_(), String(p.g), team, memoCut_(tm ? tm.name : '', 20), who, memoCut_(p.a1, 80), memoCut_(p.a2, 80), memoCut_(p.a3, 80), memoCut_(p.a4, 100), ''];
+    var sh = sh_('추억'), r = rows_('추억');
+    for (var i = 0; i < r.length; i++) if (String(r[i][1]) === String(p.g) && +r[i][2] === team && String(r[i][4]) === who) {
+      row[9] = String(r[i][9] || ''); sh.getRange(i + 2, 1, 1, row.length).setValues([row]); return { ok: true, updated: true };
+    }
+    sh.appendRow(row);
+    return { ok: true };
+  });
+}
+function memos_(p) {
+  if (!pwOk_(p)) return { ok: false, msg: '비밀번호가 맞지 않아요' };
+  if (getSet_('관리자비밀번호') === INIT_PW) return { ok: false, msg: '처음 비밀번호를 바꿔야 추억 벽을 볼 수 있어요 (학생 글 보호)' };
+  var list = rows_('추억').filter(function (r) { return String(r[1]) === String(p.g); })
+    .map(function (r) { return { t: +r[2], name: String(r[3]), who: String(r[4]), a1: String(r[5]), a2: String(r[6]), a3: String(r[7]), a4: String(r[8]), hide: String(r[9]) === 'O' }; });
+  return { ok: true, memos: list };
+}
+function memoHide_(p) {
+  if (!pwOk_(p)) return { ok: false, msg: '비밀번호가 맞지 않아요' };
+  return lock_(function () {
+    var sh = sh_('추억'), r = rows_('추억'), n = 0, who = p.who == null ? null : String(p.who);
+    for (var i = 0; i < r.length; i++) if (String(r[i][1]) === String(p.g) && +r[i][2] === +p.t && (who === null || String(r[i][4]) === who)) { sh.getRange(i + 2, 10).setValue(p.hide === '1' ? 'O' : ''); n++; }
+    return n ? { ok: true, n: n } : { ok: false, msg: '그 답이 없어요' };
   });
 }
