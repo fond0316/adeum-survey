@@ -65,6 +65,12 @@ footer{display:flex;justify-content:space-between;gap:6px 20px;flex-wrap:wrap;fo
 
 .q3{font-size:17px}.sm,.lead,.why{text-wrap:pretty}
 .fl small.who{color:#2b2350;font-weight:650;word-break:keep-all}
+.tbl.hak .tr .no{white-space:nowrap;font-size:16px}
+.tbl.hak .tr{grid-template-columns:66px 78px minmax(0,1fr) 316px 128px 104px}
+@media(max-width:1000px) and (min-width:701px){.tbl.hak .tr{grid-template-columns:62px 70px minmax(0,1fr) 250px 100px 84px}}
+@media(max-width:700px){.tbl.hak .tr{grid-template-columns:54px 1fr 118px 92px}.tbl.hak .tr .no{font-size:14px;padding-left:2px;padding-right:2px}}
+.ftabs button.tx{flex:none;min-width:44px;padding:0 10px;font-size:20px;color:#5f5890}
+.ftabs button.on+button.tx{background:#fff;margin-top:-2px;box-shadow:inset 0 -4px var(--bl)}
 
 :root{--tx:#241f3d;--sub:#5f5890;--bg:#ece8f8;--line:#c6bde3;--m:#5b4a9e;--md:#43357d}
 #toast{z-index:1001}
@@ -120,7 +126,6 @@ var SPELL=[ // [틀린 말, 맞는 말, 규정]
  ["앙케이트","앙케트","외래어 표기법"]];
 var SPECIAL=/[①-⑳㉠-㉻ⓐ-ⓩ∙《》『』「」※★☆●○◎◇◆□■△▲▽▼→←↑↓♥♡♪]/g;
 var ENDMAP={"하였다":"함","했다":"함","되었다":"됨","됐다":"됨","있었다":"있음","없었다":"없음","이었다":"임"};
-var EMPH=/(매우|굉장히|아주|너무|정말|상당히)(?=\s)/g;
 
 /* ───────── 작은 도구 ───────── */
 function $(q){return document.querySelector(q)}
@@ -184,7 +189,8 @@ function detect(sh){
       if(no===null&&/^(번호|학번|순번|No\.?|반\/번호|학생개인번호)$/i.test(v))no=L;
       else if(nm===null&&/^(성명|이름|학생명)$/.test(v))nm=L;
       else if(/(특기사항|종합의견|세부능력|내용|입력|활동사항|기록)/.test(v)&&!/영재|발명/.test(v))tx.push(L)});
-    if(no&&nm){hdr={row:rns[q],no:no,nm:nm,tx:tx,r:r};break}}
+    if(no&&nm){hdr={row:rns[q],no:no,nm:nm,tx:tx,r:r};
+      Object.keys(r).forEach(function(L){var v=nz(r[L]);if(v==="학년")hdr.gr=L;else if(v==="반/번호")hdr.cn=L});break}}
   if(!hdr)return null;
   var data=rns.filter(function(n){return n>hdr.row});
   if(!hdr.tx.length){ // 머리글에서 못 찾으면 글이 가장 긴 칸
@@ -196,27 +202,35 @@ function detect(sh){
   return hdr}
 function students(sh,hdr,L){
   var out=[];Object.keys(sh.rows).map(Number).sort(function(a,b){return a-b}).forEach(function(n){if(n<=hdr.row)return;var r=sh.rows[n],nm=String(r[hdr.nm]||"").trim();if(!nm)return;
-    var t=String(r[L]==null?"":r[L]);out.push({row:n,no:String(r[hdr.no]||"").trim(),nm:nm,o:t,x:t,lock:false,keep:{},log:[]})});
+    var t=String(r[L]==null?"":r[L]);var no=String(r[hdr.no]||"").trim(),g=hdr.gr?String(r[hdr.gr]||"").trim():"",cn=hdr.cn?String(r[hdr.cn]||"").trim().split("/"):[];
+    if(g&&cn.length===2&&+cn[0]&&+cn[1])no=+g+("0"+ +cn[0]).slice(-2)+("0"+ +cn[1]).slice(-2); // 학번: 학년+반2자리+번호2자리
+    out.push({row:n,no:no,nm:nm,o:t,x:t,lock:false,keep:{},log:[]})});
   return out}
 function mkTab(book,sh,fileCtx,hdr){
   var g=guess(fileCtx+" "+sh.name+" "+hdr.ctx),L=hdr.tx[0];
   return{book:book,sh:sh,hdr:hdr,col:L,cols:hdr.tx.slice(),t:g.t,lim:g.lim,ver:0,st:students(sh,hdr,L),dc:null}}
 async function addFiles(list){
-  var arr=Array.prototype.slice.call(list),added=0,bad=[];
+  var arr=Array.prototype.slice.call(list),added=0,bad=[],dup=[];
   for(var i=0;i<arr.length;i++){var f=arr[i];
     if(!/\.xlsx$/i.test(f.name)){bad.push(f.name+" (.xlsx만 돼요. .xls라면 엑셀에서 '다른 이름으로 저장'으로 .xlsx로 바꿔 주세요)");continue}
-    try{var bk=await readBook(f),n=0;bk.sheets.forEach(function(sh){var h=detect(sh);if(h){TABS.push(mkTab(bk,sh,f.name,h));n++}});
-      if(!n)bad.push(f.name+" (번호·이름 머리글이 있는 표를 못 찾았어요)");added+=n}
+    try{var bk=await readBook(f),n=0;bk.sheets.forEach(function(sh){var h=detect(sh);if(h){n++; // 같은 내용의 표는 한 번만
+        var sig=JSON.stringify(sh.rows);if(TABS.some(function(t){return t.book&&JSON.stringify(t.sh.rows)===sig})){if(dup.indexOf(f.name)<0)dup.push(f.name);return}
+        TABS.push(mkTab(bk,sh,f.name,h));added++}});
+      if(!n)bad.push(f.name+" (번호·이름 머리글이 있는 표를 못 찾았어요)")}
     catch(e){var em=String(e&&e.message||"");bad.push(f.name+" ("+(/[a-z]/i.test(em)&&!/[가-힣]/.test(em)?"엑셀(.xlsx) 파일이 아니거나 깨졌어요":em||"읽지 못했어요")+")")}}
   if(bad.length)toast("못 읽은 파일: "+bad.join(" / "));
-  if(added){DEMO=false;if(SC===1)CUR=0;SC=2;FLT=0;EDITROW=-1;render();if(!bad.length)toast("엑셀 "+added+"개 표를 읽었어요")}
-  else if(!bad.length)toast("읽을 표가 없어요")}
+  if(added){DEMO=false;if(SC===1)CUR=0;SC=2;FLT=0;EDITROW=-1;render();if(!bad.length)toast(dup.length?"이미 넣은 파일은 빼고 "+added+"개 표를 읽었어요":"엑셀 "+added+"개 표를 읽었어요")}
+  else if(!bad.length)toast(dup.length?"이미 넣은 파일이에요. 한 번만 넣었어요":"읽을 표가 없어요")}
 
 /* ───────── 점검 (매번 같은 결과) ───────── */
 function findAll(x,low,w){var out=[],lw=w.toLowerCase(),ascii=/^[\x00-\x7f]+$/.test(w),i=-1;
   while((i=low.indexOf(lw,i+1))>=0){if(ascii){var a=x.charAt(i-1),b=x.charAt(i+w.length);if(/[A-Za-z0-9]/.test(a)||/[A-Za-z0-9]/.test(b))continue}out.push(i)}
   return out}
-function sentsOf(t){var m=t.match(/[^.!?\n]+[.!?]?/g)||[];return m.map(function(s){return s.trim()}).filter(function(s){return s.length>=12})}
+function sentsOf(t){ // 따옴표(책 제목·주제) 안의 . ? ! 에서는 문장을 끊지 않아요
+  var tk=t.match(/'[^'\n]*'|"[^"\n]*"|‘[^’\n]*’|“[^”\n]*”|[\s\S]/g)||[],out=[],cur="";
+  tk.forEach(function(c){if(c==="\n"){out.push(cur);cur=""}else{cur+=c;if(c==="."||c==="!"||c==="?"){out.push(cur);cur=""}}});out.push(cur);
+  return out.map(function(z){return z.trim()}).filter(function(z){return z.length>=12&&!STOCK.test(z)})}
+var STOCK=/^(이를|[을를])? ?주제로 ?(한 )?(독서)? ?(탐구)? ?보고서를 ?(작성|제출)함\.?$/; // 누구나 쓰는 말은 겹침에서 빼요
 function dupMap(T){
   if(T.dc&&T.dc.v===T.ver)return T.dc.m;var m={};
   T.st.forEach(function(s){var seen={};sentsOf(s.x).forEach(function(z){var d=m[z]||(m[z]={n:0,total:0,who:[]});d.total++;if(!seen[z]){seen[z]=1;d.n++;d.who.push(s)}})});
@@ -235,8 +249,6 @@ function rawHits(T,s){
   while((m=re.exec(x)))add(m.index,1,2,"특수문자","특수문자와 번호 기호는 되도록 쓰지 않아요.",GU+"30쪽","");
   BAN.forEach(function(g){g.w.forEach(function(w){if(w.indexOf("○")>=0)return;
     findAll(x,low,w).forEach(function(i){add(i,w.length,BAN_LV1[g.g]||2,g.g,g.why,pg(g.p),null)})})});
-  re=new RegExp(EMPH.source,"g");
-  while((m=re.exec(x)))add(m.index,m[0].length+1,3,"강조하는 말","빼도 뜻이 통해요. 한 일이 더 잘 보여요.","점검기 도움말","");
   var dm=dupMap(T);
   sentsOf(x).forEach(function(z){var d=dm[z];if(d&&d.n>1){var i=x.indexOf(z),who="겹침: "+d.who.filter(function(o){return o!==s}).map(function(o){return o.nm}).join(", ")+" · 총 "+d.total+"번";add(i,z.length,2,"같은 문장",who,"점검기 도움말",null);out[out.length-1].who=who}});
   out.sort(function(a,b){return a.i-b.i||a.sev-b.sev||b.l-a.l});
@@ -288,15 +300,15 @@ function B1(){var r="";for(var i=1;i<=12;i++)r+='<div class="gr"><b>'+i+'</b><i>
   return '<div class="b">'+bh()+'<div class="b1"><div class="gh0" aria-hidden="true"><div class="gr hd"><b>번호</b><i>이름</i><i>글</i><i>고칠 곳</i></div>'+r+'</div>'
   +drop('<span class="big">나이스 엑셀을<br>이 표 위에 놓으세요</span><span class="sm">나이스에서 내려받은 엑셀(.xlsx)을 끌어다 놓으면 반 전체가 한 표로 펼쳐지고, 고칠 곳에 형광펜이 칠해져요. 행발, 세특, 창체를 여러 개 넣어도 돼요.</span><span class="btn pri">엑셀 파일 고르기</span>')
   +'<div class="b1f"><p class="safe">'+LOCK+SAFE+'</p>'+Bt("demo","","btn","가짜 자료로 해 보기")+'</div></div>'+footer()+'</div>'}
-function tabsBar(){return '<nav class="tabs"><div class="ftabs" role="tablist">'+TABS.map(function(T,i){var n=0;T.st.forEach(function(s){n+=hits(T,s).length});return Bt("tab",i,i===CUR?"on":"",esc(tabName(T,i))+' <em>'+(n?n+"곳":"끝")+'</em>','role="tab" aria-selected="'+(i===CUR)+'"')}).join("")+'</div><span class="tot">확정 <b>'+locked()+'</b> / '+allSt().length+'명</span></nav>'}
+function tabsBar(){return '<nav class="tabs"><div class="ftabs" role="tablist">'+TABS.map(function(T,i){var n=0;T.st.forEach(function(s){n+=hits(T,s).length});return Bt("tab",i,i===CUR?"on":"",esc(tabName(T,i))+' <em>'+(n?n+"곳":"끝")+'</em>','role="tab" aria-selected="'+(i===CUR)+'"')+Bt("close",i,"tx","×",'aria-label="'+esc(tabName(T,i))+' 닫기" title="이 표 닫기"')}).join("")+'</div><span class="tot">확정 <b>'+locked()+'</b> / '+allSt().length+'명</span></nav>'}
 function B2(){
   var T=TABS[CUR],c=[0,0,0,0],clean=0,auto=0;
   T.st.forEach(function(s){var h=hits(T,s);h.forEach(function(x){c[x.sev]++;c[0]++;if(x.sev===1&&x.rep!==null)auto++});if(!h.length&&!s.lock&&s.x)clean++});
   var colSel=T.cols.length>1?'<label class="meta">읽은 열 <select data-c="col">'+T.cols.map(function(L){return '<option value="'+L+'"'+(L===T.col?" selected":"")+'>'+L+'열 · '+esc(short(String(T.hdr.r[L]||""),14))+'</option>'}).join("")+'</select></label>':'<span class="meta">읽은 열 '+T.col+'열</span>';
   var h='<div class="b">'+bh('<label class="btn" id="moreBtn" tabindex="0">엑셀 더 넣기<input type="file" multiple accept=".xlsx" hidden></label>'+Bt("save","","btn pri",DOWN+"엑셀 저장"))
-   +'<div class="b-sum"><h2>'+esc(T.t)+' <small>'+esc(T.book?T.book.fn:"체험용 가짜 자료")+(T.book&&T.book.sheets.length>1?" · "+esc(T.sh.name):"")+'</small></h2><div class="flt">'+["전체","수정 필요","확인 필요","참고"].map(function(t,i){return Bt("flt",i,"f"+i+(FLT===i?" on":""),'<b>'+c[i]+'</b>'+t,'aria-pressed="'+(FLT===i)+'"')}).join("")+'</div>'
+   +'<div class="b-sum"><h2>'+esc(T.t)+' <small>'+esc(T.book?T.book.fn:"체험용 가짜 자료")+(T.book&&T.book.sheets.length>1?" · "+esc(T.sh.name):"")+'</small></h2><div class="flt">'+["전체","수정 필요","확인 필요"].map(function(t,i){return Bt("flt",i,"f"+i+(FLT===i?" on":""),'<b>'+c[i]+'</b>'+t,'aria-pressed="'+(FLT===i)+'"')}).join("")+'</div>'
    +'<div class="bulk">'+Bt("bulk","","btn",'수정 필요 '+auto+'곳 한꺼번에 바꾸기',auto?"":"disabled")+Bt("lockclean","","btn",LOCK+'걸린 곳 없는 '+clean+'명 확정',clean?"":"disabled")+colSel+'<label class="meta">한도 <input type="number" data-c="lim" value="'+T.lim+'" min="100" step="30"> 바이트</label></div></div>'
-   +'<div class="tbl"><div class="tr th"><span>번호</span><span>이름</span><span>글 (누르면 바로 고쳐요)</span><span>고칠 곳</span><span>분량</span><span>확정</span></div>';
+   +'<div class="tbl'+(T.hdr.gr&&T.hdr.cn?" hak":"")+'"><div class="tr th"><span>'+(T.hdr.gr&&T.hdr.cn?"학번":"번호")+'</span><span>이름</span><span>글 (누르면 바로 고쳐요)</span><span>고칠 곳</span><span>분량</span><span>확정</span></div>';
   var shown=0;
   T.st.forEach(function(s,i){
     if(!s.o&&!s.x){return}
@@ -315,7 +327,7 @@ function B3(){var g=logs(),n=allSt().length;
   +'<div class="files">'+OUT.map(function(o,i){return '<div class="frow"><b>'+esc(o.t)+'</b><span>'+esc(o.name)+'</span><em>고친 글 '+o.n+'명</em>'+Bt("dl",i,"btn",DOWN+"받기")+'</div>'}).join("")+'</div>'
   +(OUT.length>1?'<div class="nb" style="margin-top:10px">'+Bt("dlall","","btn pri",DOWN+"모두 받기")+'</div>':'')
   +'<div class="lgh"><h3>바뀐 곳 '+g.length+'곳</h3>'+Bt("csv","","btn","바뀐 곳 목록만 따로 받기",g.length?"":"disabled")+'</div><div class="lg"><div class="lr th"><span>항목</span><span>학생</span><span>처음 글</span><span>고친 글</span><span>근거</span></div>'
-  +g.map(function(x){return '<div class="lr"><span>'+esc(x.T.t)+'</span><span>'+esc(x.s.no)+'번 '+esc(x.s.nm)+'</span><span class="bf">'+esc(x.l.from)+'</span><span class="af">'+esc(x.l.to)+'</span><span class="ba">'+esc(x.l.src)+'</span></div>'}).join("")+(g.length?'':'<p class="emp">사전으로 바꾼 곳은 없어요. (직접 고친 글은 위 엑셀에 들어 있어요)</p>')
+  +g.map(function(x){return '<div class="lr"><span>'+esc(x.T.t)+'</span><span>'+esc(x.s.no)+(x.T.hdr.gr&&x.T.hdr.cn?' ':'번 ')+esc(x.s.nm)+'</span><span class="bf">'+esc(x.l.from)+'</span><span class="af">'+esc(x.l.to)+'</span><span class="ba">'+esc(x.l.src)+'</span></div>'}).join("")+(g.length?'':'<p class="emp">사전으로 바꾼 곳은 없어요. (직접 고친 글은 위 엑셀에 들어 있어요)</p>')
   +'</div><div class="nb">'+Bt("go",2,"btn","점검으로 돌아가기")+Bt("reset","","btn","다른 엑셀 넣기")+'</div></div>'+footer()+'</div>'}
 function render(){var a=document.activeElement,keep=a&&a.id==="edTa"?a.value:null;
   $("#app").innerHTML=SC===1?B1():SC===2?B2():B3();wire();if(window.__rgBar)window.__rgBar();
@@ -360,7 +372,7 @@ async function doSave(){
     out.push({t:tabs.map(function(T){return T.t}).filter(function(v,i,a){return a.indexOf(v)===i}).join("·"),name:bk.fn.replace(/\.xlsx$/i,"")+"_점검완료.xlsx",n:n,blob:blob})}}
   catch(e){toast("저장하지 못했어요: "+(e&&e.message||e));return}
   OUT=out;SC=3;render();if(OUT.length===1&&OUT[0].blob)dlBlob(OUT[0].blob,OUT[0].name)}
-function csvText(){var rows=[["항목","번호","이름","처음 글","고친 글","근거"]];logs().forEach(function(x){rows.push([x.T.t,x.s.no,x.s.nm,x.l.from,x.l.to,x.l.src])});
+function csvText(){var rows=[["항목","학번·번호","이름","처음 글","고친 글","근거"]];logs().forEach(function(x){rows.push([x.T.t,x.s.no,x.s.nm,x.l.from,x.l.to,x.l.src])});
   return "\ufeff"+rows.map(function(r){return r.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(",")}).join("\r\n")}
 
 /* ───────── 누르기 ───────── */
@@ -381,6 +393,10 @@ document.addEventListener("click",function(e){var b=e.target.closest("[data-a]")
    case "undorow":{var s3=T.st[+v];setX(T,s3,s3.o);s3.log=[];s3.keep={};s3.lock=false;break}
    case "save":doSave();return;
    case "go":SC=+v;EDITROW=-1;break;
+   case "close":{var ci=+v,C=TABS[ci];
+     if(C.st.some(function(s){return s.x!==s.o})&&!confirm("이 표에서 고친 글이 있어요. 닫으면 고친 내용이 사라져요. 닫을까요?"))return;
+     if(C.book)C.book.zip.file(C.sh.path,C.sh.xml,{createFolders:false});
+     TABS.splice(ci,1);OUT=[];EDITROW=-1;FLT=0;if(CUR>ci||CUR>=TABS.length)CUR=Math.max(0,CUR-1);if(!TABS.length){SC=1;DEMO=false}break}
    case "reset":TABS=[];OUT=[];CUR=0;SC=1;DEMO=false;break;
    case "dl":{var o=OUT[+v];if(!o.blob){toast("체험용이라 실제 파일은 만들지 않아요");return}dlBlob(o.blob,o.name);return}
    case "dlall":OUT.forEach(function(o,i){setTimeout(function(){dlBlob(o.blob,o.name)},i*700)});return;
