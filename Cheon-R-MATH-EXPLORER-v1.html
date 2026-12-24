@@ -12602,5 +12602,41 @@ window.addEventListener('DOMContentLoaded', ()=>{
   });
 })();
 </script>
+<!-- 좁은 휴대폰에서 개념 정리 표의 첫 칸이 글자 단위로 쪼개지지 않게 (2026-12-24) -->
+<style>@media(max-width:480px){.ct td:first-child strong{white-space:nowrap}.ct th,.ct td{padding-left:6px;padding-right:6px}.ct{word-break:keep-all;overflow-wrap:anywhere}.ct td:first-child{overflow-wrap:normal}}</style>
+<!-- √ 윗줄 표시 (2026-12-24): 화면에 보일 때만 윗줄을 씌워요. 글자 내용(textContent)은 그대로라 정답 비교·저장에는 영향 없음 -->
+<style>vr-w{pointer-events:none}vr-r{border-top:.08em solid currentColor;margin-left:-.14em;padding:0 .1em 0 .14em;white-space:nowrap}vr-p{display:none}</style>
+<script>
+(function(){
+  var SKIP=/^(SCRIPT|STYLE|TEXTAREA|OPTION|TITLE|SELECT|VR-W)$/;
+  function cut(s,i){ /* s[i]는 √ 바로 다음 글자. [앞괄호, 근호 안, 뒷괄호, 끝 위치] */
+    if(s[i]==='('){var d=0;for(var j=i;j<s.length;j++){if(s[j]==='(')d++;else if(s[j]===')'&&--d===0)return ['(',s.slice(i+1,j),')',j+1];}return null;}
+    var m=/^(\d+(\.\d+)?|[A-Za-z][²³]?)/.exec(s.slice(i));return m?['',m[0],'',i+m[0].length]:null;
+  }
+  function el(tag,t){var e=document.createElement(tag);e.textContent=t;return e;}
+  function fix(n){
+    var s=n.nodeValue,p=n.parentNode,k=s.indexOf('√'),last=0,w=null;
+    if(k<0||!p||p.namespaceURI!=='http://www.w3.org/1999/xhtml'||SKIP.test(p.nodeName)||p.isContentEditable||p.closest('vr-w'))return;
+    for(;k>=0;k=s.indexOf('√',k+1)){
+      var c=cut(s,k+1); if(!c)continue;
+      w=w||document.createElement('vr-w');
+      w.appendChild(document.createTextNode(s.slice(last,k+1)));
+      if(c[0])w.appendChild(el('vr-p',c[0]));
+      w.appendChild(el('vr-r',c[1]));
+      if(c[2])w.appendChild(el('vr-p',c[2]));
+      last=c[3];k=c[3]-1;
+    }
+    if(!w)return;
+    w.appendChild(document.createTextNode(s.slice(last)));p.replaceChild(w,n);
+  }
+  function walk(r){
+    if(r.nodeType===3)return fix(r);
+    if(r.nodeType!==1||r.textContent.indexOf('√')<0)return;
+    var t=document.createTreeWalker(r,NodeFilter.SHOW_TEXT),a=[],n;while((n=t.nextNode()))a.push(n);a.forEach(fix);
+  }
+  walk(document.body);
+  new MutationObserver(function(l){l.forEach(function(m){if(m.type==='characterData')fix(m.target);else m.addedNodes.forEach(walk);});}).observe(document.body,{childList:true,subtree:true,characterData:true});
+})();
+</script>
 </body>
 </html>
