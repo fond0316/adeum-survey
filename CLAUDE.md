@@ -133,3 +133,4 @@
 | 35 | 고1모고 (고1 모의고사 실전) | `Cheon-R-h1-math-mock.html` (원본·데이터는 프로젝트 폴더 `h1-math/mock/시험판/`, 시험지 PDF는 저장소에 넣지 않음) | 고1 수학 · 실전 모의고사 (유형 지도, 고1 개념지도 3단계·시험판) |
 | 36 | 점검기배포판 (생기부 점검기 배포판) | `Cheon-R-saengibu-checker-share.html` (나이스 엑셀 끌어넣기→사전 점검→같은 엑셀로 저장, AI 없음. 생기부어플·개인 점검기와 분리. 등록부 app 값 `sgbcheck`, 패치 초안은 프로젝트 폴더 `saengibu-checker-share/registry-patch/`) | 생기부 점검기 (배포판) |
 | 37 | 발문번역지도 (발문 번역 지도) | `Cheon-R-balmun-translate-map.html` (원본·빌드는 프로젝트 폴더 `balmun-translate/build/`, 원자료는 구글 드라이브 `📘 발문 번역 지도_v11`) | 📘 발문 번역 지도 (시험 발문 → 첫 줄 식 번역 연습, 고1 개념지도와 연결) |
+| 38 | 고3상담 (고3 상담 워크스페이스) | `Cheon-R-gosam-counsel.html` (원본·빌드는 프로젝트 폴더 `senior-counsel/`. 짝 GAS 앱 '3학년 수시 지원 현황판'은 프로젝트 폴더 `senior-counsel/susi-board/`, 저장소에는 없음) | 고3 담임 연간 상담 워크스페이스 |
