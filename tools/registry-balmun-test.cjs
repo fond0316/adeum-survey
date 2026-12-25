@@ -23,9 +23,9 @@ ok(JSON.stringify(sh('일별_고1개념지도').getDataRange().getValues())==h1D
 r=T(g,{app:'balmun',action:'visit',id:'bm-stud001'});ok(r.ok,'같은 날 다시 접속');
 ok(sh('일별_발문번역').getDataRange().getValues()[1][2]==1,'같은 날 두 번째 접속은 안 셈');
 r=T(g,{app:'balmun',action:'visit',id:'bm-nobody1'});ok(r.unknown,'등록 안 된 기기는 unknown');
-r=T(g,{app:'balmun',action:'review',id:'bm-stud001',stars:2,good:JSON.stringify(['실제 기출 발문이 도움 돼요']),bad:JSON.stringify(['오류가 있었어요']),lo:'x',line:'좋아요',use:'이상한값'});ok(r.ok,'후기 '+JSON.stringify(r));
+r=T(g,{app:'balmun',action:'review',id:'bm-stud001',stars:2,good:JSON.stringify(['발문 연습이 도움 돼요']),bad:JSON.stringify(['오류가 있었어요']),lo:'x',line:'좋아요',use:'이상한값'});ok(r.ok,'후기 '+JSON.stringify(r));
 const rv=sh('후기_발문번역').getDataRange().getValues(),RH=rv[0],L=rv[1];
-ok(L[RH.indexOf('실제 기출 발문이 도움 돼요')]=='O'&&L[RH.indexOf('아쉬움:오류가 있었어요')]=='O','칩 열에 O');
+ok(L[RH.indexOf('발문 연습이 도움 돼요')]=='O'&&L[RH.indexOf('아쉬움:오류가 있었어요')]=='O','칩 열에 O');
 ok(L[RH.indexOf('소개자료사용')]=='이름 없이 써도 돼요','학생 기본 허락값');
 ok(L[RH.indexOf('이름')]=='발문고수'&&L[RH.indexOf('구분')]=='학생','이름·구분은 등록부 값');
 ok(rows('후기_고1개념지도')==1,'고1 개념지도 후기 탭엔 안 들어감');
