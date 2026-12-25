@@ -712,7 +712,7 @@ async function dxShareDraw(r){
  return cv.toDataURL('image/png')}
 function dxCardV(){const r=S.dx?.[0];return r?`<div class="card" style="margin-bottom:14px">${dxResHTML(r,S.dx[1])}<div style="margin-top:12px"><button class="btn ghost sm" onclick="dxStart()">🩺 진단 다시 하기</button></div></div>`:`<div class="card dxcta" style="margin-bottom:14px"><b>🩺 시작 진단</b><div class="sub">10분이면 단원별 준비도와 고1 예습 : 중3 복습 비율을 알려 줘요</div><button class="btn" style="margin-top:10px" onclick="dxStart()">진단 시작</button></div>`}
 let dxAuto=new URLSearchParams(location.search).get('start')=='diag'&&!demo;   // 카드뉴스·블로그·결과 카드 QR용 바로가기: ?start=diag (등록 창이 먼저 뜨면 등록 뒤에 시작)
-const dxWelcome=()=>!classMode&&!demo&&!(S.dx&&S.dx.length)&&!S.dxSkip;
+const dxWelcome=()=>!classMode&&!demo&&!(S.dx&&S.dx.length)&&!S.dxSkip&&(!RG.me||RG.me.kind=='학생');   // 시작 진단 안내는 학생만 (교사·학부모·기타는 안 띄움)
 const TABS=[['map','계통도','🗺️'],['test','점검 테스트','✏️'],['bw','백지 쓰기','📝'],['diag','내 진단','📋']];
 const tabsHTML=()=>TABS.map(([k,n,ic],i)=>`<button class="tab ${V==k?'on':''}" onclick="V='${k}';sheet=false;render()">${isM()?`<span class="ic">${ic}</span>`:`<span class="n">${i+1}</span>`}${n}</button>`).join('');
 
@@ -833,7 +833,7 @@ function settings(){
  <input type="file" id="impf" accept=".json,application/json" style="display:none" onchange="importData(this.files[0])">
  <div class="sub" style="margin-top:6px">기기를 바꿀 때 파일로 저장해서 새 기기에서 불러오면 돼요.</div>
  <button class="btn" style="background:#E58A8A;margin-top:14px;width:100%" onclick="modal='reset';render()">전체 초기화</button>
- <div class="sec" style="margin-top:20px">도움말</div><div class="btns" style="margin-top:6px">${RG.me?`<button class="btn ghost" onclick="regEdit()">👤 내 등록 정보</button>`:`<button class="btn ghost" onclick="RF.err='';modal='reg';render()">👤 등록하기</button>`}${RG.sw.rv?`<button class="btn ghost" onclick="rvOpen()">⭐ 후기·개선점</button>`:''}<button class="btn ghost" onclick="adOpen()">👑 관리자 모드</button></div>
+ <div class="sec" style="margin-top:20px">도움말</div><div class="btns" style="margin-top:6px">${RG.me?`<button class="btn ghost" onclick="regEdit()">👤 내 등록 정보</button>`:`<button class="btn ghost" onclick="RF.err='';modal='reg';render()">👤 등록하기</button>`}${RG.sw.rv?`<button class="btn ghost" onclick="rvOpen()">⭐ 후기·개선점</button>`:''}${RG.owner?`<button class="btn ghost" onclick="adOpen()">👑 관리자 모드</button>`:''}</div>
  <div class="sub" style="margin-top:8px">문의·등록 정보 수정·삭제 요청: <a href="${MAILTO}">${MAIL}</a></div>
  <button class="mini" style="display:block;margin:10px auto 0" onclick="modal=null;render()">닫기</button></div></div>`;
  if(modal=='card')return `<div class="modal" onclick="if(event.target==this){modal=null;render()}"><div class="card" style="width:min(600px,94%);max-height:88vh;overflow:auto">${cardBody(CALL.find(x=>x.id==popId))}${cardFoot()}</div></div>`;
@@ -951,7 +951,7 @@ function regGo(){regSync();const k=RF.kind,need=k!='기타';
  if(RF.err)return render();
  const edit=!!RG.me;RG.me={kind:k,uid:RF.uid.trim(),region:need?RF.region:'',level:need?RF.level:'',purpose:RF.purpose,at:new Date().toISOString()};RG.sent=false;rsave();   // 기기에 먼저 저장 → 바로 시작
  if(demo){demo=false;S=realS||S;realS=null;useUnit(S.unit||'eq');ans={};hint={};sel=sel0();bwSel=C[0].id}   // 체험하다 등록하면 원래 기록으로 돌아가요
- if(edit){modal=null;render();toast('등록 정보를 고쳤어요')}else{gTab=myTab();if(RG.me.kind=='교사'&&!dxAuto){S.dxSkip=1;save();modal='guide'}else modal=(dxAuto||dxWelcome())?null:'guide';render();toast(`반가워요, ${RG.me.uid}! 🙌`)}   // 등록 뒤 창은 하나만: 교사=가이드, 학생·기타=진단 권유(가이드는 📖 버튼)
+ if(edit){modal=null;render();toast('등록 정보를 고쳤어요')}else{gTab=myTab();if(RG.me.kind!='학생'&&!dxAuto){S.dxSkip=1;save();modal='guide'}else modal=(dxAuto||dxWelcome())?null:'guide';render();toast(`반가워요, ${RG.me.uid}! 🙌`)}   // 등록 뒤 창은 하나만: 교사=가이드, 학생·기타=진단 권유(가이드는 📖 버튼)
  flush().then(ok=>{if(!ok)toast('지금 접속자가 많아요. 등록은 기기에 저장해 두었다가 나중에 보낼게요 🙂')})}
 function regEdit(){const m=RG.me;RF={kind:m.kind,uid:m.uid,region:m.region,level:m.level,purpose:m.purpose,agree:true,err:''};modal='reg';render()}
 
@@ -1150,7 +1150,7 @@ function render(){
  document.body.dataset.color=S.color;document.body.classList.toggle('class',classMode);const m=isM();
  const ok=C.filter(c=>S.c[c.id]?.v=='ok').length;
  const body=classMode&&qz?quizV():{map:m?mapM():mapPC(),test:testV(),bw:bwV(),diag:diagV()}[V];
- document.getElementById('app').innerHTML=`<div class="${m?'m':''}"><div class="wrap">${classMode?'':appNav()}<div class="top"><div><h1>예비고1 수학 개념 지도</h1><div class="sub">${UN()} · 중1 → 고1 · 알아요 ${ok}/${C.length}</div></div><div class="tabs">${classMode?classTool():`${m?'':tabsHTML()}${RG.me?`<button class="gear" onclick="guideOpen()" title="사용 가이드">📖</button>`:''}<button class="gear" onclick="adOpen()" title="선생님 메뉴 (관리자)">👑</button><button class="gear" onclick="modal='set';render()" title="설정">⚙️</button>`}</div></div>${classMode?'':demo?demoBar():showRvBanner()?rvBanner():''}${classMode?'':unitChips()}${body}${classMode?'<div class="credit-cm">Made by Cheon_R</div>':footer()}</div>${m?`<div class="bnav">${tabsHTML()}</div>`:''}${settings()}${modal=='reg'||(!modal&&needReg())?regV():modal=='dx'?dxV():modal=='dxr'?dxrV():(!modal&&dxAuto)?(dxAuto=false,dxI=0,dxA=[],dxPick=null,modal='dx',dxV()):(!modal&&dxWelcome())||modal=='dxw'?dxwV():modal=='rv'?rvV():modal=='admin'?adV():modal=='guide'?guideV():modal=='rs'?rsV():''}</div>`;
+ document.getElementById('app').innerHTML=`<div class="${m?'m':''}"><div class="wrap">${classMode?'':appNav()}<div class="top"><div><h1>예비고1 수학 개념 지도</h1><div class="sub">${UN()} · 중1 → 고1 · 알아요 ${ok}/${C.length}</div></div><div class="tabs">${classMode?classTool():`${m?'':tabsHTML()}${RG.me?`<button class="gear" onclick="guideOpen()" title="사용 가이드">📖</button>`:''}${RG.owner?`<button class="gear" onclick="adOpen()" title="선생님 메뉴 (관리자)">👑</button>`:''}<button class="gear" onclick="modal='set';render()" title="설정">⚙️</button>`}</div></div>${classMode?'':demo?demoBar():showRvBanner()?rvBanner():''}${classMode?'':unitChips()}${body}${classMode?'<div class="credit-cm">Made by Cheon_R</div>':footer()}</div>${m?`<div class="bnav">${tabsHTML()}</div>`:''}${settings()}${modal=='reg'||(!modal&&needReg())?regV():modal=='dx'?dxV():modal=='dxr'?dxrV():(!modal&&dxAuto)?(dxAuto=false,dxI=0,dxA=[],dxPick=null,modal='dx',dxV()):(!modal&&dxWelcome())||modal=='dxw'?dxwV():modal=='rv'?rvV():modal=='admin'?adV():modal=='guide'?guideV():modal=='rs'?rsV():''}</div>`;
  if(V=='map'&&!m)requestAnimationFrame(drawLines);
  if(V=='bw'&&!bwOpen)requestAnimationFrame(setupPads);
  requestAnimationFrame(fitF);
@@ -1326,6 +1326,12 @@ const fit0=fitF;fitF=function(){fit0.apply(this,arguments);
 /* ?open= 처럼 처음부터 카드가 열린 채 들어오면, 첫 화면은 이 블록보다 먼저 그려졌으니 한 번 더 그려요 */
 if(isM()&&document.querySelector('.m :is(.sheet,.modal) .formula:not(.rsf)'))render();
 })();
+</script>
+<script>
+/* 👑 관리자 입구: 버튼은 관리자 기기에만 보여요. 새 기기는 맨 아래 "Made by Cheon_R"을 1.5초 길게 누르면 비밀번호 창이 떠요. */
+(function(){let t=null;const go=e=>{const el=e.target.closest&&e.target.closest('.foot span, .foot .credit');if(!el||el.textContent.trim()!='Made by Cheon_R')return;clearTimeout(t);t=setTimeout(()=>{t=null;adOpen()},1500)},no=()=>{clearTimeout(t);t=null};
+ document.addEventListener('pointerdown',go);['pointerup','pointercancel','pointerleave','scroll'].forEach(k=>document.addEventListener(k,no,true));
+ document.addEventListener('contextmenu',e=>{const el=e.target.closest&&e.target.closest('.foot span, .foot .credit');if(el&&el.textContent.trim()=='Made by Cheon_R')e.preventDefault()})})();
 </script>
 </body>
 </html>
