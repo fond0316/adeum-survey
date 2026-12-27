@@ -263,9 +263,9 @@ function detRules(k){const n=ITEM[k].n;const ks=KEEP.filter(e=>e.i===n);const qs
 /* ── 항목 탭 (목차 + 상세 / 폰은 아코디언) ── */
 function gradeBar(){const g=S.grade||LS.get('grade','12');
  return '<div class="filt noprint" style="margin:0 0 10px"><span class="lbl">학년</span>'+
- '<button class="chip'+(g==='12'?' on':'')+'" data-grade="12">1·2학년 (2026 기재요령)</button>'+
+ '<button class="chip'+(g==='12'?' on':'')+'" data-grade="12">1·2학년</button>'+
  '<button class="chip'+(g==='3'?' on':'')+'" data-grade="3">3학년 안내</button></div>'+
- (g==='3'?'<div class="warn">📌 고3 기록은 2027.3.1부터 2026 새 기준을 따라요. 지금 고3 서식은 훈령 제477호(3학년 적용)예요. 이 사전 문장은 1·2학년 기준이고, 477호 기준 문장은 아직 넣지 않았어요. 3학년 기록은 학교 기준을 먼저 확인해 주세요.</div>':'');}
+ (g==='3'?'<div class="warn">📌 이 사전은 1·2학년 기준이에요. 3학년은 일부가 달라요. ‘자율·자치활동’은 ‘자율활동’이고, 교과학습발달상황은 2026 기재요령의 3학년 장(13-2, p.124부터)을 따로 적용해요. 3학년 기록 전에 해당 부분을 확인해 주세요.</div>':'');}
 function viewItem(k){return gradeBar()+viewItemBase(k)}
 function viewItemBase(k){const I=ITEM[k];const sel=S.sel[k];
  const tocBtn=(id,name,c)=>'<button class="ti'+(sel===id?' on':'')+'" data-sel="'+id+'"><span>'+name+'</span><span class="c">'+c+'</span></button>';
@@ -448,7 +448,7 @@ document.addEventListener('click',ev=>{
  if(d.fav){const i=FAV.indexOf(d.fav);i>=0?FAV.splice(i,1):FAV.push(d.fav);LS.set('fav',FAV);const y=window.scrollY;render();window.scrollTo(0,y);toast(i>=0?'즐겨찾기에서 뺐어요':'⭐ 즐겨찾기에 담았어요');return}
  if(d.gt){const [k]=traitById(d.gt);if(k)go({tab:k,sel:d.gt,sub:'ex'});return}
  if(d.ci){S.chkItem=d.ci;render();return}
- else if(d.onep){S.onep=d.onep;S.print=1;render();return}
+ else if(d.onep){S.onep=d.onep;S.print=1;$('#phd').textContent=APP_NAME+' · '+ITEM[S.tab].n+' · 출력 '+new Date().toLocaleDateString('ko-KR')+' · 근거: '+GUIDE+' 외';render();setTimeout(()=>window.print(),50);return}
  else if(d.grade){S.grade=d.grade;LS.set('grade',d.grade);render();return}
  if(b.id==='ckreset'){CHK={};LS.set('chk',CHK);render();return}
  if(d.tab){go({tab:d.tab,idx:d.idxto})}
@@ -691,7 +691,7 @@ function copy(t,html){const ok=()=>toast(html?'글자 링크를 복사했어요 
  else if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(ok,no);
  else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(_){no()}a.remove()}}
 function shText(k){const u=shareUrl();
- const tc=`생기부 문장 사전은 담임·교과 선생님이 학교생활기록부를 쓸 때 펼쳐 보는 문장 사전이에요.\n\n✔ 행발 · 자율·자치 · 진로 · 교과세특(교과 공통) 항목별 예시 문단\n✔ 관찰 동사 · 상투어 바꾸기 · [ ] 칸만 채우는 문장 틀\n✔ 쓰면 안 되는 것(기재 금지) · 기재요령 쪽수 근거\n✔ 문장 점검 · 약한 문장→강한 문장 비교 · 대학 평가 관점\n\n▶ 바로 열기: ${u}\n설치·로그인 없이 링크만 열면 돼요. 학생 정보는 받지 않고, 문장 점검에 넣은 글은 선생님 기기에만 있어요.\n예시 문단은 모두 지어낸 학생의 이야기라 참고용이에요. 실제 기록은 관찰한 사실로 써 주세요.\n\n문의: ${MAIL}\nMade by Cheon_R`;
+ const tc=`생기부 문장 사전은 담임·교과 선생님이 학교생활기록부를 쓸 때 펼쳐 보는 문장 사전이에요.\n\n✔ 행발 · 자율·자치 · 진로 · 교과세특(교과 공통) 항목별 예시 문단\n✔ 관찰 동사 · 상투어 바꾸기 · [ ] 칸만 채우는 문장 틀\n✔ 쓰면 안 되는 것(기재 금지) · 기재요령 쪽수 근거\n✔ 약한 문장→강한 문장 비교 · 대학 평가 관점\n\n▶ 바로 열기: ${u}\n설치·로그인 없이 링크만 열면 돼요. 학생 정보는 받지 않고, 문장 점검에 넣은 글은 선생님 기기에만 있어요.\n예시 문단은 모두 지어낸 학생의 이야기라 참고용이에요. 실제 기록은 관찰한 사실로 써 주세요.\n\n문의: ${MAIL}\nMade by Cheon_R`;
  if(k=='t')return `📖 생기부 문장 사전 소개\n\n${tc}`;
  return `[제목] 생기부 문장 사전(행발·자율·진로·교과세특 예시·기재요령 근거) 소개드려요\n\n안녕하세요, 선생님.\n\n${tc}`}
 
