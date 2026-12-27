@@ -250,7 +250,7 @@ const SEC={ex:secEx,verbs:(k,t)=>secVerbs(t),swaps:(k,t)=>secSwaps(t),frames:(k,
 function detTrait(k,t,all){
  let h='<h2>'+esc(t.name)+' <span class="id">'+t.id+'</span>'+(all?'':star('T:'+t.id))+'</h2><div class="pt"><b>관찰 포인트</b> '+esc(t.point)+'</div>'+(t.caution?'<div class="warn">⚠️ '+esc(t.caution)+'</div>':'')+evalBox(t.id);
  if(all)h+=SUBS.map(([s,n])=>'<div class="ph">'+n+'</div>'+SEC[s](k,t)).join('');
- else h+='<div class="st">'+SUBS.map(([s,n])=>'<button class="'+(S.sub===s?'on':'')+'" data-sub="'+s+'">'+n+(s==='ex'?' '+t.examples.length:s==='verbs'?' '+t.verbs.length:'')+'</button>').join('')+'</div>'+SEC[S.sub](k,t);
+ else h+='<div class="noprint" style="margin:6px 0"><button class="btn" data-onep="'+t.id+'">🖨️ 이 역량 한 장 인쇄</button></div><div class="st">'+SUBS.map(([s,n])=>'<button class="'+(S.sub===s?'on':'')+'" data-sub="'+s+'">'+n+(s==='ex'?' '+t.examples.length:s==='verbs'?' '+t.verbs.length:'')+'</button>').join('')+'</div>'+SEC[S.sub](k,t);
  return h+'<div class="src">'+srcHTML('직접 작성 · '+GUIDE+' '+ITEM[k].p)+'</div>'}
 function card(e){const cls=e.c==='no'?' no':e.c==='case'?' case':'';
  return '<div class="card'+cls+'" id="k-'+e.id+'"><h4>'+hl(esc(e.t),S.q)+(e.w?'<span class="wait">쪽수 대조 전</span>':'')+'</h4><div class="body">'+e.b+'</div><div class="src">'+srcHTML(e.src)+'</div></div>'}
@@ -267,6 +267,18 @@ function viewItem(k){const I=ITEM[k];const sel=S.sel[k];
  const list=[['_rule','📌 이 항목 규정',''],...I.arr.map(t=>[t.id,esc(t.name),'예시 '+t.examples.length])];
  if(mobile())return '<div class="box acc">'+list.map(([id,n,c])=>tocBtn(id,n,c)+(sel===id?'<div class="det">'+det(id)+'</div>':'')).join('')+'</div>';
  return '<div class="two"><nav class="box toc"><div class="g">'+esc(I.full)+' · 최대 '+I.lim+'자</div>'+tocBtn('_rule','📌 이 항목 규정','')+'<div class="g">'+(I.g||(k==='haeng'?'특성':'활동'))+' '+I.arr.length+'</div>'+list.slice(1).map(([id,n,c])=>tocBtn(id,n,c)).join('')+'</nav><section class="box det">'+(sel?det(sel):'<div class="empty">왼쪽 목차에서 골라 주세요</div>')+'</section></div>'}
+function onePage(k,id){const I=ITEM[k];const t=I.arr.find(x=>x.id===id);if(!t)return printItem(k);
+ const li=a=>'<ul style="margin:0;padding-left:16px">'+a.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
+ const sw=t.swaps.map(s=>'<li>'+esc(s[0])+' → '+esc(s[1])+'</li>').join('');
+ return '<section class="box det" style="max-width:720px;margin:0 auto"><h2 style="margin:0 0 4px">'+esc(t.name)+'</h2>'+
+ '<div style="font-size:12px;color:#777;margin-bottom:10px">'+esc(I.full)+' · '+t.id+' · '+GUIDE+' '+I.p+'</div>'+
+ '<div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">'+
+ '<div><div class="ph">📌 관찰 포인트</div><div class="pt">'+esc(t.point)+'</div>'+
+ (t.caution?'<div class="warn">⚠️ '+esc(t.caution)+'</div>':'')+
+ '<div class="ph">✏️ 관찰 동사</div>'+li(t.verbs)+'</div>'+
+ '<div><div class="ph">🧩 문장 틀</div>'+li(t.frames)+
+ '<div class="ph">🔁 상투어 바꾸기</div><ul style="margin:0;padding-left:16px">'+sw+'</ul></div>'+
+ '</div><div class="src">'+srcHTML('직접 작성 · '+GUIDE+' '+I.p)+'</div></section>'}
 function printItem(k){const I=ITEM[k];return '<section class="box det"><h2>'+esc(I.full)+' — 문장 사전</h2>'+detRules(k)+I.arr.map(t=>'<div class="pblk" style="border-top:2px solid #9B8EC4;padding-top:12px;margin-top:18px">'+detTrait(k,t,1)+'</div>').join('')+'</section>'}
 
 /* ── 색인 표 ── */
@@ -412,7 +424,7 @@ function render(){
  $('#tabs').innerHTML=TABS.map(([k,n])=>'<button class="tab'+(!S.q&&S.tab===k?' on':'')+'" data-tab="'+k+'">'+n+(k==='fav'&&FAV.length?' '+FAV.length:'')+'</button>').join('')+'<span class="sp"></span><button class="btn noprint" id="pr">🖨️ PDF 저장</button>';
  const m=$('#main');
  if(S.q){m.innerHTML=viewSearch();return}
- if(ITEM[S.tab])m.innerHTML=S.print?printItem(S.tab):viewItem(S.tab);
+ if(ITEM[S.tab])m.innerHTML=S.print?(S.onep?onePage(S.tab,S.onep):printItem(S.tab)):viewItem(S.tab);
  else m.innerHTML={index:viewIndex,no:viewNo,rule:viewRule,case:viewCase,cmp:viewCmp,fav:viewFav}[S.tab]();
  try{if(!S.print)history.replaceState(null,'','#'+S.tab+(ITEM[S.tab]&&S.sel[S.tab]?'/'+S.sel[S.tab]:''))}catch(_){}}
 function go(g){S.q='';$('#q').value='';S.more=0;S.tab=g.tab;if(g.sel)S.sel[g.tab]=g.sel;if(g.sub)S.sub=g.sub;if(g.idx)S.idx=g.idx;if(g.anchor)S.ruleItem='전체';render();
@@ -430,6 +442,7 @@ document.addEventListener('click',ev=>{
  if(d.fav){const i=FAV.indexOf(d.fav);i>=0?FAV.splice(i,1):FAV.push(d.fav);LS.set('fav',FAV);const y=window.scrollY;render();window.scrollTo(0,y);toast(i>=0?'즐겨찾기에서 뺐어요':'⭐ 즐겨찾기에 담았어요');return}
  if(d.gt){const [k]=traitById(d.gt);if(k)go({tab:k,sel:d.gt,sub:'ex'});return}
  if(d.ci){S.chkItem=d.ci;render();return}
+ else if(d.onep){S.onep=d.onep;S.print=1;render();return}
  if(b.id==='ckreset'){CHK={};LS.set('chk',CHK);render();return}
  if(d.tab){go({tab:d.tab,idx:d.idxto})}
  else if(d.sel!==undefined){const k=S.tab;S.sel[k]=(mobile()&&S.sel[k]===d.sel)?null:d.sel;render();if(mobile()&&S.sel[k]){const el=document.querySelector('.ti.on');el&&el.scrollIntoView({block:'start'})}}
@@ -446,7 +459,7 @@ document.addEventListener('click',ev=>{
 document.addEventListener('change',ev=>{const c=ev.target;if(c.dataset&&c.dataset.ck!==undefined){CHK[c.dataset.ck]=c.checked;LS.set('chk',CHK);const p=document.querySelector('#k-check .pill');if(p)p.textContent=CHECK.filter((x,i)=>CHK[i]).length+' / '+CHECK.length}});
 let ckt;document.addEventListener('input',ev=>{if(ev.target.id==='ck'){S.ckText=ev.target.value;clearTimeout(ckt);ckt=setTimeout(()=>{$('#ckr').innerHTML=chkReport()},200)}});
 document.addEventListener('keydown',ev=>{const tg=ev.target.tagName;if(ev.key==='/'&&tg!=='INPUT'&&tg!=='TEXTAREA'){ev.preventDefault();$('#q').focus()}else if(ev.key==='Escape'&&ev.target.id==='q'){$('#q').value='';S.q='';render()}});
-window.addEventListener('afterprint',()=>{if(S.print){S.print=0;render()}});
+window.addEventListener('afterprint',()=>{if(S.print){S.print=0;S.onep=null;render()}});
 $('#home').addEventListener('click',()=>go({tab:'haeng'}));
 let qt;$('#q').addEventListener('input',e=>{clearTimeout(qt);qt=setTimeout(()=>{S.q=e.target.value.trim();S.more=0;render()},150)});
 let rw=mobile();window.addEventListener('resize',()=>{if(mobile()!==rw){rw=mobile();render()}});
