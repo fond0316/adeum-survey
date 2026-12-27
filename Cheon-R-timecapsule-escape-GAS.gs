@@ -10,7 +10,8 @@
  * 탭: 설정 / 편지 / 판 / 팀 / 기록 / 추억(연말판: 모둠별 1년 기억 적기)
  */
 var APP_NAME = '사라진 타임캡슐';
-var INIT_PW = '타임캡슐';            // 처음 비밀번호 = 앱 이름. 관리자 화면에서 꼭 바꾸기
+var INIT_PW = 'timecapsule';         // 처음 비밀번호 (영어: 비밀번호 칸은 한글 입력이 안 됨). 관리자 화면에서 꼭 바꾸기
+var OLD_INIT_PW = '타임캡슐';         // 예전 처음 비번(한글이라 입력 불가) → 읽을 때 자동으로 INIT_PW로 바꿈
 var VER = '1.1';
 var TZ = 'Asia/Seoul';
 
@@ -66,9 +67,9 @@ function sh_(n) {
 function rows_(n) { var sh = sh_(n), lr = sh.getLastRow(); return lr < 2 ? [] : sh.getRange(2, 1, lr - 1, HEAD[n].length).getValues(); }
 function getSet_(k) {
   var c = CacheService.getScriptCache(), v = c.get('set:' + k);
-  if (v !== null) return v;
+  if (v !== null && !(k === '관리자비밀번호' && v === OLD_INIT_PW)) return v;
   var r = rows_('설정');
-  for (var i = 0; i < r.length; i++) if (String(r[i][0]) === k) { v = String(r[i][1]); c.put('set:' + k, v, 600); return v; }
+  for (var i = 0; i < r.length; i++) if (String(r[i][0]) === k) { v = String(r[i][1]); if (k === '관리자비밀번호' && v === OLD_INIT_PW) { setSet_(k, INIT_PW); v = INIT_PW; } c.put('set:' + k, v, 600); return v; }
   return '';
 }
 function setSet_(k, v) {
