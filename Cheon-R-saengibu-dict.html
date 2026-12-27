@@ -261,7 +261,13 @@ function detRules(k){const n=ITEM[k].n;const ks=KEEP.filter(e=>e.i===n);const qs
  (ks.some(e=>e.c==='case')?'<div class="ph">대학 자료에서는</div>'+ks.filter(e=>e.c==='case').map(card).join(''):'')}
 
 /* ── 항목 탭 (목차 + 상세 / 폰은 아코디언) ── */
-function viewItem(k){const I=ITEM[k];const sel=S.sel[k];
+function gradeBar(){const g=S.grade||LS.get('grade','12');
+ return '<div class="filt noprint" style="margin:0 0 10px"><span class="lbl">학년</span>'+
+ '<button class="chip'+(g==='12'?' on':'')+'" data-grade="12">1·2학년 (2026 기재요령)</button>'+
+ '<button class="chip'+(g==='3'?' on':'')+'" data-grade="3">3학년 안내</button></div>'+
+ (g==='3'?'<div class="warn">📌 고3 기록은 2027.3.1부터 2026 새 기준을 따라요. 지금 고3 서식은 훈령 제477호(3학년 적용)예요. 이 사전 문장은 1·2학년 기준이고, 477호 기준 문장은 아직 넣지 않았어요. 3학년 기록은 학교 기준을 먼저 확인해 주세요.</div>':'');}
+function viewItem(k){return gradeBar()+viewItemBase(k)}
+function viewItemBase(k){const I=ITEM[k];const sel=S.sel[k];
  const tocBtn=(id,name,c)=>'<button class="ti'+(sel===id?' on':'')+'" data-sel="'+id+'"><span>'+name+'</span><span class="c">'+c+'</span></button>';
  const det=id=>id==='_rule'?detRules(k):detTrait(k,I.arr.find(t=>t.id===id),0);
  const list=[['_rule','📌 이 항목 규정',''],...I.arr.map(t=>[t.id,esc(t.name),'예시 '+t.examples.length])];
@@ -443,6 +449,7 @@ document.addEventListener('click',ev=>{
  if(d.gt){const [k]=traitById(d.gt);if(k)go({tab:k,sel:d.gt,sub:'ex'});return}
  if(d.ci){S.chkItem=d.ci;render();return}
  else if(d.onep){S.onep=d.onep;S.print=1;render();return}
+ else if(d.grade){S.grade=d.grade;LS.set('grade',d.grade);render();return}
  if(b.id==='ckreset'){CHK={};LS.set('chk',CHK);render();return}
  if(d.tab){go({tab:d.tab,idx:d.idxto})}
  else if(d.sel!==undefined){const k=S.tab;S.sel[k]=(mobile()&&S.sel[k]===d.sel)?null:d.sel;render();if(mobile()&&S.sel[k]){const el=document.querySelector('.ti.on');el&&el.scrollIntoView({block:'start'})}}
