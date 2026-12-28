@@ -1475,7 +1475,7 @@ async function netSync(){
  try{
   const r=await napi({a:'sync',cv:NETC.cv,id:NETC.id,x:me.x.toFixed(2),z:me.z.toFixed(2),yaw:me.yaw.toFixed(2),lv:me.level,w:me.wins,l:me.losses,zn:me.zone,eq:eqStr(me),b:S.busy?1:0});
   NETC.errs=0;if(r.cfg)applyCfg(r.cfg);$('toastNet')&&0;
-  if(r.rejoin){const j=await napi({a:'join',dev:NETC.dev,name:me.name,pi:me.pi,x:me.x,z:me.z,lv:me.level,w:me.wins,l:me.losses});if(j.ok){NETC.id=j.id;applyCfg(j.cfg)}}
+  if(r.rejoin){const j=await napi({a:'join',dev:NETC.dev,name:me.name,pi:me.pi,x:me.x,z:me.z,lv:me.level,w:me.wins,l:me.losses},20000);if(j.ok){NETC.id=j.id;applyCfg(j.cfg)}}
   else if(r.ok)netApply(r);
  }catch(e){NETC.errs++;if(NETC.errs===4)toast('인터넷 연결이 불안정해요. 다시 연결을 시도하는 중…',3000)}
  NETC.busy=false;
@@ -1516,7 +1516,7 @@ async function netReply(yes){
  if(S.duelOpp)S.duelOpp.cd=10;closeEnc();S.busy=false;S.duelOpp=null;
 }
 async function netLeave(did){if(!NETC.on)return;NETC.out=false;for(let i=0;i<3;i++){try{await napi(Object.assign({a:'leave',id:NETC.id},did?{did}:{}));return}catch(e){}}}
-async function netAns(ok){const did=D.did,rd=D.round;for(let i=0;i<4;i++){if(!D||D.did!==did||D.round!==rd)return;try{const r=await napi({a:'ans',id:NETC.id,did,round:rd,ok:ok?'1':'0'},6000);if(r.duel&&D&&D.online&&D.did===did)D.srv=r.duel;return}catch(e){}}}
+async function netAns(ok){const did=D.did,rd=D.round;for(let i=0;i<4;i++){if(!D||D.did!==did||D.round!==rd)return;try{const r=await napi({a:'ans',id:NETC.id,did,round:rd,ok:ok?'1':'0'},10000);if(r.duel&&D&&D.online&&D.did===did)D.srv=r.duel;return}catch(e){}}}
 function startDuelOnline(st){
  const meIsA=st.a===NETC.id,oid=meIsA?st.b:st.a,opp=NETC.remote[oid];
  if(!opp){netLeave(st.did);return}
@@ -1579,7 +1579,7 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!window._
  {const sv=readSave();if(sv){sel=(sv.pi|0)<PRESETS.length?sv.pi|0:0;[...box.children].forEach((c,k)=>c.classList.toggle('on',k===sel));showTab(PRESETS[sel].cat?1:0);$('nm').value=sv.name;$('saved').textContent=`저장된 곰: ${sv.name} (Lv.${sv.level+1}, 💎${sv.gems}) · 같은 이름으로 입장하면 이어서 해요`}}
  $('go').onclick=async()=>{if(window.__needAgree&&window.__needAgree())return;const nm=($('nm').value||'').trim().slice(0,6)||'곰곰이';
   if(NETC.gas&&NETC.room){const b=$('go');b.disabled=true;b.textContent='접속 중…';
-   try{const r=await napi({a:'join',room:NETC.room,dev:NETC.dev,name:nm,pi:sel,lv:0});if(!r||!r.ok)throw new Error((r&&r.err)||'접속 실패');NETC.id=r.id;NETC.on=true;b.disabled=false;b.textContent='입장하기';startGame(nm,sel,r.name);applyCfg(r.cfg);return}
+   try{let r;for(let i=0;;i++){try{r=await napi({a:'join',room:NETC.room,dev:NETC.dev,name:nm,pi:sel,lv:0},20000);break}catch(e){if(i>=2)throw e;b.textContent='친구들이 한꺼번에 들어오는 중… 잠시만요'}}if(!r||!r.ok)throw new Error((r&&r.err)||'접속 실패');NETC.id=r.id;NETC.on=true;b.disabled=false;b.textContent='입장하기';startGame(nm,sel,r.name);applyCfg(r.cfg);return}
    catch(e){b.disabled=false;b.textContent='입장하기';NETC.on=false;$('saved').textContent='⚠️ 교실 접속에 실패했어요 ('+e.message+'). 한 번 더 누르면 혼자 연습 모드로 시작해요.';if(!NETC.failed){NETC.failed=1;return}}}
   startGame(nm,sel)};
  $('nm').addEventListener('keydown',e=>{if(e.key==='Enter')$('go').click()});

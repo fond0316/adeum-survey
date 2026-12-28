@@ -46,6 +46,7 @@ paths:
 | 학년부보드 | `Cheon-R-grade-board.html` | `gas/grade-board/` | `1f43FOya4y4hcccGKfvohKmnn5YeHFhyQCXIoGUVa8Y8ptKlDKREXUaGC` | `AKfycbyesQYo3Rts-TlRgO-GmNz5K1MeDvJbfppd24lq1phGPiq8jLGbe5no_q5DA_WNHHgv` (@1 기준) |
 | 수행평가 서명부 | `Cheon-R-student-score-signbook.html` | `gas/student-score-signbook/` | `1PNAYICx1nrD4CPpTyEUZ2Xug9LjC7YOOoc9nYxhcxtqvbhgBCFgx-WHB` | `AKfycbyb_zKdBHWbBU8RC04Ckn-k6V-vKLnMFtVAlo9tgPi1F9bx9APnV1NAC5nxCc7Ak6sV6A` (@1 기준) |
 | CLASS BOARD (클래스보드) | `Cheon-R-class-board.html`, `-admin.html` | `gas/class-board/` | `13fg8qOKdL7SKBOVDSeePoQGwzio_iGjoOyyKzkIjB_LyNeioA4ZNW1uC` | `AKfycbzERKwAKTMf0pczTMmSpj2-jf905cyUQVKA6WoukJ6M5mmEdULhlPHCQ7H3NVzAcuVe` (@29 기준, GAS v11) |
+| 수학탐험 | `Cheon-R-math-adventure.html` | `gas/math-adventure/` (원본 `Cheon-R-math-adventure-GAS.gs`와 같게. `appsscript.json`은 아직 없음 → 첫 clasp 배포 전 `clasp pull`로 받기) | `1eU8JJe9kHRwRweQCqBY-KYuPbRm8YHdhLzew361i4r428PE1ftsSVzIX` | `AKfycbxPioHkSgdh2h_RbbcIyhSmhNDG3EeM7FgE1cDp-eZSCbCbxQgnkyivkC074ZylR2C7` (@3 기준, 12-29 서버 v1.2) |
 | 허리비서 | 🔒 비공개 | 비공개 저장소 `fond0316/claude-hq`의 `apps/mom-health/gas/` | 비공개 저장소에 기록 | 비공개 저장소에 기록 |
 
 ## GAS 작업 때 먼저 알려줄 것
