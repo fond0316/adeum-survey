@@ -111,7 +111,7 @@
 | 2 | 생기부설문 | `Cheon-R-record-survey-form-2026.html` (+`Cheon-R-record-survey-form-share.2026.html`) | 생기부 AI · 기초자료조사 |
 | 3 | 수학여행앱 | `Cheon-R-field-trip-mission.html` (+`.gs`, `gas/field-trip-mission/`) | 🌟 수학여행 원정대 |
 | 4 | 클래스보드 | `Cheon-R-class-board.html` (+`-admin.html`, `-GAS.gs`, `-sw.js`, `-manifest.json`, 아이콘) | CLASS BOARD |
-| 5 | 활동점검 | `Cheon-R-activity-check.html` (+`-admin.html`, `-GAS.gs`, `-saengibu-GAS.gs`) | ACTIVITY CHECK |
+| 5 | 활동점검 | `Cheon-R-activity-check.html` (+`-admin.html`, `-GAS.gs`, `-saengibu-GAS.gs`, `-attach-GAS.gs`) | ACTIVITY CHECK |
 | 6 | 학부모상담 | `Cheon-R-consult-booking-2026.html` (+`.gs`) | 🌟 학부모 상담 예약 |
 | 7 | 학생상담 | `Cheon-R-student-consult-2026.html` | 학생 상담 예약 |
 | 8 | 담임상담AI | `Cheon-R-homeroom-counsel-ai.html` | 🌟 아듬's 담임상담 AI |
