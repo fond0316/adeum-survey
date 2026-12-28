@@ -41,7 +41,9 @@ function doGet(e) {
   var out;
   try {
     setup_();
+    var att0 = typeof attBefore_ === 'function' ? attBefore_(p) : null;   // [추가 12-28] 학생 파일 첨부 ('첨부' 파일이 있는 시트에서만)
     out = route_(p);
+    if (typeof attAfter_ === 'function') attAfter_(p, out, att0);
   } catch (err) {
     var m = String(err && err.message || err);
     out = m === 'BUSY' ? { ok: false, busy: true, error: '지금 접속이 많아서 잠깐 밀렸어요. 자동으로 다시 시도해요.' } : { ok: false, error: m };
