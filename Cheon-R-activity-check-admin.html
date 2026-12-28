@@ -8715,5 +8715,36 @@ body.tdemo .cmpBackBar{top:70px}
   document.addEventListener('click', e => { if (TDEMO && e.target.closest('[data-atf]')){ e.preventDefault(); toast('🎬 체험용 파일이라 열리지 않아요. 실제 앱에서는 드라이브에서 바로 열려요.'); } });
 })();
 </script>
+<!-- [12-28] 좁은 화면에서 잘리던 곳 맞추기 (학생별 표 · 한마디 저장 · 명단 대조 판정 · 위쪽 탭) + 항목 목록 제목 줄바꿈 -->
+<style>
+.ibh{flex-wrap:wrap;gap:2px 8px}.ibh i{white-space:nowrap}
+@media(max-width:560px){
+.mx .mxc{left:auto;z-index:0;min-width:104px;max-width:104px;width:104px}.mx thead .mxc,.mx tfoot td.mxc{left:auto;z-index:2}   /* 옆으로만 풀고, 위아래 고정은 그대로 */
+.sgrid{grid-template-columns:minmax(0,1fr)}
+}
+</style>
+<script>
+(function(){
+  const nar = () => matchMedia('(max-width:560px)').matches;
+  const _gt = goTab;
+  goTab = function(t){
+    const r = _gt.apply(this, arguments);
+    const n = document.getElementById('nav'), b = n && n.querySelector(`button[data-t="${t}"]`);
+    if (b && n.scrollWidth > n.clientWidth) n.scrollLeft += b.getBoundingClientRect().left - n.getBoundingClientRect().left - (n.clientWidth - b.offsetWidth) / 2;
+    return r;
+  };
+  const _rs = renderStat;
+  renderStat = function(){
+    const r = _rs.apply(this, arguments);
+    try{   // 폰에서는 '판정' 칸을 이름 바로 옆으로 (표를 그린 뒤 자리만 옮겨요)
+      if (statMode === 'cmp' && nar()) document.querySelectorAll('#statBody table.cmpt').forEach(tb => {
+        const hs = [...tb.querySelectorAll('thead th')], at = k => hs.findIndex(h => h.textContent.trim().startsWith(k)), k = at('판정'), n = at('이름'); if (k < 0 || n < 0 || k <= n) return;
+        tb.querySelectorAll('tr').forEach(tr => { if (tr.children.length === hs.length) tr.insertBefore(tr.children[k], tr.children[n + 1]); });
+      });
+    }catch(e){ console.warn('판정 자리', e); }
+    return r;
+  };
+})();
+</script>
 </body>
 </html>

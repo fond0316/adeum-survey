@@ -172,6 +172,11 @@ body.demo #demoBar{display:flex}body.demo #btnOut,body.demo #btnRe{display:none}
 @media(max-width:640px),(pointer:coarse){.at-pc{display:none}.at-ph{display:inline}}
 @media(max-width:640px){.at-drop,.at-box.empty .at-drop{flex-direction:column;align-items:stretch;gap:10px;padding:12px}.at-pick{width:100%}.at-box:not(.empty) .g{display:none}.at-row{gap:10px;padding-left:10px}.at-row.f .b{grid-column:2/-1}}
 @media(pointer:coarse){.at-box:not(.empty) .g{visibility:hidden}}
+/* [12-28] 태블릿: 긴 글은 칸이 저절로 늘어나고, 카메라로 바로 찍어 올려요 */
+textarea.sum{field-sizing:content}
+.at-cam{display:none}
+@media(pointer:coarse){.at-cam{display:block}}
+@media(min-width:641px) and (pointer:coarse){textarea.sum{min-height:240px}.at-box:not(.empty) .g{display:none}.at-box:not(.empty) .at-drop{justify-content:flex-end}}
 </style>
 </head>
 <body>
@@ -451,6 +456,7 @@ function draftRestore(){
     if (!iid || !n || !items.some(i => i.id === iid) || D[k]) return;
     D[k] = o[k]; cnt++;
     if (!recs[k] && n > 1) { (extra[iid] = extra[iid] || []); if (!extra[iid].includes(n)) extra[iid].push(n); }
+    else if (!recs[k]) (extra[iid] = extra[iid] || []).push(n);   // 저장 안 한 첫 칸도 다른 칸과 함께 되살려요
   });
   return cnt;
 }
@@ -849,7 +855,8 @@ document.addEventListener('click', e => {
   else if (act === 'rep') { const d = getDraft(iid, n); d.report = d.report === b.dataset.v ? '' : b.dataset.v; render(); }
   else if (act === 'addEnt') {
     const it = items.find(x => x.id === b.dataset.id), nums = entNums(it), nn = Math.max(...nums) + 1;
-    (extra[it.id] = extra[it.id] || []).push(nn); render();
+    (extra[it.id] = extra[it.id] || []).push(nn); nums.forEach(x => { if (!extra[it.id].includes(x)) extra[it.id].push(x); }); render();   // 아직 저장 안 한 앞 칸도 그대로 보이게
+    { const el = [...document.querySelectorAll('#it-' + CSS.escape(it.id) + ' .ent')].pop(); el && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   }
   else if (act === 'save') saveEnt(iid, n, b);
   else if (act === 'del') delEnt(iid, n, b);
@@ -899,7 +906,7 @@ function attHtml(k0){
     + wait.map(f => row(f.name, f.st === 'up' ? attSz(f.size) + ' · 올리는 중' : f.st === 'q' ? attSz(f.size) + ' · 다음 차례예요' : f.err, f.st === 'up' || f.st === 'q' ? '' : 'bad', f.st === 'up',
         f.st === 'fail' ? `<button class="at-re" data-act="attRe" data-id="${f.uid}" aria-label="${esc(f.name)} 다시 시도">다시 시도</button><button class="at-del" data-act="attX" data-id="${f.uid}" aria-label="${esc(f.name)} 목록에서 지우기">지우기</button>` : f.st === 'no' ? `<button class="at-del" data-act="attX" data-id="${f.uid}" aria-label="${esc(f.name)} 목록에서 지우기">지우기</button>` : '')).join('');
   return `<div class="at-w" data-att="${k}"><div class="at-l">첨부 파일 <span>(선택)</span></div><div class="at-box ${any ? '' : 'empty'}">${h}
-    <div class="at-drop"><div class="g">${any ? '파일을 여기로 끌어 놓아도 돼요' : '<b><span class="at-pc">파일을 여기로 끌어 놓으세요</span><span class="at-ph">보고서, 발표자료, 사진을 올려요</span></b>PDF · 한글 · 워드 · PPT · 엑셀 · 사진'}</div><button class="at-pick" data-act="attPick" data-k="${k}">${any ? '파일 더 고르기' : '파일 고르기'}</button></div></div>
+    <div class="at-drop"><div class="g">${any ? '파일을 여기로 끌어 놓아도 돼요' : '<b><span class="at-pc">파일을 여기로 끌어 놓으세요</span><span class="at-ph">보고서, 발표자료, 사진을 올려요</span></b>PDF · 한글 · 워드 · PPT · 엑셀 · 사진'}</div><button class="at-pick" data-act="attPick" data-k="${k}">${any ? '파일 더 고르기' : '파일 고르기'}</button><button class="at-pick at-cam" data-act="attCam" data-k="${k}">📷 사진 찍기</button></div></div>
     <div class="at-note">선생님 구글 드라이브에 저장되고 <b>선생님만 볼 수 있어요.</b> 파일 하나에 ${Math.floor(ATT.max / ATT_MB)}MB까지, 여러 개도 돼요. 파일은 올리면 바로 저장돼요.${done.length && !recs[k0] ? '<br>✍️ <b>참여 여부와 글은 아래 💾 저장을 눌러야 남아요.</b>' : ''}</div></div>`;
 }
 function attPaint(k){ document.querySelectorAll('.at-w').forEach(w => { if (w.dataset.att === k) w.outerHTML = attHtml(k); }); }   // 이 칸만 다시 그려서 적던 글은 그대로
@@ -980,9 +987,15 @@ async function attDelete(id){
 }
 const attIn = document.createElement('input'); attIn.type = 'file'; attIn.multiple = true; attIn.id = 'attIn'; attIn.className = 'hide'; document.body.appendChild(attIn);
 attIn.addEventListener('change', () => { if (ATT && attPickK && attIn.files.length) attAdd(attPickK, attIn.files); attIn.value = ''; });
+const attCam = document.createElement('input'); attCam.type = 'file'; attCam.accept = 'image/*'; attCam.setAttribute('capture', 'environment'); attCam.id = 'attCam'; attCam.className = 'hide'; document.body.appendChild(attCam);
+attCam.addEventListener('change', () => {   // 찍은 사진은 이름이 모두 비슷해서 시각을 붙여요
+  const f = attCam.files[0]; if (ATT && attPickK && f){ const d = new Date(), z = x => String(x).padStart(2, '0'); attAdd(attPickK, [new File([f], `사진_${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.${f.type === 'image/png' ? 'png' : f.type === 'image/heic' ? 'heic' : f.type === 'image/webp' ? 'webp' : 'jpg'}`, { type: f.type })]); }
+  attCam.value = '';
+});
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act^="att"]'); if (!b) return; const a = b.dataset.act, x = attQ.find(q => q.uid === b.dataset.id);
   if (a === 'attPick'){ attPickK = b.dataset.k; attIn.click(); }
+  else if (a === 'attCam'){ attPickK = b.dataset.k; attCam.click(); }
   else if (a === 'attDel') attDelete(b.dataset.id);
   else if (a === 'attRe' && x){ x.st = 'q'; x.err = ''; attPaint(x.k); attRun(); }
   else if (a === 'attX' && x){ attQ = attQ.filter(q => q !== x); attPaint(x.k); }
