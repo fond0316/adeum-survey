@@ -8501,6 +8501,7 @@ body.tdemo .cmpBackBar{top:70px}
     else h += '</div>';   // [12-21] 항목별 참여는 현황 › 항목별에서 보므로 홈에서는 뺌
     h += '<div class="hmFoot"><button class="hmLink" data-a="hmGo" data-k="stat">📊 한눈에 표는 현황 탭 →</button></div>';
     pane.innerHTML = h;
+    if (window.NW) try{ NW.mount(pane, HM.last, sgbOn); }catch(e){ console.warn('새 활동 목록', e); }   // [12-29] 홈 맨 위 '새로 쓰거나 고친 활동'
   }
   /* 📋 항목 탭 맨 위 — 보낼 칸 정하기 표 */
   function hdRender(){
@@ -8744,6 +8745,165 @@ body.tdemo .cmpBackBar{top:70px}
     }catch(e){ console.warn('판정 자리', e); }
     return r;
   };
+})();
+</script>
+<!-- [12-29] 홈 맨 위 — 새로 쓰거나 고친 활동 (학생별 묶음) -->
+<style>
+/* 공통 조각 */
+.nwP{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:clip;container-type:inline-size}
+.nwHd{padding:18px 20px 14px;border-bottom:1px solid var(--line)}
+.nwHt{display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap}
+.nwHt h3{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:0;color:var(--tx)}
+.nwSum{margin-left:auto;font-size:13px;color:var(--tx2);white-space:nowrap}
+.nwSum b{font-size:20px;font-weight:800;color:var(--tx);margin:0 1px 0 5px}.nwSum i{font-style:normal;color:#C3BDD6;margin:0 7px}
+.nwBs{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:12px}
+.nwSeg{display:inline-flex;border:1px solid #D6D0E8;border-radius:8px;overflow:hidden;background:#fff}
+.nwSeg button{font:inherit;font-size:13px;font-weight:600;line-height:1.3;border:0;border-left:1px solid #D6D0E8;background:#fff;color:var(--tx2);min-height:44px;padding:0 14px;cursor:pointer;word-break:keep-all}
+.nwSeg button:first-child{border-left:0}.nwSeg button:hover{background:#F7F5FC;color:var(--tx)}
+.nwSeg button.on{background:var(--mainD);color:#fff;font-weight:700}
+.nwWhy{font-size:12.5px;color:var(--tx2);line-height:1.5;flex:1;min-width:220px;word-break:keep-all}
+.nwCat{display:inline-block;flex:none;font-size:12px;font-weight:700;padding:2px 8px;border-radius:5px;white-space:nowrap;background:#ECE8F6;color:var(--tx2)}
+.nwCat.자율{background:var(--c1);color:var(--c1t)}.nwCat.진로{background:var(--c2);color:var(--c2t)}.nwCat.교과{background:var(--c3);color:var(--c3t)}.nwCat.동아리{background:#D6E9F8;color:#1E4F78}
+.nwT{font-size:14.5px;font-weight:700;color:var(--tx);line-height:1.4;word-break:keep-all;overflow-wrap:anywhere}.nwT small{font-size:13px;font-weight:500;color:var(--tx2)}
+.nwFix{font:inherit;font-size:12.5px;font-weight:700;color:#B5651D;background:none;border:0;padding:0;min-height:44px;margin:-10px 0;cursor:pointer;display:inline-flex;align-items:center;white-space:nowrap}
+.nwFix span{border:1px dashed currentColor;border-radius:5px;padding:2px 8px}.nwFix:hover span{background:#FFF8E6}
+.nwAt{font-size:12.5px;color:var(--tx2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nwTx{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;font-size:14px;line-height:1.6;color:var(--tx2);min-height:44px;padding:4px 0;border-radius:6px}
+.nwTx span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.nwTx em{font-style:normal;font-size:12.5px;font-weight:700;color:var(--mainD)}
+.nwTx:hover span{color:var(--tx)}.nwTx:focus-visible,.nwP button:focus-visible{outline:2px solid var(--mainD);outline-offset:2px}
+.nwTx[aria-expanded=true] span{display:block;color:var(--tx);white-space:pre-wrap}
+.nwNo{font-size:13px;color:var(--tx3);padding:4px 0}
+.nwP .atfC{padding:4px 0 0}
+.nwOk{font:inherit;font-size:13px;font-weight:700;min-height:44px;min-width:76px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--tx);cursor:pointer;white-space:nowrap}
+.nwOk:hover{border-color:var(--mainD)}.nwOk.on{border-color:transparent;background:none;color:var(--ok)}
+.nwCk{display:inline-grid;place-items:center;width:44px;height:44px;cursor:pointer;flex:none}
+.nwCk input{width:21px;height:21px;margin:0;accent-color:var(--mainD);cursor:pointer}
+.nwBar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;padding:11px 20px;background:#F7F5FC;border-top:1px solid var(--line);position:sticky;bottom:0;z-index:4}
+.nwBar .t{flex:1;min-width:0;font-size:13.5px;color:var(--tx2);line-height:1.5}.nwBar .t b{color:var(--tx);font-weight:800}.nwBar .t .w{color:var(--tx);white-space:nowrap}
+.nwBar.idle{position:static}
+.nwBar .b{display:flex;gap:8px}
+.nwZero{padding:26px 20px 28px;color:var(--tx2);font-size:14px;line-height:1.6;word-break:keep-all}.nwZero b{display:block;font-size:16px;font-weight:800;color:var(--tx)}
+.nwMore{all:unset;box-sizing:border-box;display:block;width:100%;min-height:50px;line-height:1.5;padding:13px 16px;word-break:keep-all;text-align:center;font-size:13.5px;font-weight:700;color:var(--mainD);border-top:1px solid var(--line);cursor:pointer}
+.nwMore:hover{background:#F7F5FC}
+.nwMore small{font-size:12.5px;font-weight:500;color:var(--tx2);margin-left:8px}
+/* A 학생별 묶음 — 홈 맨 위 */
+.nwA{margin-bottom:18px}
+.nwS{display:grid;grid-template-columns:44px 124px minmax(0,1fr);gap:0 8px;padding:14px 20px 14px 10px;border-top:1px solid var(--line)}
+.nwS:first-child{border-top:0}.nwS.pick{background:#F7F5FC}
+.nwS .ck{margin-top:-3px}.nwS .who{padding-top:5px}
+.nwS .who b{display:block;font-size:17px;font-weight:800;line-height:1.35;color:var(--tx);white-space:nowrap}
+.nwS .who span{font-size:12.5px;color:var(--tx2);font-variant-numeric:tabular-nums}
+.nwAc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;padding:12px 0 0;margin-top:12px;border-top:1px dashed #D6D0E8}
+.nwAc:first-child{border-top:0;margin-top:0;padding-top:5px}
+.nwAc .h{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}.nwAc .nwAt{padding-top:2px;justify-self:end}
+.nwAc .nwOkW{align-self:start;justify-self:end}.nwAc.seen .nwTx,.nwAc.seen .nwT{color:var(--tx3)}
+/* 좁은 칸 */
+@container (max-width:640px){
+  .nwHd{padding:16px 16px 14px}.nwSum{margin-left:0}
+  .nwSeg{display:flex;width:100%}.nwSeg button{flex:1 1 auto;padding:4px 8px;min-height:48px}
+  .nwS{grid-template-columns:44px minmax(0,1fr);padding:10px 16px 14px 6px}.nwS .who{display:flex;align-items:baseline;gap:9px;padding-top:8px}.nwS .acs{grid-column:1/-1;padding-left:10px}
+  .nwAc{grid-template-columns:minmax(0,1fr) auto}.nwAc:first-child{padding-top:4px}
+  .nwAc .h{grid-column:1/-1}.nwAc .bdy{grid-column:1/-1}.nwAc .h{grid-row:1}.nwAc .nwAt{align-self:center;justify-self:start;grid-column:1;grid-row:2;padding:0}.nwAc .nwOkW{grid-column:2;grid-row:2}.nwAc .bdy{grid-row:3}
+  .nwP .atfC .n{max-width:210px}
+  .nwBar{padding:11px 16px}.nwBar .t{flex-basis:100%}.nwBar .b{width:100%}.nwBar .b .hmBtn{flex:1}
+}
+</style>
+<script>
+(function(){
+  if (typeof goTab !== 'function') return;
+  const LS = 'ac_nw_last_v1', S = { base:'', pick:new Set(), open:new Set(), keep:new Set(), more:false }; let pane = null, last = null, prev = '', sg = false;   // sg: 생기부AI 연동이 있는 시트(아듬샘)만 '생기부' 말을 써요
+  const fAt = v => { const m = String(v || '').match(/^\d+-(\d+)-(\d+)[ T](\d+:\d+)/); return m ? `${+m[1]}월 ${+m[2]}일 ${m[3]}` : ''; };
+  const p2 = n => String(n).padStart(2, '0');
+  const week = () => { const d = new Date(Date.now() - 7 * 864e5); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:00`; };
+  const norm = v => String(v || '').replace('T', ' ');
+  const baseOf = () => S.base === 'prev' && prev ? 'prev' : S.base === 'w' || S.base === 'chk' ? S.base : last ? 'sgb' : 'w';
+  /* 기록 + 파일(글 없이 파일만 올린 활동도). 새로 씀·고침은 저장 시각 하나뿐이라 구분하지 않아요 */
+  function list(base){
+    const B = base || baseOf(), by = {}, seen = {}, from = B === 'sgb' ? norm(last) : B === 'prev' ? norm(prev) : B === 'w' ? week() : '';
+    (DATA.att && DATA.att.files || []).forEach(f => { const k = f.sid + '|' + f.iid + '|' + (Number(f.n) || 1); (by[k] = by[k] || []).push(f); });
+    const mk = (sid, iid, n, r) => {
+      const k = sid + '|' + iid + '|' + n, fs = by[k] || [], it = DATA.items.find(i => i.id === iid), sa = !it && (DATA.sItems || []).find(i => i.id === iid), s = DATA.students.find(x => x.sid === sid); seen[k] = 1;
+      return { k, sid, r, fs, sa:!!sa, it:it || sa, name:s && s.name, at:[r && r.at, ...fs.map(f => f.at)].map(norm).sort().pop() };
+    };
+    const L = DATA.records.map(r => { const x = mk(r.sid, r.iid, Number(r.n) || 1, r); return r.part === 'yes' || (r.part !== 'no' && r.summary) || x.fs.length ? x : null; });
+    Object.keys(by).forEach(k => { if (!seen[k]){ const f = by[k][0]; L.push(mk(f.sid, f.iid, Number(f.n) || 1, null)); } });
+    return L.filter(x => x && x.it && x.name && (B === 'chk' ? x.r && (!x.r.tchk || S.keep.has(x.k)) : x.at > from)).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+  }
+  const KD = { pdf:'PDF', hwp:'한글', hwpx:'한글', doc:'워드', docx:'워드', ppt:'PPT', pptx:'PPT', xls:'엑셀', xlsx:'엑셀', jpg:'사진', jpeg:'사진', png:'사진', webp:'사진', gif:'사진', heic:'사진' };
+  const kd = n => KD[(String(n).match(/\.([A-Za-z0-9]+)$/) || ['', ''])[1].toLowerCase()] || '파일';
+  const chips = fs => fs.length ? `<div class="atfC">${fs.map(f => `<a href="https://drive.google.com/file/d/${encodeURIComponent(f.id)}/view" target="_blank" rel="noopener noreferrer" data-atf title="${esc(f.name)}" aria-label="${esc(f.name)} 열기"><span class="k">${kd(f.name)}</span><span class="n">${esc(f.name)}</span></a>`).join('')}</div>` : '';
+  const text = x => { const t = x.r ? String(x.r.summary || '') : '', o = S.open.has(x.k); return !t ? `<div class="nwNo">${x.fs.length ? '쓴 글 없이 파일만 있어요' : '쓴 글이 아직 없어요'}</div>` : `<button class="nwTx" data-nw="tx" data-k="${esc(x.k)}" aria-expanded="${o}"><span>${esc(t)}</span>${t.length > 95 ? `<em>${o ? '접기' : `전체 읽기 (${t.length}자)`}</em>` : ''}</button>`; };
+  /* ✅ 확인을 저장하면 서버가 학생 질문도 '확인함'으로 바꿔요 → 답 안 한 질문이 있으면 확인 대신 답하러 가기 */
+  const ok = x => !x.r ? '' : qPend(x.r) ? '<button class="nwOk" data-nw="q" title="학생 질문에 먼저 답해 주세요">🙋 질문 답하기</button>' : `<button class="nwOk${x.r.tchk ? ' on' : ''}" data-nw="ok" data-k="${esc(x.k)}" aria-pressed="${!!x.r.tchk}" title="${x.r.tchk ? '누르면 확인을 풀어요' : '읽었다고 표시해요 (학생 화면에도 보여요)'}">${x.r.tchk ? '확인함' : '✅ 확인'}</button>`;
+  const uniq = L => [...new Set(L.map(x => x.sid))].sort();
+  const nm = sid => (DATA.students.find(x => x.sid === sid) || {}).name || '';
+  const BOTH = ' 처음 쓴 글과 고친 글이 함께 나와요.';
+  function head(L){
+    const B = baseOf(), bs = [...(last ? [['sgb', '생기부AI로 가져간 뒤']] : []), ['w', '최근 7일'], ['chk', '✅ 확인 안 한 것']];
+    const why = B === 'sgb' ? `${fAt(last)}에 가져간 뒤 저장된 기록이에요.${BOTH}` : B === 'prev' ? `그 전에 가져간 ${fAt(prev)} 뒤로 저장된 기록이에요.${BOTH}` : B === 'w' ? `${fAt(week()).replace(/ \d+:\d+$/, '')}부터 저장된 기록이에요.${BOTH}` : '아직 ✅ 확인을 누르지 않은 기록이에요. 학생이 고치면 다시 나타나요.';
+    return `<div class="nwHd"><div class="nwHt"><h3>새로 쓰거나 고친 활동</h3><span class="nwSum">학생<b>${uniq(L).length}</b>명<i>·</i>활동<b>${L.length}</b>건<i>·</i>파일<b>${L.reduce((a, x) => a + x.fs.length, 0)}</b>개</span></div>`
+      + `<div class="nwBs"><div class="nwSeg" role="group" aria-label="기준 고르기">${bs.map(([k, t]) => `<button data-nw="base" data-v="${k}" class="${B === k ? 'on' : ''}" aria-pressed="${B === k}">${t}</button>`).join('')}</div><div class="nwWhy">${why}</div></div></div>`;
+  }
+  function zero(){
+    const B = baseOf();
+    return `<div class="nwZero"><b>${B === 'chk' ? '모두 확인했어요' : '새로 쓰거나 고친 활동이 없어요'}</b>${B === 'sgb' ? `${fAt(last)}에 가져간 뒤로 새로 저장된 기록이 없어요.${prev ? `<br><button class="hmBtn" data-nw="base" data-v="prev" style="margin-top:10px">그 전에 가져간 뒤(${fAt(prev)})부터 보기</button>` : ''}` : B === 'chk' ? '학생이 글을 고치면 여기에 다시 나타나요.' : '이 기간에 저장된 기록이 없어요.'}</div>`;
+  }
+  function bar(L){
+    if (!L.length) return '';
+    const p = [...S.pick].sort(), n = uniq(L).length;
+    return `<div class="nwBar${p.length ? '' : ' idle'}"><div class="t">${p.length ? `<b>${sg ? '생기부 다시 만들' : '고른'} 학생 ${p.length}명</b><br>${p.slice(0, 4).map(s => `<span class="w">${esc(s)} ${esc(nm(s))}</span>`).join(', ')}${p.length > 4 ? ` 외 ${p.length - 4}명` : ''}` : sg ? '생기부를 다시 만들 학생을 왼쪽 네모로 골라 주세요.' : '왼쪽 네모로 학생을 고르면 학번·이름을 복사할 수 있어요.'}</div><div class="b">${p.length ? '<button class="hmBtn" data-nw="none">모두 풀기</button><button class="hmBtn pri" data-nw="copy">고른 학생 복사</button>' : `<button class="hmBtn" data-nw="all">${n}명 모두 고르기</button>`}</div></div>`;
+  }
+  function html(L){
+    const g = {}; L.forEach(x => (g[x.sid] = g[x.sid] || []).push(x)); const ids = Object.keys(g).sort(), show = S.more ? ids : ids.slice(0, 3);
+    return `<section class="nwP nwA">${head(L)}${!L.length ? zero() : '<div>' + show.map(sid => { const a = g[sid], f = a.reduce((n, x) => n + x.fs.length, 0);
+      return `<div class="nwS${S.pick.has(sid) ? ' pick' : ''}"><label class="nwCk ck" title="학생 고르기"><input type="checkbox" data-nw-pick="${esc(sid)}" aria-label="${esc(sid)} ${esc(a[0].name)} 고르기"${S.pick.has(sid) ? ' checked' : ''}></label><div class="who"><b>${esc(sid)} ${esc(a[0].name)}</b><span>활동 ${a.length}건${f ? ` · 파일 ${f}개` : ''}</span></div><div class="acs">${a.map(x => `<div class="nwAc${x.r && x.r.tchk ? ' seen' : ''}"><div class="h"><span class="nwCat ${esc(x.it.cat)}">${esc(x.it.cat)}</span><span class="nwT">${esc(x.it.title)}${x.r && x.r.topic ? ` <small>${esc(x.r.topic)}</small>` : ''}</span>${x.sa ? '<button class="nwFix" data-nw="fix" title="항목 탭에서 정식 항목으로 올리거나 합쳐야 생기부로 넘어가요"><span>항목 정리 필요</span></button>' : ''}</div><span class="nwAt">${fAt(x.at)}</span><div class="bdy">${text(x)}${chips(x.fs)}</div><div class="nwOkW">${ok(x)}</div></div>`).join('')}</div></div>`; }).join('') + '</div>'
+      + (ids.length > 3 ? `<button class="nwMore" data-nw="more">${S.more ? '3명만 보기 ▴' : `학생 ${ids.length - 3}명 더 보기 ▾ <small>${ids.slice(3, 8).map(s => esc(g[s][0].name)).join(', ')}${ids.length > 8 ? ` 외 ${ids.length - 8}명` : ''}</small>`}</button>` : '')}${bar(L)}</section>`;
+  }
+  /* 홈을 그릴 때마다 불러요 — pull: 생기부AI가 마지막으로 가져간 때 (null 불러오는 중 · '' 없음) */
+  function mount(p, pull, sgbOn){
+    const hero = p.querySelector('.hmHero'); if (!hero || !p.querySelector('.hmGrid')) return;
+    pane = p; sg = !!sgbOn; last = sgbOn && pull ? String(pull) : pull === null ? null : '';
+    if (last){   // 가져가고 나면 목록이 비니, 그 전에 가져간 때도 이 기기에 기억해요
+      let o = {}; try{ o = JSON.parse(localStorage.getItem(LS) || '{}') || {}; }catch(e){}
+      if (o.id !== installId) o = { id:installId, last:'', prev:'' };
+      if (o.last !== last){ o.prev = o.last; o.last = last; try{ localStorage.setItem(LS, JSON.stringify(o)); }catch(e){} }
+      prev = o.prev || '';
+      const b = p.querySelector('.hmPulled b'), n = list('sgb').length; if (b) b.textContent = fAt(last) + (n ? ` · 그 뒤 새 기록 ${n}건` : '');
+    }
+    const L = list(), ids = new Set(L.map(x => x.sid)); [...S.pick].forEach(s => { if (!ids.has(s)) S.pick.delete(s); });
+    const old = p.querySelector('.nwX0'), d = document.createElement('div'); d.className = 'nwX0'; d.innerHTML = html(L);
+    if (old) old.replaceWith(d); else hero.before(d);
+  }
+  const cur = {};
+  window.NW = { mount(p, pull, sgbOn){ cur.a = [p, pull, sgbOn]; mount(p, pull, sgbOn); } };
+  function redraw(el){
+    const y = scrollY, a = el && ['data-nw-pick', 'data-k', 'data-v', 'data-nw'].find(n => el.hasAttribute(n)), q = a && `[${a}="${CSS.escape(el.getAttribute(a))}"]` + (el.dataset.nw && a !== 'data-nw' ? `[data-nw="${el.dataset.nw}"]` : '');
+    mount(...cur.a); scrollTo(0, y); const n = q && pane.querySelector('.nwX0 ' + q); if (n) n.focus({ preventScroll:true });
+  }
+  document.addEventListener('change', e => { const v = e.target.dataset && e.target.dataset.nwPick; if (!v) return; e.target.checked ? S.pick.add(v) : S.pick.delete(v); redraw(e.target); });
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-nw]'); if (!b) return; const a = b.dataset.nw, k = b.dataset.k;
+    if (a === 'base'){ S.base = b.dataset.v; S.keep.clear(); S.more = false; redraw(b); }
+    else if (a === 'tx'){ S.open.has(k) ? S.open.delete(k) : S.open.add(k); redraw(b); }
+    else if (a === 'more'){ S.more = !S.more; redraw(b); }
+    else if (a === 'all'){ list().forEach(x => S.pick.add(x.sid)); redraw(); }
+    else if (a === 'none'){ S.pick.clear(); redraw(); }
+    else if (a === 'copy') copyText([...S.pick].sort().map(s => s + ' ' + nm(s)).join('\n'), `학생 ${S.pick.size}명을 복사했어요 📋`);
+    else if (a === 'fix') ACT.hmGo({ dataset:{ k:'sa' } });
+    else if (a === 'q') ACT.hmGo({ dataset:{ k:'q' } });
+    else if (a === 'ok'){
+      const [sid, iid, n] = k.split('|'), f = () => DATA.records.find(x => x.sid === sid && x.iid === iid && Number(x.n) === Number(n)), r = f(); if (!r) return;
+      const chk = !r.tchk; b.disabled = true; b.textContent = '저장 중…';
+      try{
+        const fr = await api('adminLoad'), z = (fr.records || []).find(x => x.sid === sid && x.iid === iid && Number(x.n) === Number(n));   // 화면을 열어 둔 사이 학생이 고치거나 질문을 남겼으면 확인하지 않아요
+        const same = z && z.at === r.at && z.summary === r.summary && (z.q || '') === (r.q || '') && (z.qAt || '') === (r.qAt || '') && z.part === r.part; DATA = fr;
+        if (!same){ toast('그사이 학생이 고쳤어요. 새 내용을 불러왔으니 다시 확인해 주세요.'); renderAll(); return; }
+        await api('tReview', { sid, iid, n, chk:chk ? '1' : '', memo:z.tmemo || '' }); const x = f(); if (x) x.tchk = chk; S.keep.add(k); }   // 한마디는 있던 그대로 같이 보내요 (안 보내면 지워져요)
+      catch(err){ toast(err.message); }
+      redraw(b);
+    }
+  });
 })();
 </script>
 </body>

@@ -271,6 +271,7 @@ textarea.sum{field-sizing:content}
   <div class="hl"><div class="ic">✍️</div><div><b>참여했다면</b> 보고서를 썼는지, 관련 링크(내 결과물 주소), 그리고 <b>활동 요약</b>을 적어요. 요약은 <b>최대 1,000자까지</b> 쓸 수 있어요. <b>글자를 최대한 채워서 자세히</b> 적어요! 무엇을 했는지 · 어떻게 참여했는지 · 알게 된 점 · 느낀 점 · 내 진로와 이어지는 점까지 쓰면 좋아요. 요약이 선생님께 가장 큰 도움이 돼요.</div></div>
   <div class="hl hide" id="attHelp"><div class="ic">📎</div><div><b>파일 올리기</b> 참여함을 고르면 <b>첨부 파일</b> 칸이 보여요. 보고서·발표자료·사진을 골라 올려요. 올리면 바로 저장되고, <b>선생님만</b> 볼 수 있어요. 잘못 올린 파일은 <b>지우기</b>를 눌러요.</div></div>
   <div class="hl"><div class="ic">📚</div><div><b>교과 활동</b>은 수행평가·탐구·실험 주제를 <b>내 진로와 연결</b>해서 적어요. 활동이 여러 개면 <b>➕ 활동 추가</b>로 칸을 늘려요.</div></div>
+  <div class="hl"><div class="ic">🆕</div><div><b>새 활동은 새 칸에</b> 이미 저장한 칸에 새 활동을 쓰면 <b>전에 쓴 글이 사라져요.</b> 교과·동아리는 <b>➕ 활동 추가</b>, 목록에 없는 활동은 🙋 <b>내가 추가</b>에 써요.</div></div>
   <div class="hl"><div class="ic">🔎</div><div><b>목록에 내 활동이 안 보여요</b> 먼저 🌱 자율 · 💡 진로 · 📚 교과 목록을 <b>끝까지 찾아보세요.</b> 이미 선생님이 올려 둔 활동이면 거기서 눌러서 적어요. <b>정말 없을 때만</b> 🙋 <b>내가 추가</b>에서 직접 만들어요.</div></div>
   <div class="hl"><div class="ic">🙋</div><div><b>내가 추가 쓰는 법</b> ① 활동 이름을 적어요 ② 자율인지 진로인지 골라요(헷갈리면 ❓모르겠어요) ③ <b>"목록에서 찾아봤는데 없어요"</b>에 체크하고 ➕ 활동 추가 ④ 열린 카드에 참여·보고서·요약을 똑같이 적고 💾 저장해요. 선생님이 확인해서 맞으면 정식 활동이 되고, 아니면 지울 수 있어요. 장난으로 만든 활동은 선생님이 지워요. (최대 10개)</div></div>
   <div class="hl"><div class="ic">⭐</div><div><b>진로와 연결하기 좋은 활동 고르기</b> 🌱 자율·💡 진로에서 <b>참여한 활동</b>을 열고 💾 저장하면 ⭐를 고를 수 있어요. 분류마다 <b>⭐ 최대 3개</b>, 그중 가장 대표인 활동 1개는 <b>🌟 대표</b>로 골라요. 고른 활동엔 <b>내 진로와 연결한 점</b>과 <b>더 깊이 해보고 싶은 점</b>을 적어요. 생기부에는 여러 개를 얕게 쓰는 것보다 <b>한두 개를 깊이</b> 쓰는 게 좋아서, 선생님이 이걸 참고해요.</div></div>
@@ -727,6 +728,7 @@ function entNums(it){
   if (!set.size) set.add(1);
   return [...set].sort((a, b) => a - b);
 }
+const newN = it => { const u = entNums(it), m = Math.max(...u) + 1; return m <= 9 ? m : [1, 2, 3, 4, 5, 6, 7, 8, 9].find(x => !u.includes(x)) || 0; };   // [12-29] 새 칸 번호 — 9를 넘기면 서버가 9번 칸에 덮어써서, 비어 있는 번호를 써요
 function bodyHtml(it){
   const nums = entNums(it);
   let h = '<div class="body">';
@@ -854,7 +856,7 @@ document.addEventListener('click', e => {
   else if (act === 'rterm') { const d = getDraft(iid, n); d.rterm = d.rterm === b.dataset.v ? '' : b.dataset.v; render(); }
   else if (act === 'rep') { const d = getDraft(iid, n); d.report = d.report === b.dataset.v ? '' : b.dataset.v; render(); }
   else if (act === 'addEnt') {
-    const it = items.find(x => x.id === b.dataset.id), nums = entNums(it), nn = Math.max(...nums) + 1;
+    const it = items.find(x => x.id === b.dataset.id), nums = entNums(it), nn = newN(it); if (!nn) return;
     (extra[it.id] = extra[it.id] || []).push(nn); nums.forEach(x => { if (!extra[it.id].includes(x)) extra[it.id].push(x); }); render();   // 아직 저장 안 한 앞 칸도 그대로 보이게
     { const el = [...document.querySelectorAll('#it-' + CSS.escape(it.id) + ' .ent')].pop(); el && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
   }
@@ -1227,6 +1229,102 @@ document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; cons
   window.addEventListener('resize', apply);
   if (st.open) ov.classList.remove('hide');
   apply();
+})();
+</script>
+<!-- [12-29] 덮어쓰기 막기 -->
+<style>
+/* ① 이미 저장한 칸 맨 위 안내 */
+.ovN{display:flex;align-items:center;gap:8px 14px;background:#FFF8E6;border-radius:12px;padding:10px 10px 10px 14px;margin-bottom:12px;color:#7A5A12;font-size:13.5px;line-height:1.55;word-break:keep-all}
+.ovN .t{flex:1;min-width:0}.ovN b{display:block;font-size:14.5px;font-weight:800;color:#6B5513}
+.ovN button{flex:none;min-height:44px;padding:0 14px;border-radius:12px;background:#fff;border:1.5px solid #F0CF72;color:#6B5513;font-size:14px;font-weight:700;white-space:nowrap}
+@media(max-width:560px){.ovN{flex-direction:column;align-items:stretch;padding:12px}}
+/* ② 저장할 때 확인 상자 (.ov .in 상자 모양은 기존 그대로) */
+#ovwOv .in{max-width:600px;padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
+#ovwOv h2{font-size:20px;font-weight:800;color:var(--tx);line-height:1.4;word-break:keep-all;margin-bottom:4px}
+#ovwOv .q{font-size:14px;color:var(--tx2);line-height:1.6;word-break:keep-all}
+.ovC{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:14px 0 16px}
+.ovC>div{padding:11px 14px 13px;min-width:0}.ovC>div+div{border-left:1px solid var(--line)}
+.ovC .k{font-size:12.5px;font-weight:700;color:var(--tx2)}
+.ovC p{font-size:14px;line-height:1.6;color:var(--tx);margin-top:3px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.ovC .old{background:#FFF8E6}.ovC .old .k,.ovC .old p{color:#7A5A12}
+.ovB{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ovB button{min-height:64px;border-radius:12px;padding:8px 12px;font-size:16px;font-weight:800;line-height:1.35;background:#fff;border:1.5px solid var(--line);color:var(--mainD)}
+.ovB button small{display:block;font-size:13px;font-weight:600;color:var(--tx2);margin-top:1px}
+.ovB button.pri{background:var(--mainD);border-color:var(--mainD);color:#fff}.ovB button.pri small{color:#fff}
+@media(max-width:560px){.ovC,.ovB{grid-template-columns:1fr}.ovC>div+div{border-left:0;border-top:1px solid var(--line)}.ovC p{-webkit-line-clamp:3}}
+.ovCy{margin-top:10px;background:#FFF8E6;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.55;color:#7A5A12;word-break:keep-all}.ovCy button{min-height:44px;margin-left:6px;padding:0 8px;background:none;border:0;color:#6B5513;font-size:13.5px;font-weight:700;text-decoration:underline}
+.ovX{display:block;width:100%;min-height:44px;margin-top:8px;background:none;border:0;color:var(--tx2);font-size:14px;font-weight:600}
+</style>
+<div class="ov hide" id="ovwOv"><div class="in" role="dialog" aria-modal="true" aria-labelledby="ovwT">
+  <h2 id="ovwT">전에 쓴 글이 많이 바뀌었어요</h2>
+  <div class="q">이대로 저장하면 전에 쓴 글이 사라져요. 어떤 경우인지 골라 주세요.</div>
+  <div class="ovC"><div class="old"><div class="k">전에 저장한 글</div><p id="ovwA"></p></div><div><div class="k">지금 쓴 글</div><p id="ovwB"></p></div></div>
+  <div class="ovB"><button class="pri" data-ovw="new">새 활동이에요<small>새 칸으로 옮겨서 저장</small></button><button data-ovw="fix">고친 게 맞아요<small>지금 글로 바꿔서 저장</small></button></div>
+<button class="ovX" data-ovw="back">돌아가서 더 보기</button>
+</div></div>
+<script>
+/* [12-29] 예전 칸에 새 활동을 덮어쓰지 않게 — 저장한 칸 안내 + 저장할 때 한 번 더 확인. 기존 함수는 감싸기만 */
+(function(){
+  const LIM = 10, FIELDS = ['topic', 'link', 'ref', 'career', 'deep', 'report'];
+  let P = null, carry = null;   // P: 확인 중인 저장 / carry: '내가 추가'로 옮길 글의 원래 칸
+  const ov = document.getElementById('ovwOv');
+  /* 전에 쓴 글이 지금 글에 얼마나 남았는지 (세 글자씩 비교, 0~1). 놓치면 글이 사라지니 넉넉하게 물어봐요 */
+  const left = (a, b) => { const g = s => { s = String(s || '').replace(/\s/g, ''); const o = new Set(); for (let i = 0; i < s.length - 2; i++) o.add(s.slice(i, i + 3)); return o; }; const A = g(a), B = g(b); let c = 0; A.forEach(x => { if (B.has(x)) c++; }); return A.size ? c / A.size : 1; };
+  const _ent = entHtml;
+  entHtml = function(it, n, label){
+    const h = _ent(it, n, label), r = recs[key(it.id, n)]; if (!r || r.part !== 'yes' || !r.summary) return h;
+    const m = multi(it), full = m && entNums(it).length >= 9;
+    const note = `<div class="ovN"><div class="t"><b>이미 저장한 활동이에요.</b>여기에 새 활동을 쓰면 전에 쓴 글이 사라져요. ${full ? '' : m ? '새로 한 활동은 ➕ 새 칸에 써 주세요.' : '목록에 없는 새 활동은 ➕ 새 활동에 써 주세요.'}</div>${full ? '' : `<button data-ovw="add" data-id="${esc(it.id)}">➕ ${m ? '새 칸' : '새 활동'}</button>`}</div>`;
+    return h.replace(/^<div class="ent"[^>]*>(?:<h4>.*?<\/h4>)?/, x => x + note);
+  };
+  const goMine = it => { cat = '내활동'; openId = null; clubEdit = false; myNew.cat = it.cat === '내활동' ? it.mc : it.cat; render(); const e = document.querySelector('.myadd'); e && e.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  const _add = myAddHtml;
+  myAddHtml = function(){ const h = _add.apply(this, arguments); if (carry && (!isDirty(carry.k) || D[carry.k].part !== 'yes')) carry = null; return carry ? h.replace('<input type="text" id="myT"', x => '<div class="ovCy">✏️ 활동 이름을 적고 ➕ 활동 추가를 누르면 <b>방금 쓴 글</b>이 새 활동으로 옮겨져요.<button data-ovw="drop">옮기지 않기</button></div>' + x) : h; };
+  /* 새 칸으로 가져갈 글: 안 바꾼 주제·링크·보고서 표시는 전 활동 것이라 비워요 */
+  const moved = k => { const d = { ...D[k] }, r = recs[k] || {}; FIELDS.forEach(f => { if (String(d[f] || '').trim() === String(r[f] || '').trim()) d[f] = ''; }); return d; };
+  const fileMsg = (iid, n) => ATT && Object.keys(attNew).some(id => attIs(attNew[id].f, iid, n)) ? ' 방금 올린 파일은 전 칸에 있어요. 거기서 지우고 새 칸에 다시 올려 주세요.' : '';
+  const sBtn = k => [...document.querySelectorAll('[data-act="save"]')].find(x => x.dataset.k === k) || document.createElement('button');   // 옮기는 동안 새 칸의 저장 버튼을 '저장 중…'으로 잠가요
+  const _save = saveEnt;
+  saveEnt = async function(iid, n, btn){
+    if (carry && carry.k === key(iid, n)) carry = null;
+    const k = key(iid, n), r = recs[k], d = getDraft(iid, n), a = r && r.part === 'yes' ? String(r.summary || '').trim() : '', b = String(d.summary || '').trim();
+    if (a.length >= LIM && (d.part === 'no' || (d.part === 'yes' && !b))){
+      if (!confirm(d.part === 'no' ? '"참여 안 함"으로 저장하면 전에 쓴 글이 사라져요. 저장할까요?' : '활동 요약이 비어 있어요. 이대로 저장하면 전에 쓴 글이 사라져요. 저장할까요?')) return;
+    } else if (a.length >= LIM && d.part === 'yes'){
+      const s = left(a, b), tp = String(r.topic || '').trim();
+      if (s < .55 || (s < .8 && tp.length >= 4 && left(tp, d.topic) < .3)){ P = { iid, n, btn }; $('ovwA').textContent = a; $('ovwB').textContent = b; ov.classList.remove('hide'); return; }
+    }
+    return _save.apply(this, arguments);
+  };
+  const _my = myAdd;
+  myAdd = async function(){
+    const had = new Set(items.map(i => i.id)); await _my.apply(this, arguments);
+    const c = carry, it = items.find(i => i.cat === '내활동' && !had.has(i.id)); if (!c || !it || carry !== c || !isDirty(c.k) || D[c.k].part !== 'yes') return;
+    const m = fileMsg(c.iid, c.n);
+    D[key(it.id, 1)] = moved(c.k); delete D[c.k]; carry = null; draftSave(); render();
+    await _save(it.id, 1, sBtn(key(it.id, 1)));
+    if (recs[key(it.id, 1)]) toast('새 활동으로 옮겨 저장했어요 ✅ 전에 쓴 글도 그대로 있어요.' + m);
+  };
+  document.addEventListener('click', async e => {
+    if (e.target === ov){ ov.classList.add('hide'); P = null; return; }
+    const b = e.target.closest('[data-ovw]'); if (!b) return; const a = b.dataset.ovw;
+    if (a === 'add'){ const it = items.find(x => x.id === b.dataset.id); if (!it) return; const ab = multi(it) && document.querySelector('#it-' + CSS.escape(it.id) + ' [data-act="addEnt"]'); if (ab) ab.click(); else { carry = null; goMine(it); } return; }
+    if (a === 'drop'){ carry = null; render(); return; }
+    ov.classList.add('hide'); const p = P; P = null; if (!p || a === 'back') return;
+    if (a === 'fix'){ _save(p.iid, p.n, p.btn); return; }
+    const it = items.find(x => x.id === p.iid), k = key(p.iid, p.n); if (!it) return;
+    if (multi(it)){
+      const nn = newN(it); if (!nn){ toast('칸은 9개까지예요. 선생님께 말씀해 주세요.'); return; }
+      const m = fileMsg(p.iid, p.n), nums = entNums(it); extra[it.id] = [...new Set([...(extra[it.id] || []), ...nums, nn])];
+      D[key(p.iid, nn)] = moved(k); delete D[k]; draftSave(); render();
+      await _save(p.iid, nn, sBtn(key(p.iid, nn)));
+      if (recs[key(p.iid, nn)]) toast('새 칸으로 옮겨 저장했어요 ✅ 전에 쓴 글도 그대로 있어요.' + m);
+      const el = [...document.querySelectorAll('#it-' + CSS.escape(p.iid) + ' .ent')].find(x => x.dataset.k === key(p.iid, nn)); el && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } else {
+      if (items.filter(i => i.cat === '내활동').length >= 10){ toast('직접 추가는 10개까지예요. 선생님께 말씀해 주세요. (쓴 글은 그대로 있어요)'); return; }
+      carry = { k, iid: p.iid, n: p.n }; goMine(it);
+    }
+  });
 })();
 </script>
 </body>
