@@ -25146,10 +25146,10 @@ function pickFor(s){
 function okG(g){return LB.indexOf(g)>=0||(g==="중"&&curName==="공통수학2");}
 function fitG(i,g){return ((window._gPresTier||{})[i]===9)===(g==="중");}
 /* [횟수별 문구] 2회/3회↑에 맞는 문구만 고름: 새 문구 목록(window._gPresTier: 2=정확히 2회용 · 3=3회 이상용 · 없음=공통) */
-function pickFor(s){
-  var g=(s.input||{}).learningGrade;if(s.presUsed!=null&&PRES[s.presUsed]&&fitG(s.presUsed,g))return s.presUsed;
+function pickFor(s,g0,c0){
+  var g=g0||(s.input||{}).learningGrade;if(s.presUsed!=null&&PRES[s.presUsed]&&fitG(s.presUsed,g))return s.presUsed;
   if(s.presUsed!=null){var o0=s.presAlt;s.presAlt=s.presUsed;if(o0!=null&&PRES[o0]&&fitG(o0,g)){s.presUsed=o0;{try{saveClassData();}catch(e){}}return o0;}} /* 등급을 눌렀다 되돌리면 원래 문구로 */
-  var n=cnt(s),T=window._gPresTier||{};
+  var n=c0!=null?_presN(c0):cnt(s),T=window._gPresTier||{};
   var u={},av=sem1Used(s);if(av!=null)u[av]=999;allStu().forEach(function(o){if(o!==s&&o.presUsed!=null)u[o.presUsed]=(u[o.presUsed]||0)+1;});
   var all=PRES.map(function(_,i){return i;}),ks=all.filter(function(i){var t=T[i]||0;return g==="중"?t===9:!t||t===1||(n>=3?t===3:t===2);});if(!ks.length)ks=all;
   for(var j=ks.length-1;j>0;j--){var r=Math.floor(Math.random()*(j+1));var t=ks[j];ks[j]=ks[r];ks[r]=t;}
@@ -25185,7 +25185,7 @@ async function add(ask,text){
 }
 window._gPres={list:PRES,count:cnt,c2On:c2On};
 /* 공통수학2 새 방식이 assemble()에서 넣을 때 씀: 이 학생에게 들어갈 문구 (대상이 아니면 "") */
-window._gPres.want=function(st){try{if(!st||!st.input||!okG(st.input.learningGrade)||cnt(st)<2||(curName==="공통수학2"&&!c2On()))return "";var x=String(PRES[pickFor(st)]||"").trim().replace(/\.+$/,"");return x?x+".":"";}catch(e){return "";}};
+window._gPres.want=function(st,g,c){try{g=g||((st&&st.input)||{}).learningGrade;if(!st||!okG(g)||(c!=null?_presN(c):cnt(st))<2||(curName==="공통수학2"&&!c2On()))return "";var x=String(PRES[pickFor(st,g,c)]||"").trim().replace(/\.+$/,"");return x?x+".":"";}catch(e){return "";}};
 /* 공통수학2 켜기 칸: 작성 화면 머리줄 '작성 제외' 옆 (공통수학2일 때만) — 이 기기에 기억 */
 function tog(){
   var w=document.getElementById("g-skip-w");if(!w)return;var b=document.getElementById("g-pres-c2");
@@ -27962,6 +27962,30 @@ function okay(t,f){
   for(var i=0;i+35<=x.length;i++)if(S.indexOf(x.slice(i,i+35))>=0)return false;
   return true;
 }
+/* ── [설문 말투 바로잡기] (2026-12-29 세 번째 · 아듬샘: "쟤네둘해결하고나니까 다른애가") 학생이 '~음'으로 쓴 글은 끝말만 봐서는 못 걸렀음 ──
+   tame: '~해 볼 수 있음' → '~함', '~했음' → '~함', 길게 늘어놓은 예 'A, B, C 등' 빼기 · only: 느낌만 적은 문장인지 */
+var FEEL=/기억에\s*남|인상\s*(?:깊|적)|좋았|좋아(?:함|졌)|재미|재밌|뿌듯|보람|즐거|즐겁|흥미|아쉬|어려웠|힘들|신기|놀라|싶|느꼈|느낌|느껴|깨달|알게\s*(?:됨|되)|도움이\s*(?:됨|되)|생각했|생각됨|생각이\s*듦|만족(?:함|했|스)|자신감|기뻤|감사|유익|의미\s*있|중요함|필요함|궁금/;
+var FEND=new RegExp("(?:"+FEEL.source+"|이해함|이해하게|실감|배움|배웠|길러짐|기름|고민함|노력함|하고자\\s*함|(?:가장|최대한)\\s*고려함|넓어짐|깊어짐|단단해짐|얻음|성장함|발전함|신경\\s*씀|(?:알게|이해하게|생각하게|느끼게|관심을 갖게|기회가|계기가|경험이|시간이|공부가|자극이)\\s*됨|(?:분명하게|명확하게|또렷하게|깊이|쉽게|잘)\\s*(?:정리|이해|연결|기억)됨|쉬워짐|찾아봄)[^.]{0,6}\\.$"),EVER=/뿌듯|막막|다짐|자신감|떨렸|떨림|긴장|겠다|재미있|재밌|보람|기억에\s*남|좋았|아쉬|신기|약하다고|인상\s*(?:깊었고|깊었으며|적이었고)|느꼈고|느꼈으며|느꼈으나/;
+function only(t){return (FEND.test(t)&&!/(?:중요함|필요함|됨|궁금\S*)(?:을|를)\s*(?:설명|확인|증명|발표|이용|활용|보)/.test(t))||EVER.test(t);}
+/* '…이해함.' 같은 느낀점 문장 → '…이해했다고 밝힘.' (안 되면 "") */
+function said(x){
+  var z=String(x).replace(/^.*(?:뿌듯|기뻤|좋았|아쉬|긴장|떨렸|막막|어려웠|힘들)[^,]*?(?:,\s*|으나\s+|지만\s+)/,"");
+  z=z.replace(/(이해|확인|실감)함\.$/,"$1했다고 밝힘.").replace(/배움\.$/,"배웠다고 밝힘.").replace(/얻음\.$/,"얻었다고 밝힘.").replace(/깨달음\.$/,"깨달았다고 밝힘.").replace(/(알게|이해하게) 됨\.$/,"$1 되었다고 밝힘.").replace(/기름\.$/,"길렀다고 밝힘.");
+  return SELF.test(z)&&!EVER.test(z)&&!PLEDGE.test(z)&&z.length>=20&&z.length<=95?z:"";
+}
+function final(ch,b){var c=ch.charCodeAt(0)-44032;return c<0||c>=11172?ch:String.fromCharCode(44032+c-c%28+b);}
+function tame(t){
+  t=t.replace(/^(.*?[,]\s+)?[^,.]*?(?:이|가)\s*(?:인상\s*깊|멋있|감동적이|재미있)(?:어서?|었기에|기에|여서)\s*,?\s*(?=\S)/,function(a,h){return MATH.test(a.slice((h||"").length))?a:(h||"");});
+  if(t.length>70)t=t.replace(/((?:고|며|여|,)\s+)(?:[^,.]{2,16},\s+)+[^,.]{2,16}?\s+등(?:의)?\s+(?=[가-힣]{2})/,"$1");
+  t=t.replace(/해\s*볼\s*수\s*(?:있(?:었)?음|있게\s*(?:됨|되었음))\.$/,"함.").replace(/([가-힣]*)([가-힣])\s*수\s*(있(?:었)?음|있게\s*(?:됨|되었음))\.$/,function(a,w,c,e){return (e!=="있음"||/^(?:표현|구|나타|설명|해결|그|완성|찾|풀|정리|계산|분석|파악)$/.test(w))&&!/^(?:존재|만|만나|나타날|생)$/.test(w)&&(c.charCodeAt(0)-44032)%28===8&&!/[알될줄]/.test(c)?w+final(c,16)+".":a;});
+  return t.replace(/(?:하였|했)음\.$/,"함.").replace(/(?:되었|됐)음\.$/,"됨.").replace(/([렸겼졌켰쳤])음\.$/,function(a,c){return {"렸":"림","겼":"김","졌":"짐","켰":"킴","쳤":"침"}[c]+".";}).replace(/해\s*(?:봄|보았음|봤음)\.$/,"함.");
+}
+function slim(t){ /* 100자가 넘는 발표 문장은 '해결하고,' 뒤의 첫 동작 하나만 */
+  if(t.length<=100)return t;var i=t.indexOf("해결하고, ");if(i<0)return t;var h=t.slice(0,i+6),m=/^(.{12,}?)([가-힣])고,?\s/.exec(t.slice(i+6));
+  if(m&&!/[같있없크많높않]/.test(m[2])){var c=m[2];if((c.charCodeAt(0)-44032)%28===8)c=final(c,0);t=h+m[1]+c+"는 과정을 설명함.";}
+  if(t.length>100){var k=/^.{6,}[가-힣]\s뒤,?\s+(.{12,}과정을 설명함\.)$/.exec(t.slice(i+6));if(k)t=h+k[1];} /* 'A한 뒤 B하는 과정' → B만 */
+  return t;
+}
 /* 뒤섞인 문장이면 이유, 아니면 "" */
 function tangle(t,tag){
   var x=String(t).replace(/\*\*/g,""),n=(x.match(JOIN)||[]).length;
@@ -27969,6 +27993,7 @@ function tangle(t,tag){
   if(n>=4||(n>=3&&/위해|위하여/.test(x)))return "여러 내용이 한 문장에 섞임";
   var ds=["고난도","문항","발표","설명"].filter(function(k){return x.split(k).length>2;});if(ds.length)return "'"+ds[0]+"'이 한 문장에 두 번 나옴";
   if(tag==="자기평가"&&PLEDGE.test(x))return "다짐만 있음";
+  if(tag!=="자기평가"&&tag!=="성장"&&!SELF.test(x)&&only(x))return "한 일이 아니라 느낌을 적음 (설문 글을 베낌)";
   if((tag==="발표"||/발표/.test(x))&&!MATH.test(x)&&!/인생\s*그래프|로고/.test(x))return "무슨 수학 내용인지 없음";
   return "";
 }
@@ -28034,7 +28059,7 @@ function gather(){
   if(g==="최하")grow="";
   var emph=clean((document.getElementById("emphasis-note")||{}).value);
   if(!wish&&!grow&&!acts.length&&!book){try{Object.values(CURRICULUM).forEach(function(c){c.units.forEach(function(u){u.standards.forEach(function(d){if(selStds.indexOf(d.code)>=0&&acts.length<2)acts.push("성취기준 학습(활동 기록 없음 — 구체 장면을 지어내지 말고 '~을 학습함' 한 문장): "+d.text);});});});}catch(e){}}
-  return hide({g:g,st:st,cls:activeClass,wish:wish,grow:grow,acts:acts,pn:pn,emph:emph,book:book,ph:(window._gPres&&window._gPres.want?window._gPres.want(st):""),fixed:(typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||""});
+  return hide({g:g,st:st,cls:activeClass,wish:wish,grow:grow,acts:acts,pn:pn,emph:emph,book:book,ph:(window._gPres&&window._gPres.want?window._gPres.want(st,g,String(((classActs.acts||[]).filter(function(a){return a&&a.type==="problem"&&a.on;})[0]||{}).content||"")):""),fixed:(typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||""});
 }
 var PKEY="g_c2_new_prompt_v1";
 /* 2026-12-29 줄임(1356자 → 600자 안팎): 4o-mini가 감당할 만큼만. 뒤섞임·반복·이름·마무리는 프로그램이 처리하므로 규칙을 여기에 더 붙이지 않기 */
@@ -28044,7 +28069,7 @@ var DEF="당신은 고등학교 수학 교사입니다. 자료로 수학 세특�
    +"3. 한 문장에 한 장면만: '무슨 수학 문제·개념을' + '어떻게 했는지 하나'. 가장 또렷한 것만 고르고 나머지는 버림. 40~80자, 개조식(~함·~임·~음), 주어·이름 생략\n"
    +"   - 발표 문장은 푼 문제의 수학 내용과 방법만. 준비 과정·느낀점·다짐은 쓰지 않음\n"
    +"   - 예: '두 근의 조건이 주어진 이차방정식 문항에서 근과 계수의 관계로 식을 세워 미지수를 구하는 과정을 설명함.' (짜임만 참고, 내용은 가져오지 않음)\n"
-   +"4. 태도·기대·전망 문장은 쓰지 않음\n"
+   +"4. 태도·기대·전망 문장은 쓰지 않음. 학생이 쓴 글을 그대로 옮기지 않고, 교사가 본 행동으로 고쳐 씀\n"
    +"5. 느낌·깨달음은 '자기평가' 칸에만. 수학에서 알게 된 것 하나를, 무엇을 하다 알게 됐는지와 함께 '~음을 밝힘.'으로 씀 ('깊은 이해로 이어짐'처럼 막연하게 쓰지 않음)\n"
    +"6. 캐릭터·인물·상품은 '좋아하는 캐릭터'처럼 일반 표현. 과목명·성적·대회·수상·기관명·활동 코드명 금지\n"
    +"7. 부정어(부족·미흡·소극적·다소) 금지. 어려움은 '어떻게 해결했는지'로 씀";
@@ -28052,8 +28077,9 @@ var DEF="당신은 고등학교 수학 교사입니다. 자료로 수학 세특�
 var ONE="\n\n## 꼭 지킬 것 (위와 다르면 이것이 먼저)\n- 한 문장에는 한 활동의 한 장면만 ('무슨 수학 문제·개념을' + '어떻게 했는지 하나'). 푼 내용·준비 과정·느낀점을 한 문장에 섞지 않음\n- 자료를 다 담으려 하지 말고 가장 또렷한 것 하나만 고름. 사소한 준비와 '~하겠다'는 다짐은 쓰지 않음";
 function rules(){try{var v=localStorage.getItem(PKEY);if(v&&v.trim())return v;}catch(e){}return DEF;}
 function sys(f){
-  return rules()+"\n8. 어휘: "+(TONE[f.g]||TONE["중"])+(window._gTool?window._gTool.rule(f):"")+(rules()!==DEF?ONE:"")+"\n\n"
-   +"## 출력 (JSON 하나만 — '메모'에서 활동마다 쓸 것 하나를 먼저 고른 뒤, 고른 것만으로 문장을 씀)\n{\"메모\":[{\"활동\":\"발표1 등\",\"수학 내용\":\"무슨 문제·개념\",\"어떻게\":\"가장 또렷한 행동 하나\"}],\"핵심\":[\"[꼭 넣을 내용]을 관련 활동과 묶은 문장 1~3개\"],\"성장\":\"[성장]을 교사가 본 변화로 '1학기에 비해'로 시작하는 한 문장\",\"독서\":\"독서탐구보고서에서 한 일 한 문장 (도서명 쓰지 않음)\",\"발표\":[\"[발표1]·[발표2]… 가운데 핵심에 안 쓴 발표, 발표 하나당 한 문장. 수학 내용이 가장 구체적인 것으로 두 개까지\"],\"활동\":[\"핵심·발표에 안 쓴 나머지 활동, 활동 하나당 한 문장\"],\"자기평가\":[\"0~2개\"]}";
+  var R=rest(f),K=decks(f).some(function(d){return whole(d);}),noP=K&&!R.some(function(a){return /^\[발표/.test(a);}); /* 문제발표는 프로그램이 엑셀 문장으로 씀 → AI는 나머지만 */
+  return rules()+(K?"\n   - 문제 풀이 발표는 이미 다른 곳에 썼으므로 어느 칸에도 쓰지 않음":"")+"\n8. 어휘: "+(TONE[f.g]||TONE["중"])+(window._gTool?window._gTool.rule(f):"")+(rules()!==DEF?ONE:"")+"\n\n"
+   +"## 출력 (JSON 하나만 — '메모'에서 활동마다 쓸 것 하나를 먼저 고른 뒤, 고른 것만으로 문장을 씀)\n{\"메모\":[{\"활동\":\"발표1 등\",\"수학 내용\":\"무슨 문제·개념\",\"어떻게\":\"가장 또렷한 행동 하나\"}],\"핵심\":[\"[꼭 넣을 내용]을 관련 활동과 묶은 문장 1~3개\"],\"성장\":\"[성장]을 교사가 본 변화로 '1학기에 비해'로 시작하는 한 문장\",\"독서\":\"독서탐구보고서에서 한 일 한 문장 (도서명 쓰지 않음)\","+(noP?"":"\"발표\":[\"[발표1]·[발표2]… 가운데 핵심에 안 쓴 발표, 발표 하나당 한 문장. 수학 내용이 가장 구체적인 것으로 두 개까지\"],")+"\"활동\":[\"핵심·발표에 안 쓴 나머지 활동, 활동 하나당 한 문장\"],\"자기평가\":[\"0~2개\"]}";
 }
 function viewer(){
   var m=document.getElementById("g-c2-viewer");
@@ -28075,8 +28101,12 @@ function viewer(){
   };
 }
 if(window._gMini&&typeof window._gMini.open==="function"){var _op=window._gMini.open;window._gMini.open=function(){if(c2()&&on())return viewer();return _op.apply(this,arguments);};}
+/* 프로그램이 엑셀 문장으로 쓰는 발표는 AI에 안 넘김 → AI는 수행평가·설문·성장만 씀 */
+function rest(f){var K=decks(f).filter(function(d){return whole(d);}).map(function(d){return d.a;});return (f.acts||[]).map(function(a){
+    if(K.indexOf(a)<0)return a; /* 발표 엑셀에 붙은 교사 메모·후속탐구는 AI에 남김 */
+    var m=/\n - 교사 메모: ([^\n]*)/.exec(a),h=/ \/ 후속탐구: ([^\n]*)/.exec(a),x=(m?[m[1].replace(/ \/ 후속탐구: .*$/,"")]:[]).concat(h?["후속탐구 — "+h[1]]:[]).join(" / ");return x?"교사 메모: "+x:"";}).filter(Boolean);}
 function user(f){
-  return "[꼭 넣을 내용]\n"+(f.wish||"(없음)")+"\n\n[성장]\n"+(f.grow||"(없음)")+"\n\n[활동 자료]\n"+(f.acts.join("\n")||"(없음)")+(f.emph?"\n\n[강조 지시]\n"+f.emph:"");
+  return "[꼭 넣을 내용]\n"+(f.wish||"(없음)")+"\n\n[성장]\n"+(f.grow||"(없음)")+"\n\n[활동 자료]\n"+(rest(f).join("\n")||"(없음)")+(f.emph?"\n\n[강조 지시]\n"+f.emph:"");
 }
 function sent(x){var t=clean(x).replace(/^["“]|["”]$/g,"").replace(/[^.,]*(부족|미흡)[^.,]*(지만|으나),\s*/g,""); /* 스스로 낮추는 앞 절은 뺌 */if(!t)return "";if(!/\.$/.test(t))t+=".";return t;}
 /* 학생의 느낌·깨달음을 사실처럼 쓴 문장 → '~음을 밝힘' (아듬샘: "도구가 됨 아니고 도구가 될 수 있어 흥미로웠음을 밝힘") */
@@ -28090,7 +28120,7 @@ function feel(t){
 }
 /* ── [인물 이름 가리기] (2026-12-29 · 아듬샘) '○○의 인생 그래프' → '좋아하는 인물의 인생 그래프' ──
    이름 목록은 없음. '○○의 인생 그래프' 자리에 온 낱말이 '자신·캐릭터' 같은 보통 말이 아니면 이름으로 봄 · 끄기: window._gWhoOff=true */
-var LIFE="(?:(?:음악|연기|축구|야구|농구|선수|가수|배우)\\s*)?(?:인생\\s*(?:곡선\\s*)?그래프|(?:삶|인생|일생|생애|일대기|성장\\s*과정|성공과\\s*실패)(?:을|를)|(?:성공|실패|전성기|데뷔|슬럼프|업적|커리어)(?=[가-힣\\s])|(?:삶|인생|일생|생애)의\\s*[가-힣]+(?:을|를))";
+var LIFE="(?:(?:음악|연기|축구|야구|농구|선수|가수|배우)\\s*)?(?:인생\\s*(?:곡선\\s*)?그래프|(?:삶|인생|일생|생애|일대기|(?:성장|도전)\\s*과정|성공과\\s*실패)(?:을|를)|(?:성공|실패|전성기|데뷔|슬럼프|업적|커리어)(?=[가-힣\\s])|(?:삶|인생|일생|생애)의\\s*[가-힣]+(?:을|를))";
 var DRAWN=/인생\s*(?:곡선\s*)?그래프|(?:인생|일생|생애|삶)[^.]{0,20}그래프|(?:성공|실패)[^.]{0,20}그래프/;
 var ROLE=/^(?:캐릭터|인물|주인공|가수|배우|선수|아이돌|연예인|작가|감독|수학자|과학자|위인|영웅)$/;
 var PLAIN=/^(?:인터뷰|선택|생활|직업|멋진|최종|마지막|첫|새|완성|그린|인물|좋아하는|수학|공통수학|풀이|문제|발표자|주제|자신|본인|자기|스스로|나|저|내|나만|자신만|본인만|자기만|우리|각자|서로|그|그녀|누군가|사람|학생|친구|모둠원?|팀원|가족|부모님?|아버지|어머니|엄마|아빠|할머니|할아버지|동생|선생님|한|하나|여러|다양|미래|과거|현재|성공|실패|행복|감정|수행평가|활동|발표|수업|시간|도구|함수|그래프|구간|삶|인생|이야기|작품|영화|소설|드라마|게임|만화|애니메이션|웹툰|동화|역사|책|속|등|및|직접|함께|또한|특히|이후|먼저|가상|실존|유명|시절|시기|학창|유년|청소년|범위|값|개수|이상|전체|전후|일상|하루|최고점|최저점|감동|기쁨|슬픔|희망|꿈|진로|목표|친구들)(?:들)?$|(?:함수|그래프|방정식|부등식|평가|활동|단원|도형|직선|변화|기복|굴곡|흐름|과정|시절|학교|학년|학기|점수|정도|구간|순간|경험|사건|감정|관계|좌표|규칙|의미|상황|모습|노력|생활|시간|때|으로|마다|간|년|까지|부터|동안|학생|현대인|직장인|청소년|롤모델|반려견|반려묘|의사|간호사|교사|선생님|유튜버)$|^\d/;
@@ -28131,6 +28161,7 @@ function hide(f){
     f.names=names;
     var go=function(a){return a&&!skip(a)&&(G.test(a)||DRAWN.test(a))?swap(split(a.replace(/\n/g,"\u0001")).map(function(t){return people(t,names);}).join(" ").replace(/\u0001/g,"\n"),names):a;};
     /* '꼭 넣고 싶은 내용'이 엑셀에 있는 발표 이야기뿐이면 AI에 안 넘김 (발표 문장은 엑셀 자료로 꼭 들어감) */
+    if(f.wish&&decks(f).length){var ws=split(f.wish),wk=ws.filter(function(x){return !(/발표/.test(x)&&/문항|문제|풀이/.test(x)&&!/로고|인생|수행평가|독서|보고서|탐구|모둠|멘토|포스터|통계|프로젝트|가르/.test(x));});if(wk.length<ws.length)f.wish=wk.some(function(x){return /로고|인생|수행평가|보고서|탐구|모둠|멘토|포스터|통계|프로젝트|가르|질문|도왔|도와|도우|협력|친구|급우|역할|참여|수업|방정식|함수|집합|명제/.test(x);})?wk.join(" "):"";} /* 문장마다 봄 */
     if(f.wish&&/발표/.test(f.wish)&&/문항|문제|풀이/.test(f.wish)&&!/로고|인생|수행평가|독서|보고서|탐구|모둠|멘토|포스터|통계|프로젝트|가르/.test(f.wish)&&decks(f).length)f.wish="";
     f.wish=go(f.wish);f.grow=go(f.grow);f.emph=go(f.emph);f.acts=f.acts.map(go);
   }catch(e){}
@@ -28155,6 +28186,7 @@ function who(out,f){
 function decks(f){
   return (f.acts||[]).map(function(a){var m=/^\[발표\d+\][\s\S]*?\n - 푼 내용\('발표' 칸\): ([^\n]*)/.exec(a);if(!m||m[1]==="(안 적음)")return null;
     var u=/^(.{2,20}?)\s*단원(?:에서|의)/.exec(m[1]),fe=/\n - 느낀점\('자기평가' 칸에만\): ([^\n]*)/.exec(a);
+    var fo=/ \/ 후속탐구: .*$/;m[1]=m[1].replace(fo,"");if(fe)fe[1]=fe[1].replace(fo,"");
     return {a:a,b:m[1],unit:u?u[1]:"",feel:fe?fe[1]:"",hard:/고난도\s*(?:문항|문제)/.test(m[1])};}).filter(Boolean);
 }
 function fit(t,x){var w=words(t);return w.length?w.filter(function(k){return x.indexOf(k)>=0;}).length/w.length:0;}
@@ -28169,15 +28201,18 @@ function brief(d){ /* 글자수가 모자랄 때 두 번째 발표를 짧게: '�
 }
 function mine(f){
   var got=null;decks(f).forEach(function(d){if(got)return;split(d.feel).forEach(function(x){
-    if(got||PLEDGE.test(x)||/부족|미흡|소극|다소|계산\s*실수|잦/.test(x)||x.length>80||named(x))return;
-    var m=/^(.*[가-힣][음함됨짐임])(?:을|를)\s*(?:느낌|깨달음|알게\s*됨|확인함|알\s*수\s*있었음)\.$/.exec(x);if(!m||polite(m[1]))return;
-    var o={k:"자기평가",t:tidy(m[1]+"을 밝힘.")};if(tangle(o.t,"자기평가"))return;lead([o],{acts:[d.a]});got=o;});});
+    if(got||PLEDGE.test(x)||EVER.test(x)&&!said(x)||/부족|미흡|소극|다소|계산\s*실수|잦/.test(x)||x.length>80||named(x))return;
+    var m=/^(.*[가-힣][음함됨짐임])(?:을|를)\s*(?:느낌|깨달음|알게\s*됨|확인함|알\s*수\s*있었음)\.$/.exec(x);var y="";if(m&&!polite(m[1]))y=m[1]+"을 밝힘.";
+    else{y=said(x);if(!y)return;}
+    var o={k:"자기평가",t:tidy(y)};if(tangle(o.t,"자기평가"))return;lead([o],{acts:[d.a]});got=o;});});
   return got;
 }
 function hard(out,f){
-  var D=decks(f);if(!D.length)return;
+  var D=decks(f);if(!D.length)return out;
   var main=function(o){return (o.k==="핵심"||o.k==="발표"||o.k==="활동")&&o.t.indexOf(TOKEN)<0;};
   out.forEach(function(o){if(!main(o))return;var best=0.5;D.forEach(function(d){var v=fit(o.t,d.b);if(v>=best){best=v+0.001;o.d=d;}});});
+  /* 엑셀에 다듬어진 문장이 있으면 AI 문장 대신 그것을 씀 (2026-12-29 아듬샘: "전체학생이 잘 나와야한다고") */
+  var used=[];out=out.filter(function(o){if(!o.d)return true;var w=whole(o.d);if(!w)return true;if(used.indexOf(o.d)>=0)return false;used.push(o.d);o.t=w;o.k="발표";return true;});
   /* 발표가 둘 이상인데 AI가 하나만 썼으면 엑셀 문장으로 채움 */
   var need=Math.min(2,D.length),have=D.filter(function(d){return out.some(function(o){return o.d===d;});}).length;
   D.forEach(function(d){if(have>=need||out.some(function(o){return o.d===d;}))return;var t=whole(d);if(!t)return;
@@ -28194,6 +28229,8 @@ function hard(out,f){
     if(v===t)v=whole(o.d);
     if(v){o.t=v.replace(/(고난도 문항을 해결하고, )(.*)$/,function(x,h,b){return h+b.replace(/([가-힣]고),\s/g,"$1 ");});done=true;}
   });
+  var nth=0;out.forEach(function(o){if(!o.d||!o.d.hard)return;o.t=slim(o.t);if(nth++)o.t=o.t.replace(/문항을 해결하고, (?=.*과정을 설명함\.$)/,"문항에서 ");}); /* 둘째 문장은 짜임을 다르게 */
+  return out;
 }
 /* 로고·인생 그래프 수행평가를 했는데 AI가 빠뜨렸으면, 학생 자료에 나온 수학 개념만으로 한 문장을 채움 */
 function made(out,f){
@@ -28204,19 +28241,37 @@ function made(out,f){
   function and(L){return L.length>1?jo(L[0],"과","와")+" "+L[1]:L[0];}
   var C=[["원의 방정식",/원의\s*방정\s*식/],["직선의 방정식",/직선의\s*방정\s*식/],["유리함수",/유리\s*함수/],["무리함수",/무리\s*함수/],["이차함수",/이차\s*함수/],["일차함수",/일차\s*함수/]],M=[["평행이동",/평행\s*이동/],["대칭이동",/대칭\s*이동/]];
   [[/로고(?!스)/,/로고/],[/인생\s*(?:곡선\s*)?그래프/,/인생\s*(?:곡선\s*)?그래프/]].forEach(function(k,i){
-    if(out.some(function(o){return o.t.indexOf(TOKEN)<0&&k[1].test(o.t)&&o.k!=="자기평가";}))return;
+    if(out.some(function(o){return o.t.indexOf(TOKEN)<0&&k[1].test(o.t)&&o.k!=="자기평가"&&(o.t.length>45||/함수|방정\s*식|이동|정의역|구간|넓이|기울기|좌표/.test(o.t));}))return;
     var t=S.filter(function(a){return a&&k[0].test(a)&&/디자인|설계|제작|만들|만든|그리(?!고)|그렸|그린|그림|표현|구현|완성|나타내|나타냈|조절/.test(a)
       &&!split(a).some(function(x){return /(?<!잘)못|결석|미제출|안\s*했|지(?:는|도)?\s*않|싶|이야기했|(?<!만)들었|살펴|감상|구경|(?:친구|모둠원)(?:가|이)\s*(?:만든|그린|디자인)/.test(x)&&k[0].test(x);});}).join(" ");if(!t)return;
-    var c=names(t,C),m=names(t,M),how=out.some(function(o){return /공학적 도구/.test(o.t);})?"공학적 도구로 ":"공학적 도구를 활용하여 ",x;
+    var c=names(t,C),m=names(t,M);
+    var weak=out.filter(function(o){return k[1].test(o.t)&&o.t.indexOf(TOKEN)<0&&o.k!=="자기평가";});if(weak.length){if(!c.length)return;weak.forEach(function(o){out.splice(out.indexOf(o),1);});}
+    var how=out.some(function(o){return /공학적 도구/.test(o.t);})?"공학적 도구로 ":"공학적 도구를 활용하여 ",x;
     if(i===0)x=how+(c.length?jo(and(c),"을","를")+" 이용해 ":"")+(m.length?"로고를 디자인하고, "+jo(and(m),"으로","로")+" 도형의 위치를 맞춤.":"로고를 디자인함.");
     else{var w=/좋아하는\s+(인물|캐릭터)/.exec(t);x=how+(w?"좋아하는 "+w[1]+"의 ":"")+"인생 그래프를 "+(c.length?"그리며 "+jo(and(c),"으로","로")+" 변화를 표현함.":"그림.");}
+    /* 같은 활동을 이름 없이 쓴 문장이 있으면: 로고는 겹치니 빼고, 인생 그래프는 앞에 붙여 한 문장으로 */
+    var same=out.filter(function(o){return !o.d&&o.k!=="자기평가"&&o.k!=="성장"&&o.t.indexOf(TOKEN)<0&&fit(o.t,t)>=0.6&&(i===0?/방정\s*식|이동|도형/:/정의역|전성기|슬럼프|데뷔|함수로/).test(o.t);});
+    if(i===0)same.forEach(function(o){out.splice(out.indexOf(o),1);});
+    else if(same[0]&&same[0].t.length<=70){same[0].t=x.replace(/인생 그래프.*$/,"인생 그래프를 그리며 ")+same[0].t;same[0].keep=1;return;}
     var at=out.findIndex(function(o){return o.k==="발표"||o.d;});out.splice(at<0?out.length:at,0,{k:"활동",t:x,keep:1});
+  });
+}
+/* 활동 문장이 둘이 안 되면 자료에 있는 다듬어진 문장으로 채움 (2026-12-29 아듬샘: "기본은 나와야할거아냐") */
+function basic(out,f){
+  var main=function(o){return (o.k==="핵심"||o.k==="발표"||o.k==="활동"||o.k==="독서");},G=/방식|형식|의식|지식|인식|개념|원리|정리|과정/g;
+  (f.acts||[]).slice().sort(function(a,b){return (a.indexOf("학생 설문")===0)-(b.indexOf("학생 설문")===0);}).forEach(function(a){
+    if(out.filter(main).length>=2||a.indexOf("[독서탐구보고서")===0||a.indexOf("성취기준")===0||a.indexOf("교사 메모")===0)return;
+    var m=/\n - 푼 내용\('발표' 칸\): ([^\n]*)/.exec(a),b=m?m[1]:a.replace(/^[^\n]*?:\s*/,"");if(b==="(안 적음)"){var h=/\n - 느낀점\('자기평가' 칸에만\): ([^\n]*)/.exec(a),q=h?split(h[1]).map(function(x){return x.replace(/^.*않았으나\s+/,"");}).filter(function(x){return /(?:듣고|들으며).*[가-힣]함\.$/.test(x)&&!only(x)&&!named(x)&&x.length<=80;})[0]:"";if(q)out.push({k:"활동",t:q});return;}
+    if(out.some(function(o){return main(o)&&fit(o.t,b)>=0.5;}))return;
+    var t=split(b).map(function(x){return tame(tidy(sent(x)));}).filter(function(x){return x.length>=10&&x.length<=110&&okay(x,f)&&!SELF.test(x)&&!only(x)&&!/부족|미흡|실수(?!\s*(?:에|전체|범위|의|인|가 되|x|k|a))|졸|소극|못함|않음|어려워/.test(x)&&!named(x)&&MATH.test(x.replace(G,""))&&/[함임됨냄림김킴줌힘눔봄움춤침음]\.$/.test(x);})[0];
+    if(!t||(/문항|문제/.test(t)&&a.indexOf("학생 설문")===0))return;
+    var at=0;out.forEach(function(o,i){if(main(o))at=i+1;});out.splice(at,0,{k:"활동",t:t});
   });
 }
 /* 비슷한 자기평가가 둘이면 하나만 ('…과정이 중요함을 밝힘' 두 번) */
 function one(out){
   var L=out.filter(function(o){return o.k==="자기평가";});if(L.length<2)return;
-  function end(t){var m=/([가-힣]+)(?:을|를)\s*(?:밝힘|이야기함|언급함|전함)\.$/.exec(t);return m?m[1]:"";}
+  function end(t){var m=/([가-힣]+)(?:을|를|다고)\s*(?:밝힘|이야기함|언급함|전함)\.$/.exec(t);return m?m[1]:"";}
   var a=L[0],b=L[1];if((end(a.t)&&end(a.t)===end(b.t))||fit(a.t,b.t)>=0.5||fit(b.t,a.t)>=0.5)out.splice(out.indexOf(a.t.length>=b.t.length?b:a),1);
 }
 /* 자기평가가 무엇에 대한 말인지 안 보이면 그 발표의 단원을 앞에 붙임 */
@@ -28228,27 +28283,56 @@ function lead(out,f){
     if(b&&b.unit)o.t=b.unit+" 문항을 발표하며 "+o.t.replace(/^(?:발표(?:를\s*하며|하며|를\s*통해|에서|\s*과정에서|\s*활동에서)|(?:문제|문항)를?을?\s*(?:설명|발표)하며)\s*/,"");
   });
 }
+/* '1학기에는 A했는데 2학기에는 B' → '1학기에 비해 B' */
+function grown(t){
+  t=t.replace(/^1학기\s*때?(?:에|와)?\s*(?:비해|비교해|보다)서?,?\s*/,"1학기에 비해 ");
+  var m=/^(?:1학기에 비해,?\s*)?1학기(?:에는|에|\s*때는|\s*때)\s.*?(?:2학기(?:에는|부터는|에|\s*때는|\s*들어)|이제는|지금은)\s+(.{8,})$/.exec(t);if(m&&/는데|지만|으나|였다면|반면|던\s|달리/.test(t))t="1학기에 비해 "+m[1];
+  t=t.replace(/^1학기에 비해,?\s*(?:2학기에는?|이제는|지금은)\s+/,"1학기에 비해 ");
+  if(!MARK.test(t))t="1학기에 비해 "+t;t=tame(t);
+  return /1학기.*1학기/.test(t)||EVER.test(t.replace(/긴장(?:하지|을)[^.]{0,6}않/g,""))||PLEDGE.test(t)?"":t;
+}
+/* 활동 문장이 발표 하나뿐이면 엑셀의 풀이 과정을 줄이지 않고 두 문장으로 나눠 씀 */
+function pair(out){
+  var L=out.filter(function(o){return o.k==="핵심"||o.k==="발표"||o.k==="활동"||o.k==="독서";});if(L.length!==1||!L[0].d)return;
+  var ss=split(L[0].d.b),i=-1;ss.forEach(function(x,k){if(i<0&&/고난도\s*(?:문항|문제)\.$/.test(x))i=k;});if(i<0||!ss[i+1])return;
+  var a=tidy(ss[i].replace(/고난도\s*(?:문항|문제)\.$/,"고난도 문항을 해결함.")),b=tidy(ss[i+1]);
+  if(!/[가-힣]함\.$/.test(b)||b.length>130||named(a)||named(b))return;
+  L[0].t=a;out.splice(out.indexOf(L[0])+1,0,{k:"발표",t:b});
+}
 function assemble(f,J,mx){
-  var seen=[],out=[],n=0;
+  var seen=[],out=[],n=0,GEN=/개념|원리|정리|규칙|범위|통계|평균|경우|조건|과정/g,HAVE=decks(f).filter(function(d){return whole(d);});
   function list(v){return [].concat(v||[]).reduce(function(a,x){return a.concat(split(sent(x)));},[]);}
   function add(tag,x){
-    var t=tidy(sent(x));if(tag!=="성장")t=feel(t);if(!t||!okay(t,f))return;if(!t||t.length<12||/~(?=[가-힣])/.test(t))return;
+    var t=tidy(sent(x)),me=tag==="자기평가",act=tag!=="성장"&&!me;if(act)t=tame(t);
+    if(act&&!SELF.test(t)&&only(t)){t=MATH.test(t.replace(GEN,""))?said(t):"";if(!t){n++;return;}} /* 느낌만 적은 문장: 수학에서 알게 된 것이면 자기평가로, 아니면 뺌 */
+    if(tag!=="성장")t=feel(t);
+    if(act&&SELF.test(t))tag="자기평가"; /* 다른 칸에 적은 느낌도 자기평가 자리로 */
+    if(tag==="자기평가"&&(EVER.test(t)||PLEDGE.test(t))){n++;return;}
+    if(tag==="활동"||tag==="핵심"||tag==="발표"){
+      if(HAVE.length&&/문항|문제/.test(t)&&/발표|풀|해결|설명/.test(t)&&!/수행평가|모둠|조별|멘토|로고|인생|보고서|독서/.test(t)&&!HAVE.some(function(d){return fit(t,d.b)>=0.5;})){n++;return;} /* 발표는 엑셀 자료로 씀 */
+      if(!MATH.test(t.replace(/방식|형식|의식|지식|인식|개념|원리|정리|과정/g,""))&&!/로고|인생|모둠|조별|팀|멘토|보고서|조사|탐구|포스터|통계/.test(t)&&(/발표|위해|위하여/.test(t)||t.length>80||!/질문|도왔|도와|도우|도움을|협력|역할|가르/.test(t))){n++;return;} /* 무슨 활동인지 안 보이는 문장 */
+    }
+    if(!t||!okay(t,f))return;if(!t||t.length<12||/~(?=[가-힣])/.test(t))return;
     if(tag!=="자기평가"&&tag!=="성장"&&((SELF.test(t)&&!/(흥미로웠|체감했|깨달았|인상 깊었|알게 되었|깨닫게 되었|느끼게 되었)음을 밝힘\.$/.test(t))||TEACH.test(t)))return;
     var w=words(t);
     if(tag!=="성장"&&w.length>=3&&seen.some(function(y){return w.filter(function(k){return y.indexOf(k)>=0;}).length/w.length>=0.7;})){n++;return;}
-    seen.push(t);out.push({k:tag,t:t});
+    seen.push(t);if(tag==="자기평가"&&out.filter(function(o){return o.k==="자기평가";}).length>1)return;out.push({k:tag,t:t});
   }
   list(J["핵심"]).slice(0,3).forEach(function(x){add("핵심",x);});
   if(f.fixed){var r=list(J["독서"])[0]||"";if(r&&!okay(r,f))r="";out.push({k:"독서",t:TOKEN+(r?" "+r:"")});if(r)seen.push(r);}
   else if(f.acts.join(" ").indexOf("[독서탐구보고서")>=0)add("활동",list(J["독서"])[0]); /* 도서명 없는 독서탐구 */
   list(J["발표"]).slice(0,Math.max(1,Math.min(2,f.pn||0))).forEach(function(x){add("발표",x);});
   list(J["활동"]).forEach(function(x){add("활동",x);});
-  try{hard(out,f);}catch(e){}
+  try{out=hard(out,f)||out;}catch(e){}
   var self=0;list(J["자기평가"]).forEach(function(x){if(self<2&&SELF.test(sent(x))){var b=out.length;add("자기평가",x);if(out.length>b)self++;}});
-  if(f.grow){var gr=list(J["성장"])[0];if(gr&&!SELF.test(gr)){if(!MARK.test(gr))gr="1학기에 비해 "+gr;add("성장",gr);}} /* 교사평가 자리(자기평가 뒤) */
+  if(f.grow){var gr=list(J["성장"])[0];if(gr&&!SELF.test(gr)){gr=grown(gr);if(gr)add("성장",gr);}} /* 교사평가 자리(자기평가 뒤) */
+  var sf=out.filter(function(o){return o.k==="자기평가";});if(sf.length){var g0=out.filter(function(o){return o.k==="성장";});out=out.filter(function(o){return o.k!=="자기평가"&&o.k!=="성장";}).concat(sf,g0);} /* 자기평가는 활동 뒤로 모음 */
+  out.forEach(function(o){if(o.k==="자기평가")o.t=o.t.replace(/알게 (?:되었음|됨)을 밝힘\.$/,"알게 되었다고 밝힘.").replace(/깨(?:달았음|달음)을 밝힘\.$/,"깨달았다고 밝힘.");}); /* '알게 됨을 밝힘'은 어색함 */
   try{one(out);lead(out,f);}catch(e){}
   try{who(out,f);}catch(e){} /* 실제 인물 이름 → '좋아하는 인물' */
   try{made(out,f);}catch(e){}
+  try{basic(out,f);}catch(e){}
+  try{pair(out);}catch(e){}
   try{if(window._gTool)window._gTool.list(out);}catch(e){} /* 인생 그래프·로고 수행평가 → '공학적 도구를 활용하여' */
   if(!out.length)return "";
   var end="";
@@ -28260,10 +28344,10 @@ function assemble(f,J,mx){
   function text(){return out.map(function(o){return o.t;}).concat(end?[end]:[]).join(" ");}
   function len(){return (text().split(TOKEN).join(f.fixed)+(f.ph||"")).replace(/\s/g,"").length;} /* 발표 2회↑ 문구 자리까지 셈 (문구는 아래에서 마지막에 넣음) */
   if(mx&&len()>mx)out.filter(function(o){return o.k==="발표"&&o.d;}).slice(1).reverse().forEach(function(o){if(len()<=mx||/고난도/.test(o.t))return;var br=brief(o.d);if(br&&br.length<o.t.length)o.t=br;}); /* 문장을 빼기 전에 두 번째 발표부터 짧게 */
-  while(mx&&len()>mx){var i=-1;out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/발표|로고|인생\s*그래프/.test(o.t))i=k;});if(i<0){var ps=out.filter(function(o){return o.k==="발표";});if(ps.length>1)i=out.indexOf(ps[ps.length-1]);}if(i<0)out.forEach(function(o,k){if(o.k==="자기평가")i=k;});if(i<0&&out.length>1)out.forEach(function(o,k){if(o.k==="활동")i=k;});if(i<0)break;out.splice(i,1);}
+  while(mx&&len()>mx){var i=-1;out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/발표|로고|인생\s*그래프/.test(o.t))i=k;});if(i<0){var ps=out.filter(function(o){return o.k==="발표";});if(ps.length>1)i=out.indexOf(ps[ps.length-1]);}if(i<0)out.forEach(function(o,k){if(o.k==="자기평가")i=k;});if(i<0)out.forEach(function(o,k){if(o.k==="성장")i=k;});if(i<0&&out.length>1){var sh=out.filter(function(o){return o.k==="발표"&&o.d&&/해결하고, /.test(o.t);})[0];if(sh){sh.t=sh.t.replace(/해결하고, .*$/,"해결함.");continue;}}if(i<0&&out.length>1)out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/로고|인생\s*그래프/.test(o.t))i=k;});if(i<0&&out.length>1)out.forEach(function(o,k){if(o.k==="활동")i=k;});if(i<0)break;out.splice(i,1);}
   try{var me=mine(f);if(me&&!out.some(function(o){return o.k==="자기평가";})){ /* AI가 자기평가를 안 썼으면 엑셀 느낀점으로 — 글자수가 남을 때만 */
     var ix=out.length;out.forEach(function(o,k){if(o.k==="성장")ix=Math.min(ix,k);});out.splice(ix,0,me);if(mx&&len()>mx)out.splice(ix,1);}}catch(e){}
-  if(n)try{console.log("[공2 새 방식] 같은 내용 "+n+"문장 뺌");}catch(e){}
+  if(n)try{console.log("[공2 새 방식] 같은 내용·느낌만 적은 문장 "+n+"개 뺌");}catch(e){}
   if(f.ph){var pa=0;out.forEach(function(o,k){if(o.k==="발표"||o.d)pa=k+1;});if(!pa)out.forEach(function(o,k){if(o.k!=="자기평가"&&o.k!=="성장")pa=k+1;});out.splice(pa,0,{k:"문구",t:f.ph});} /* 발표 2회↑ 문구: 마지막 발표 문장 뒤, 원문 그대로 */
   return text();
 }
@@ -28280,7 +28364,8 @@ window.fetch=async function(url,opt){
   }catch(e){f=null;}
   if(!f||x.files||(!f.wish&&!f.grow&&!f.acts.length&&!f.fixed))return _f.apply(this,arguments); /* 첨부 파일·자료 없음 → 예전 방식 */
   try{
-    var r=await _f.call(window,url,{method:"POST",headers:opt.headers,body:JSON.stringify({model:x.model,temperature:0.3,response_format:{type:"json_object"},messages:[{role:"system",content:sys(f)},{role:"user",content:user(f)}]})});
+    var free=!f.wish&&!f.grow&&!f.emph&&!rest(f).length; /* 발표 엑셀뿐이면 AI를 부르지 않음 (비용 0) */
+    var r=free?new Response(JSON.stringify({choices:[{message:{content:"{}"}}],usage:{prompt_tokens:0,completion_tokens:0,total_tokens:0}}),{status:200}):await _f.call(window,url,{method:"POST",headers:opt.headers,body:JSON.stringify({model:x.model,temperature:0.3,response_format:{type:"json_object"},messages:[{role:"system",content:sys(f)},{role:"user",content:user(f)}]})});
     if(!r.ok)return r;
     var d=await r.json(),J=JSON.parse(d.choices[0].message.content||"{}");
     var u2=await polish(f,J,async function(ms){
@@ -28308,7 +28393,7 @@ function tog(){
   b.style.display="inline-flex";var cb=b.querySelector("input");if(cb.checked!==on())cb.checked=on();
 }
 setInterval(function(){try{tog();}catch(e){}},800);
-window._gC2New={gather:gather,assemble:assemble,sys:sys,tangle:tangle,polish:polish,pres:pres,hide:hide,okay:okay,tidy:tidy,sent:sent,made:made,fit:fit,split:split,named:named};
+window._gC2New={gather:gather,assemble:assemble,sys:sys,tangle:tangle,polish:polish,pres:pres,tame:tame,only:only,grown:grown,basic:basic,rest:rest,hide:hide,user:user,okay:okay,tidy:tidy,sent:sent,made:made,fit:fit,split:split,named:named};
 })();
 </script>
 <script>
