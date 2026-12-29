@@ -3595,8 +3595,7 @@ function aMinHTML(d){
     <tr><td style="${C}">주 제</td><td colspan="3" style="${B}">${esc(d.topic)}</td></tr>
     <tr><td colspan="4" style="${B}padding:14px 16px;line-height:1.9">
       <div>1. ${esc(d.y)}학년도 ${esc(d.g)}학년 ${esc(d.label)} 수상자</div>
-      <div>&nbsp;&nbsp;가. ${esc(d.g)}학년 학급별 ${esc(d.label)} 수상 인원</div>
-      <div style="margin:8px 0 8px 18px">${aTableHTML(d)}</div>
+      <div>&nbsp;&nbsp;가. ${esc(d.g)}학년 학급별 ${esc(d.label)} 수상 인원 : 첨부파일 참조</div>
       <div>&nbsp;&nbsp;나. 수상일자 : ${esc(fmtDate(S.att.awardDate))}</div>
       <div>&nbsp;&nbsp;다. 생기부 반영 여부 : ${esc(M.reflect)}</div>
     </td></tr>
@@ -3606,8 +3605,7 @@ function aMinHTML(d){
 function aMinText(){
   const d=aMinData(),M=d.M;
   return [`협 의 록`,``,`일 시 : ${d.when}`,`장 소 : ${M.place}`,`참석자 : ${M.attendees}`,`기록자 : ${M.recorder}`,`주 제 : ${d.topic}`,``,
-  `1. ${d.y}학년도 ${d.g}학년 ${d.label} 수상자`,`  가. ${d.g}학년 학급별 ${d.label} 수상 인원`,
-  `     연번\t학급\t수상 인원`,...d.list.map(x=>`     ${x.n}\t${x.k}\t${x.c} 명`),`     총 ${d.total} 명`,
+  `1. ${d.y}학년도 ${d.g}학년 ${d.label} 수상자`,`  가. ${d.g}학년 학급별 ${d.label} 수상 인원 : 첨부파일 참조`,
   `  나. 수상일자 : ${fmtDate(S.att.awardDate)}`,`  다. 생기부 반영 여부 : ${M.reflect}`,``,`특기사항(비 고) : ${d.remark}`].join('\n');
 }
 function aRenderMin(){
@@ -4432,6 +4430,34 @@ initVerify();
   xb.onclick=()=>{
     if(!students.length){toast('먼저 ① 탭에서 명단 엑셀을 올려 주세요');return}
     try{rgDownload(new Blob([xfAttach()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`${termLabel()} 교과우수상 명단.xlsx`);toast('첨부파일을 내려받았어요 📎')}
+    catch(e){toast('첨부파일을 만들지 못했어요: '+e.message)}
+  };
+  /* ---------- 📎 개근상 협의록 첨부파일: 학급별 인원은 학교 양식처럼 반마다 칸을 합쳐 넣어요 ---------- */
+  function xfAttachA(){
+    const d=aMinData(),st=(t,ref)=>(new RegExp('<c r="'+ref+'" s="(\\d+)"').exec(t)||[0,'0'])[1];
+    const cell=(ref,s,v)=>v===''||v==null?`<c r="${ref}" s="${s}"/>`:/^(0|[1-9]\d*)$/.test(v)?`<c r="${ref}" s="${s}"><v>${+v}</v></c>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t>${xfX(v)}</t></is></c>`;
+    const list=astudents.slice().sort((a,b)=>a.cls-b.cls||(+a.no||0)-(+b.no||0));
+    return xfMake(XF_ATT,{Y:d.y,G:d.g,T:'',L:d.label},(name,t)=>{
+      if(name!=='sheet1.xml')return t;
+      const a=['A3','B3','C3','D3','E3'].map(x=>st(t,x)),mg=[],rows=[];let from=3;
+      list.forEach((s,i)=>{
+        const r=i+3,first=!i||list[i-1].cls!==s.cls,end=i===list.length-1||list[i+1].cls!==s.cls;
+        if(first)from=r;
+        if(end&&r>from)mg.push(`<mergeCell ref="E${from}:E${r}"/>`);
+        const n=first?list.filter(x=>x.cls===s.cls).length+'명':'';
+        rows.push(`<row r="${r}" ht="15" customHeight="1">`+cell('A'+r,a[0],i+1)+cell('B'+r,a[1],s.cls)+cell('C'+r,a[2],s.no)+cell('D'+r,a[3],s.name)+cell('E'+r,a[4],n)+'</row>');
+      });
+      return t.replace(/<row r="3"[\s\S]*?<\/sheetData>/,()=>rows.join('')+'</sheetData>')
+        .replace(/<mergeCells[^>]*>([\s\S]*?)<\/mergeCells>/,(m,k)=>`<mergeCells count="${mg.length+1}">${k}${mg.join('')}</mergeCells>`)
+        .replace(/<dimension ref="[^"]*"/,`<dimension ref="A1:E${list.length+2}"`);
+    });
+  }
+  const xa=document.createElement('button');xa.className='btn';xa.id='xfAttBtnA';xa.type='button';xa.textContent='📎 첨부파일(명단 엑셀) 받기';
+  $('#aCpAll').after(xa);
+  xa.onclick=()=>{
+    if(!astudents.length){toast('먼저 ① 탭에서 개근상 명단 엑셀을 올려 주세요');return}
+    const d=aMinData();
+    try{rgDownload(new Blob([xfAttachA()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),`${d.y}학년도 ${d.g}학년 ${d.label} 명단`.replace(/[\\/:*?"<>|]/g,'')+'.xlsx');toast('첨부파일을 내려받았어요 📎')}
     catch(e){toast('첨부파일을 만들지 못했어요: '+e.message)}
   };
   xfAdd('drop','xfBtn',XF_SUB,()=>({map:{Y:S.year,G:S.grade,T:S.term,L:''},file:`${S.year}학년도 ${S.grade}학년 ${S.term}학기 교과우수상 명단(양식)`}));
