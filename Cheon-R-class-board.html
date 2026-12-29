@@ -679,16 +679,38 @@ function imgFail(el){   // 사진이 안 열리면(공유 설정 등) 링크 버
   a.textContent = '🖼️ ' + (el.alt && el.alt !== '첨부 사진' ? el.alt : '사진 열기');
   const box = el.closest('figure') || el; box.replaceWith(a);
 }
+/** 사진 한 장 받기 — 접속이 몰려 실패하면 잠깐 쉬었다가 알아서 2번 더 시도해요 (창을 닫았거나, 서버에 사진이 없으면 바로 멈춤) */
+const photoBusy = {};   // 받는 중인 사진 (같은 사진을 동시에 두 번 부르지 않게)
+async function fetchPhoto(id, box){
+  const open = () => box.isConnected && document.getElementById('detOv').classList.contains('show');
+  for (let k = 0; ; k++){
+    try{ return (await (photoBusy[id] || (photoBusy[id] = jsonp({ action:'photo', id }).finally(() => { delete photoBusy[id]; })))).data; }
+    catch(e){
+      if (k >= 2 || !open() || /찾지 못했어요/.test(e.message)) throw e;
+      box.textContent = `📷 다시 불러오는 중… (${k + 1}/2)`;
+      await new Promise(r => setTimeout(r, (k ? 4000 : 1500) + Math.random() * 1500));   // 여러 명이 한꺼번에 다시 몰리지 않게 조금씩 어긋나게
+      if (!open()) throw e;
+    }
+  }
+}
+function photoWhy(e){   // 왜 안 떴는지 짧게 (서버의 영어 오류는 그대로 보여주지 않아요)
+  const m = String(e && e.message || '');
+  return /서버 응답이 없어요/.test(m) ? '서버 응답이 너무 늦어요' : /연결하지 못했어요/.test(m) ? '서버에 연결하지 못했어요' : /찾지 못했어요/.test(m) ? '서버에 저장된 사진이 없어요' : '서버 오류';
+}
 async function loadPhotos(root){   // 폰에서 올린 사진은 시트에서 따로 불러와요
   for (const box of root.querySelectorAll('.phload')){
     const id = box.dataset.photo;
     try{
+      if (!photoCache[id]) photoCache[id] = await fetchPhoto(id, box);
       if (!photoCache[id]) photoCache[id] = (await jsonp({ action:'photo', id })).data;
       const im = document.createElement('img');
       im.src = photoCache[id]; im.alt = box.dataset.name || '첨부 사진'; im.onclick = () => viewImg(im);
       box.replaceWith(im);
     }catch(e){
       box.innerHTML = '📷 사진을 불러오지 못했어요<br><button class="alink" style="margin:8px 0 0" onclick="retryPhotos(this)">다시 시도</button>';
+      const why = document.createElement('div');
+      why.style.cssText = 'margin-top:8px;font-size:11px;line-height:1.5'; why.textContent = '이유: ' + photoWhy(e);
+      box.appendChild(why);
     }
   }
 }
