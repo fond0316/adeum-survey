@@ -5,7 +5,7 @@
  */
 
 /** GAS 코드 버전 — 코드를 고칠 때마다 1씩 올려요. 관리 화면이 이 번호로 업데이트가 필요한지 알려줘요. */
-var GAS_VER = 11;
+var GAS_VER = 12;
 
 var TZ = 'Asia/Seoul';
 var SHEETS = {
@@ -28,6 +28,7 @@ SHEETS.ledgerFunds = { name: '담임가계부재원', headers: ['ID', '이름', 
 SHEETS.ledger = { name: '담임가계부', headers: ['ID', '날짜', '구분', '재원ID', '내용', '금액', '기안', '기안메모', '메모', '작성시각', '수정시각'] };   // 담임 가계부 기록 — adminLoad로만 내려줌
 SHEETS.dm = { name: '쪽지', headers: ['ID', '묶음', '학번', '이름', '제목', '내용', '보낸시각', '읽음시각', '답장', '답장시각', '답장확인', '보관'] };   // 담임 → 학생 개별 쪽지 (학생 1명당 1행) · v9
 SHEETS.dmPin = { name: '쪽지PIN', headers: ['학번', 'PIN해시', '설정시각', '실패횟수', '잠금해제'] };   // 학생별 쪽지 비밀번호(4자리) — 암호화된 값만 저장 · v9
+SHEETS.todo = { name: '담임할일', headers: ['ID', '내용', '완료', '완료시각', '작성시각', '수정시각', '버전'] };   // 담임 할 일 메모장 (체크리스트 1줄당 1행 + 자유 메모는 ID가 MEMO인 1행) — 담임만 · v12
 var PRESIDENT_TYPES = ['확인', '교과', '일반'];
 var DEFAULT_PW = 'classboard';   // 초기 비밀번호 — 첫 로그인 때 변경 강제
 var DEFAULT_SETTINGS = [['학년도', String(new Date().getFullYear())], ['학급명', '우리 반'], ['관리자비번', DEFAULT_PW], ['회장코드', '']];
@@ -86,6 +87,9 @@ function route_(p) {
     case 'planSave': return planSave_(p);
     case 'planDone': return planDone_(p);
     case 'planDelete': return planDelete_(p);
+    case 'todoLoad': return todoLoad_(p);       // 📝 할 일 메모장 — 담임 전용 (v12)
+    case 'todoSave': return todoSave_(p);
+    case 'todoDel': return todoDel_(p);
     case 'ledgerFundSave': return ledgerFundSave_(p);
     case 'ledgerFundDelete': return ledgerFundDelete_(p);
     case 'ledgerSave': return ledgerSave_(p);
@@ -123,6 +127,7 @@ function doPost(e) {
     p = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (p.action === 'uploadPhoto') out = uploadPhoto_(p);
     else if (p.action === 'apTpl') out = apTplSave_(p);   // 📝 신청 엑셀 양식 파일 (v10)
+    else if (p.action === 'todoMemo') out = todoMemo_(p);   // 📝 할 일 메모장의 자유 메모 (v12)
     else out = { ok: false, error: '알 수 없는 요청이에요.' };
   } catch (err) {
     out = { ok: false, error: String(err && err.message || err) };
@@ -672,6 +677,7 @@ function adminLoad_(p) {
     res.installId = installId_();
     res.teacherPlan = planList_();   // 담임일정 — 담임(admin)에게만
     res.ledger = ledgerList_();      // 담임 가계부 — 담임(admin)에게만
+    res.todo = todoList_();          // 할 일 메모장 — 담임(admin)에게만
   }
   return res;
 }
@@ -758,6 +764,67 @@ function planDelete_(p) {
     for (var i = 0; i < data.length; i++) if (data[i][0] === id) { replaceAttachments_(id, []); sh.deleteRow(i + 2); return { ok: true }; }   // 첨부(사진 포함)도 같이 정리
     return { ok: true, already: true };
   });
+}
+
+/* ---------- 📝 할 일 메모장 (담임 전용 · v12) ---------- */
+var TODO_MAX = 500, TODO_LEN = 200, TODO_MEMO_LEN = 5000;
+function okTodoId_(id) { return /^D[a-z0-9]{8,24}$/.test(id); }
+function todoList_() {
+  var out = { items: [], memo: '', memoRev: '' };
+  rows_('todo').forEach(function (r) {
+    if (r[0] === 'MEMO') { out.memo = r[1]; out.memoRev = r[6]; }
+    else if (r[0]) out.items.push({ id: r[0], t: r[1], d: r[2] === 'Y' });
+  });
+  return out;
+}
+function todoLoad_(p) {
+  need_(p, ['admin']);
+  return { ok: true, todo: todoList_() };
+}
+/** 추가·체크·글 고치기·되돌리기 — 같은 ID가 있으면 고치고, 없으면 새로 넣어요 (같은 저장이 두 번 와도 한 줄) */
+function todoSave_(p) {
+  need_(p, ['admin']);
+  var list = JSON.parse(p.data || '[]');
+  if (!Array.isArray(list) || !list.length || list.length > 100) throw new Error('저장할 내용을 확인해 주세요.');
+  list = list.map(function (x) {
+    var id = String(x && x.id || ''), t = String(x && x.t || '').replace(/\s+/g, ' ').trim().slice(0, TODO_LEN);
+    if (!okTodoId_(id) || !t) throw new Error('할 일 내용을 확인해 주세요.');
+    return { id: id, t: t, d: !!x.d };
+  });
+  return lock_(function () {
+    var sh = sh_('todo'), data = rows_('todo'), last = sh.getLastRow(), at = {}, n = 0;
+    data.forEach(function (r, i) { if (r[0]) { at[r[0]] = i; if (r[0] !== 'MEMO') n++; } });
+    list.forEach(function (x) {
+      var i = at[x.id], old = i === undefined ? null : data[i];
+      if (!old && ++n > TODO_MAX) throw new Error('할 일은 ' + TODO_MAX + '개까지예요. 완료한 것을 지워 주세요.');
+      writeRow_(sh, old ? i + 2 : ++last, [x.id, x.t, x.d ? 'Y' : '', x.d ? (old && old[2] === 'Y' ? old[3] : now_()) : '', old ? old[4] : now_(), old ? now_() : '', '']);
+    });
+    return { ok: true };
+  }, 'cf');
+}
+function todoDel_(p) {
+  need_(p, ['admin']);
+  var ids = {};
+  String(p.ids || '').split(',').forEach(function (id) { if (okTodoId_(id)) ids[id] = true; });
+  return lock_(function () {
+    var sh = sh_('todo'), data = rows_('todo');
+    for (var i = data.length - 1; i >= 0; i--) if (ids[data[i][0]] === true) sh.deleteRow(i + 2);
+    return { ok: true };
+  }, 'cf');
+}
+/** 자유 메모 — 길 수 있어서 POST로 받아요. 다른 기기에서 먼저 고쳤으면(base가 다르면) 덮어쓰지 않아요 */
+function todoMemo_(p) {
+  need_(p, ['admin']);
+  var text = String(p.text || '').slice(0, TODO_MEMO_LEN), rev = String(p.rev || ''), base = String(p.base || '');
+  if (!/^[a-z0-9]{8,24}$/.test(rev)) throw new Error('메모 정보가 올바르지 않아요.');
+  return lock_(function () {
+    var sh = sh_('todo'), data = rows_('todo'), i = 0;
+    while (i < data.length && data[i][0] !== 'MEMO') i++;
+    var old = i < data.length ? data[i] : null;
+    if (old && old[6] !== base) return { ok: false, error: '다른 기기에서 먼저 고친 메모가 있어요.' };
+    writeRow_(sh, old ? i + 2 : sh.getLastRow() + 1, ['MEMO', text, '', '', old ? old[4] : now_(), now_(), rev]);
+    return { ok: true };
+  }, 'cf');
 }
 
 /* ---------- 담임 가계부 (담임 전용) ---------- */
