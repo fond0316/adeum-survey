@@ -25134,7 +25134,7 @@ function _presN(c){c=String(c||"");var m=/\[발표 횟수:\s*총\s*(\d+)회/.exe
 function cnt(s){try{var a=(s.input.classActs.acts||[]).find(function(x){return x&&x.type==="problem";});return _presN(a&&a.content);}catch(e){return 0;}}
 function allStu(){var r=[];try{getClasses(curName).forEach(function(c){var cd=getClsData(c);cd.list.slice(0,cd.count).forEach(function(s){if(s)r.push(s);});});}catch(e){}return r;}
 var C2K="gyogwa_pres_c2_on_v1";
-function c2On(){try{return localStorage.getItem(C2K)==="1";}catch(e){return false;}}
+function c2On(){try{return localStorage.getItem(C2K)!=="0";}catch(e){return true;}} /* 2026-12-29 아듬샘 "공통수학2에도 반영해줘" → 기본 켬 */
 function sem1Used(s){try{if(curName!=="공통수학2"||typeof window._gCloseSem1!=="function")return null;var x=window._gCloseSem1(activeClass,selStu,s&&s.name);return x&&x.presUsed!=null?x.presUsed:null;}catch(e){return null;}}
 function pickFor(s){
   if(s.presUsed!=null&&PRES[s.presUsed])return s.presUsed;
@@ -25158,7 +25158,7 @@ async function add(ask,text){
   if(typeof curName!=="string"||(curName==="공통수학2"&&!c2On()))return text;
   var st=null;try{st=getClsData(activeClass).list[selStu];}catch(e){}if(!st||!st.input)return text;
   if(LB.indexOf(st.input.learningGrade)<0||cnt(st)<2)return text;
-  if(curName==="공통수학2"&&sem1Used(st)!=null){try{console.log("[발표 2회↑] 1학기에 이미 문구를 받은 학생 → 공통수학2는 넣지 않음 (발표 내용만)");}catch(e){}return text;} /* 2026-12-20 아듬샘: 공통수학1에서 썼으면 빼도 돼 */
+  /* 2026-12-29: 1학기에 문구를 받은 학생도 다른 문구로 넣음 (둘 다 있으면 합치기 화면에서 하나만 남김) */
   var ph=String(PRES[pickFor(st)]||"").trim().replace(/\.+$/,"");if(!ph)return text;ph+=".";
   var ss=String(text).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/).filter(Boolean);if(ss.length<2)return text;
   if(ss.some(function(x){return x.replace(/\*\*/g,"")===ph;}))return text;
@@ -25180,6 +25180,8 @@ async function add(ask,text){
   return [first].concat(mid).join(" ");
 }
 window._gPres={list:PRES,count:cnt,c2On:c2On};
+/* 공통수학2 새 방식이 assemble()에서 넣을 때 씀: 이 학생에게 들어갈 문구 (대상이 아니면 "") */
+window._gPres.want=function(st){try{if(!st||!st.input||LB.indexOf(st.input.learningGrade)<0||cnt(st)<2||(curName==="공통수학2"&&!c2On()))return "";var x=String(PRES[pickFor(st)]||"").trim().replace(/\.+$/,"");return x?x+".":"";}catch(e){return "";}};
 /* 공통수학2 켜기 칸: 작성 화면 머리줄 '작성 제외' 옆 (공통수학2일 때만) — 이 기기에 기억 */
 function tog(){
   var w=document.getElementById("g-skip-w");if(!w)return;var b=document.getElementById("g-pres-c2");
@@ -25236,7 +25238,7 @@ function state(){
   var g=typeof learningGrade==="string"?learningGrade:"";if(LB.indexOf(g)<0)return null;
   var n=cntNow();if(n<2)return null;
   if(curName==="공통수학2"){var c2=window._gPres.c2On&&window._gPres.c2On();if(!c2)return {s:s,n:n,msg:"공통수학2는 머리줄 '🎤 발표 2회↑ 문구'를 켜야 넣어요"};
-    var av=sem1Used(s);if(av!=null)return {s:s,n:n,msg:"1학기(공통수학1)에 "+(av+1)+"번 문구를 받아서 이번엔 넣지 않아요 (발표 내용만)"};}
+    } /* 2026-12-29: 1학기에 받은 학생도 다른 문구로 넣음 */
   return {s:s,n:n,k:pick(s)};
 }
 function draw(){
@@ -25491,6 +25493,9 @@ function nb(t){ return calcBytes(clean(t)); }
 function fmt(n){ return Number(n || 0).toLocaleString("ko-KR"); }
 function norm(t){ return String(t || "").replace(/\s+/g, " ").trim(); }
 function boldHtml(t){ return esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\*\*/g, ""); }
+/* [고난도 발표 겹침] 고난도 문항 이야기 또는 '발표 2회 이상' 문구 문장 */
+function isHard(t){ t = clean(t); if(isSelf(t) || /(?:기대|확신|전망)[^.]{0,6}\.$|잠재력|믿음을 줌/.test(t)) return false; if(/고난도|난도\s*(?:가\s*)?높은\s*(?:문항|문제)/.test(t)) return true; var k = t.replace(/[\s.]/g, ""), L = (window._gPres && window._gPres.list) || []; return k.length > 20 && L.some(function(p){ return String(p).replace(/[\s.]/g, "") === k || !!(window._gC2New && window._gC2New.fit(t, String(p)) >= 0.75); }); } /* 만든 뒤 조금 바뀐 문구도 */
+function hardIn(raw){ return split(raw).some(isHard); }
 function isSelf(t){ return /(밝힘|언급함|이야기함|말함)\s*[.!]?\s*$/.test(clean(t)); }
 function semKey(sem){ return "saengiboo_v5_data_" + mgYear() + "_" + sem; }
 function homeKey(subj){ var w = (typeof CURRICULUM !== "undefined" && CURRICULUM[subj] && CURRICULUM[subj].semester) || ""; return (w === "1학기" || w === "2학기") ? semKey(w) : ""; }
@@ -25628,13 +25633,15 @@ function draw(){
     root.innerHTML = h + '<div class="empty">' + (CLS ? "이 반에 공통수학1·2 결과가 아직 없어요. 작성 탭에서 먼저 생성해 주세요." : "공통수학1·2 반이 아직 없어요.") + "</div>";
     return;
   }
-  var vis = visible(), r = curRow();
+  var vis = visible(), r = curRow(), dup = ROWS.filter(function(x){ return hardIn(x.t[1]) && hardIn(x.t[2]); }).length;
+  if(HALL) h += '<div class="mg2-notice"><span class="sbadge">고난도 겹침</span><strong>한 번에 정리하는 중… ' + HALL.i + " / " + HALL.n + '명</strong><button class="btn sm" data-a="hstop">' + (HALL.stop ? "이 학생까지만 하고 멈춰요" : "멈추기") + "</button></div>";
+  else if(dup && !HBUSY) h += '<div class="mg2-notice"><span><span class="sbadge">고난도 겹침</span><strong>' + dup + '명 한 번에 정리</strong></span><button class="btn sm" data-a="hall" data-s="2">모두 공통수학1에만 남기기</button><button class="btn sm" data-a="hall" data-s="1">모두 공통수학2에만 남기기</button></div>';
   h += '<div class="gB"><div class="list"><div class="lh"><div class="t">' + esc(CLS) + "반 · " + ROWS.length + '명</div><div class="seg3">'
     + [["all", "전체 " + ROWS.length], ["over", "초과 " + cnt.over], ["low", "여유 " + cnt.low]].map(function(f){ return '<button data-a="f" data-v="' + f[0] + '" class="' + (FILTER === f[0] ? "on" : "") + '">' + f[1] + "</button>"; }).join("")
     + "</div></div>";
   if(!vis.length) h += '<div class="lempty">해당하는 학생이 없어요.</div>';
   vis.forEach(function(x){
-    h += '<div class="it' + (x === r ? " sel" : "") + '" data-a="sel" data-n="' + esc(x.name) + '"><div class="r1"><span class="n num">' + x.num + '</span><span class="nm">' + esc(x.name) + '</span><span class="v num" style="color:' + (x.st.c === "over" ? "var(--red)" : "inherit") + '">' + fmt(x.tot) + "B</span></div>"
+    h += '<div class="it' + (x === r ? " sel" : "") + '" data-a="sel" data-n="' + esc(x.name) + '"><div class="r1"><span class="n num">' + x.num + '</span><span class="nm">' + esc(x.name) + '</span>' + (hardIn(x.t[1]) && hardIn(x.t[2]) ? '<span class="sbadge" style="margin:0">고난도 겹침</span>' : "") + '<span class="v num" style="color:' + (x.st.c === "over" ? "var(--red)" : "inherit") + '">' + fmt(x.tot) + "B</span></div>"
       + bar(x.b1, x.b2) + '<div class="r3"><span class="num">1: ' + x.b1 + "B · 2: " + x.b2 + 'B</span><span class="st ' + x.st.c + '">' + x.st.l + "</span></div></div>";
   });
   h += "</div>";
@@ -25645,6 +25652,7 @@ function draw(){
     + bar(r.b1, r.b2)
     + '<div class="legend"><span class="key">공통수학1 ' + r.b1 + 'B</span><span class="key k2">공통수학2 ' + r.b2 + 'B</span><span style="margin-left:auto" class="saved">작성 탭에 저장됨 · 1 → ' + keyLabel(r.k[1]) + " · 2 → " + keyLabel(r.k[2]) + "</span></div>"
     + '<div class="tools">' + (selfN ? '<button class="btn" data-a="self"><span class="sbadge">자기평가</span>문장 ' + selfN + '개 모두 빼기 <b class="num" style="color:var(--red);margin-left:4px">−' + selfB + "B</b></button>" : '<span style="font-size:12px;color:var(--mute)">남은 자기평가 문장 없음</span>')
+    + (m[1].items.some(function(x){ return !x.off && isHard(x.t); }) && m[2].items.some(function(x){ return !x.off && isHard(x.t); }) ? (HBUSY || HALL ? '<span class="btn" style="color:var(--mute)">⏳ 다른 활동으로 바꾸는 중…</span>' : '<button class="btn" data-a="hd" data-s="2" title="공통수학2의 고난도 문항 문장을 빼고, 공통수학2의 다른 활동을 넣어요"><span class="sbadge">고난도 겹침</span>공통수학1에만 남기기</button><button class="btn" data-a="hd" data-s="1" title="공통수학1의 고난도 문항 문장을 빼고, 공통수학1의 다른 활동을 넣어요">공통수학2에만 남기기</button>') : "")
     + '<span class="nav"><button class="btn" data-a="prev">← 이전 학생</button><button class="btn" data-a="next">다음 학생 →</button></span></div>';
   h += '<div class="cols">';
   [1, 2].forEach(function(n){
@@ -25664,7 +25672,7 @@ function draw(){
         + (x.off ? '<button class="undo" data-a="x" data-s="' + n + '" data-j="' + j + '">되돌리기</button>' : '<button class="x" title="이 문장 빼기" data-a="x" data-s="' + n + '" data-j="' + j + '">✕</button>') + "</div>";
     });
     h += '<div class="colfoot"><button class="fold" data-a="fold" data-s="' + n + '">' + (EDIT[ek] ? "▾" : "▸") + " 직접 고치기</button></div>";
-    if(EDIT[ek]) h += '<div class="edit"><textarea data-s="' + n + '" rows="' + Math.max(4, Math.ceil(bn / 120 + 1)) + '">' + esc(r.t[n]) + '</textarea><div class="live" id="mg2-live' + n + '">지금 ' + bn + "B · 칸을 벗어나면 저장돼요 (굵게 ** 표시는 입력한 대로)</div></div>";
+    if(EDIT[ek]) h += '<div class="edit"><textarea data-s="' + n + '"' + (HBUSY || HALL ? ' readonly title="고난도 겹침을 정리하는 동안에는 잠겨 있어요"' : "") + ' rows="' + Math.max(4, Math.ceil(bn / 120 + 1)) + '">' + esc(r.t[n]) + '</textarea><div class="live" id="mg2-live' + n + '">지금 ' + bn + "B · 칸을 벗어나면 저장돼요 (굵게 ** 표시는 입력한 대로)</div></div>";
     h += "</div>";
   });
   h += "</div></div></div>";
@@ -25673,6 +25681,108 @@ function draw(){
   root.scrollTop = st;
 }
 
+/* ── [고난도 발표 겹침 정리] (2026-12-29 · 아듬샘: "둘다 들어있으면 하나만남기고 한쪽은 빼고 다른활동을 넣어야") ──
+   찾기·빼기·검사는 프로그램이, AI는 고른 활동 하나로 문장 하나만 씀 · 뺀 문장은 '되돌리기', 넣은 문장은 ✕로 원래대로 */
+var HBUSY = false, HALL = null;
+function stuOf(n, r){ return pick(SUBJ[n], CLS).list.filter(function(s){ return s && String(s.name || "").trim() === r.name; })[0] || null; }
+/* 그 과목 자료 가운데 아직 글에 안 쓴 활동 (수행평가 → 조별학습 → 나머지 → 스타터). 문제발표·독서는 뺌 */
+function otherActs(n, r, text){
+  var C2 = window._gC2New, s = stuOf(n, r), L = [], subj = SUBJ[n], LG = /로고(?!스)/, GR = /인생\s*(?:곡선\s*)?그래프/;
+  if(!s || !C2) return L;
+  function put(name, t, rank){
+    t = norm(t); if(t.replace(/\s/g, "").length < 15) return;
+    var all = name + " " + t;
+    if(/수행\s*평가/.test(all) || LG.test(all) || GR.test(all)) rank = 0;
+    if((LG.test(all) && LG.test(text)) || (GR.test(all) && GR.test(text))) return;
+    if(rank === 1 && /조별|모둠|팀장|팀원/.test(text)) return;
+    if(split(text).some(function(x){ return C2.fit(clean(x), t) >= 0.5; })) return;
+    L.push({ name: name, t: t.slice(0, 900), rank: rank });
+  }
+  (((s.input || {}).classActs || {}).acts || []).forEach(function(a){
+    if(!a || !a.on || a.type === "problem" || a.type === "reading") return;
+    put(a.name || "활동", String(a.content || "") + (a.followup && a.followup.content ? " / 후속탐구: " + a.followup.content : ""), a.type === "group" ? 1 : a.type === "starter" ? 3 : 2);
+  });
+  try{
+    var p = _fdPayload || JSON.parse(localStorage.getItem("adum_linked_data") || "null"), so = window._svSubjOf || function(){ return ""; }, sem = CURRICULUM[subj].semester, sv = s.svChecked || {}, i = -1;
+    ((p && p.students) || []).filter(function(x){ return x && x.cat === "수학" && String(x.name || "").trim() === r.name && (x.composedBan || (x.grade + "-" + x.ban)) === CLS && (!so(x) || so(x) === subj); })
+      .sort(function(a, b){ return String(a.sem || "1학기").localeCompare(String(b.sem || "1학기")); })
+      .forEach(function(x){ ((x.items && x.items.math) || []).forEach(function(it){
+        i++; var l = String(it.label || ""), t = String(it.text || "");
+        if(sv["g_math_" + i] === false || (!so(x) && (x.sem || "1학기") !== sem) || /성장|독서|보고서|진로/.test(l) || /^\s*(없음|없습니다|딱히 없)/.test(t)) return;
+        var my = /수행\s*평가|로고|인생|모둠|조별|멘토/.test(l + t);
+        if(!my && /발표/.test(l + t) && /문항|문제|풀이/.test(l + t)) return; /* 문제 발표 이야기 */
+        put(l.replace(/^\[\d학기\]\s*/, ""), t, /모둠|조별/.test(l) ? 1 : 2);
+      }); });
+  }catch(e){}
+  return L.sort(function(a, b){ return a.rank - b.rank; });
+}
+function limit(q){ return Promise.race([q, new Promise(function(_, no){ setTimeout(function(){ no(new Error("60초 동안 답이 없어요")); }, 60000); })]); }
+async function oneLine(n, act, text){
+  var C2 = window._gC2New, f = C2.hide({ g: "", st: {}, cls: CLS, wish: "", grow: "", emph: "", book: "", fixed: "", pn: 0, acts: ["학생 설문 · " + act.name + ": " + act.t] }), src = f.acts[0], cur = split(text).map(function(x){ return { k: "활동", t: clean(x) }; });
+  function good(t){
+    t = C2.tidy(C2.sent(t)); var len = t.length;
+    if(len < 20 || len > 130 || isHard(t) || isSelf(t) || !C2.okay(t, f) || C2.named(t) || C2.tangle(t, "활동") || /공통\s*수학|학생|기대|~/.test(t)) return "";
+    if(C2.fit(t, src) < 0.35 || cur.some(function(o){ return C2.fit(t, o.t) >= 0.6; })) return "";
+    return t;
+  }
+  if(n === 2 && /로고(?!스)|인생\s*(?:곡선\s*)?그래프/.test(src)){ /* 로고·인생 그래프는 AI 없이 */
+    var old = cur.slice(); C2.made(cur, f); var nw = cur.filter(function(o){ return old.indexOf(o) < 0; })[0]; if(nw) return nw.t;
+  }
+  if(!getApiKey()) return "";
+  for(var k = 0; k < 2; k++){
+    var t = good(String(await limit(callAPI("[활동 자료]\n" + src + "\n\n[이미 쓴 글 — 겹치지 않게]\n" + clean(text), "고등학교 수학 교사로서 생활기록부에 들어갈 문장 하나를 씁니다.\n- [활동 자료]에 있는 사실 가운데 가장 또렷한 한 장면만: '무슨 수학 내용을' + '어떻게 했는지 하나'\n- 40~80자, '~함.'으로 끝냄. 이어 주는 말은 한 번까지. 주어·이름·과목명·교재 이름 쓰지 않음\n- 느낀점·다짐·칭찬은 쓰지 않음\n- 문장 하나만 출력. 쓸 것이 없으면 '없음'")) || "").replace(/\*\*/g, "").split("\n")[0]);
+    if(t) return t;
+  }
+  return "";
+}
+/* quiet = 한 번에 정리: 묻지 않고, 넣을 문장이 없으면 그 학생은 그대로 둠 */
+async function hardSwap(n, r, quiet){
+  if(HBUSY) return;
+  var name = r.name, cls = CLS, m = model(n, r), hit = m.items.filter(function(x){ return !x.off && isHard(x.t); }); if(!hit.length) return;
+  var before = norm(r.t[n]), rest = m.items.filter(function(x){ return !x.off && hit.indexOf(x) < 0; }).map(function(x){ return x.t; }).join(" ");
+  var room = Math.max(mgGoal(), r.tot) - (r.tot - r["b" + n]) - nb(rest), add = [], err = "", acts = otherActs(n, r, rest);
+  HBUSY = true; draw();
+  try{
+    for(var i = 0; i < acts.length && i < 4 && add.length < hit.length; i++){
+      var t = await oneLine(n, acts[i], (rest + " " + add.join(" ")).trim());
+      if(t && nb(t) + 1 <= room){ add.push(t); room -= nb(t) + 1; }
+    }
+  }catch(e){ err = e && e.message || "오류"; }
+  HBUSY = false;
+  if(CLS === cls) ROWS = buildRows(cls); /* 기다리는 동안 저장된 글까지 다시 읽고 비교 */
+  r = CLS === cls ? rowByName(name) : null;
+  if(!r || norm(r.t[n]) !== before){ draw(); if(!quiet) mgMsg("⚠️ 그사이 글이나 반이 바뀌어서 " + name + " 학생은 그대로 뒀어요."); return "changed"; }
+  if(quiet && !add.length){ draw(); return err ? "err:" + err : "none"; }
+  if(!add.length && !confirm((err ? "AI 연결 오류: " + err + "\n" : !acts.length ? SUBJ[n] + "에 새로 넣을 활동 자료(수행평가·조별학습 등)를 찾지 못했어요.\n" : !getApiKey() ? "API키가 없어서 새 문장을 쓰지 못했어요.\n" : "자료로 쓸 만한 문장을 만들지 못했어요.\n") + "고난도 문항 문장만 뺄까요?")){ draw(); return; }
+  m = model(n, r); var at = -1;
+  m.items.forEach(function(x, j){ if(!x.off && isHard(x.t)){ if(at < 0) at = j; } });
+  var olds = m.items.slice(), offs = olds.filter(function(x){ return !x.off && isHard(x.t); });
+  offs.forEach(function(x){ x.off = true; });
+  Array.prototype.splice.apply(m.items, [at, 0].concat(add.map(function(t){ return { t: t, off: false }; })));
+  if(!save(n, r, joinOn(m))){ offs.forEach(function(x){ x.off = false; }); m.items = olds; draw(); return "nosave"; }
+  draw(); if(quiet) return "ok";
+  mgMsg("✅ " + name + " — " + SUBJ[n] + " 고난도 문장 " + offs.length + "개를 빼고 " + (add.length ? "다른 활동 " + add.length + "개를 넣었어요." : "새 문장은 넣지 않았어요."), true);
+}
+async function hardAll(n){
+  if(HBUSY || HALL) return;
+  var cls = CLS, names = ROWS.filter(function(x){ return hardIn(x.t[1]) && hardIn(x.t[2]); }).map(function(x){ return x.name; }); if(!names.length) return;
+  if(!confirm(cls + "반에서 고난도 문항 발표가 두 과목에 다 있는 " + names.length + "명을 정리할까요?\n\n· " + SUBJ[3 - n] + " 것은 그대로 두고, " + SUBJ[n] + "의 고난도 문장을 뺀 자리에 " + SUBJ[n] + "의 다른 활동을 넣어요.\n· 넣을 활동이 없거나 이름이 같은 학생은 건드리지 않아요.\n· 바뀐 글은 바로 저장돼요. 새로고침하기 전에는 학생마다 되돌리기를 누를 수 있어요.")) return;
+  var ok = 0, none = [], fail = [], same = [], err = "", left = 0; HALL = { i: 0, n: names.length, stop: false };
+  try{
+    for(var i = 0; i < names.length; i++){
+      if(HALL.stop || CLS !== cls){ left = names.length - i; break; }
+      HALL.i = i + 1; ROWS = buildRows(cls);
+      var r = rowByName(names[i]); if(!r || !(hardIn(r.t[1]) && hardIn(r.t[2]))) continue;
+      if([1, 2].some(function(k){ return pick(SUBJ[k], cls).list.filter(function(q){ return q && String(q.name || "").trim() === names[i]; }).length > 1; })){ same.push(names[i]); continue; } /* 이름이 같은 학생은 건너뜀 */
+      var z = await hardSwap(n, r, true);
+      if(z === "ok") ok++; else if(z === "none") none.push(names[i]);
+      else if(z === "nosave"){ fail.push(names[i]); left = names.length - i - 1; break; } /* 저장이 안 되면 바로 멈춤 */
+      else { fail.push(names[i]); if(/^err:/.test(z || "")){ err = z.slice(4); left = names.length - i - 1; break; } } /* AI 연결이 안 되면 바로 멈춤 */
+    }
+  }catch(e){ err = e && e.message || "오류"; HBUSY = false; }
+  HALL = null; draw();
+  mgMsg((fail.length || err ? "⚠️ " : "✅ ") + cls + "반 고난도 겹침 — " + ok + "명 정리했어요." + (none.length ? (getApiKey() ? " 넣을 활동을 못 찾아 그대로 둔 학생: " : " API키가 없어 새 문장을 못 쓰고 그대로 둔 학생: ") + none.join(", ") + "." : "") + (same.length ? " 같은 이름이 있어 건너뛴 학생: " + same.join(", ") + "." : "") + (fail.length ? " 못 바꾼 학생: " + fail.join(", ") + "." : "") + (err ? " (AI 연결 오류: " + err + ")" : "") + (left ? " 남은 " + left + "명은 아직 안 했어요." : ""), true);
+}
 function rowByName(nm){ return ROWS.filter(function(x){ return x.name === nm; })[0]; }
 function onClick(e){
   var t = e.target.closest ? e.target.closest("[data-a]") : null; if(!t || !$("mg2-root").contains(t)) return;
@@ -25684,6 +25794,8 @@ function onClick(e){
     var i = vis.indexOf(r), L = vis.length; if(!L) return;
     SELN[CLS] = vis[(i + (a === "next" ? 1 : L - 1)) % L].name; draw(); return;
   }
+  if(a === "hall"){ hardAll(+t.getAttribute("data-s")); return; }
+  if(a === "hstop"){ if(HALL){ HALL.stop = true; draw(); } return; }
   if(!r) return;
   if(a === "x"){
     var n = +t.getAttribute("data-s"), j = +t.getAttribute("data-j"), m = model(n, r), x = m.items[j]; if(!x) return;
@@ -25699,6 +25811,7 @@ function onClick(e){
     });
     draw(); return;
   }
+  if(a === "hd"){ hardSwap(+t.getAttribute("data-s"), r); return; }
   if(a === "fold"){ var ek = mkey(+t.getAttribute("data-s"), r); EDIT[ek] = !EDIT[ek]; draw(); return; }
   if(a === "cp"){ var n2 = +t.getAttribute("data-s"); mgCopyText(clean(r.t[n2]), "✅ " + r.name + " " + SUBJ[n2] + " 복사했어요."); return; }
 }
@@ -25762,7 +25875,7 @@ window.mgRender = function(){
   try{ if(init() && !OLD) draw(); }catch(e){ try{ console.error("[합치기 새 화면]", e); }catch(_){} }
   return res;
 };
-window._mg2 = { draw: draw, split: split, isSelf: isSelf, pick: pick };
+window._mg2 = { draw: draw, split: split, isSelf: isSelf, isHard: isHard, pick: pick };
 })();
 </script>
 <style id="gg-name-wrap">
@@ -27910,7 +28023,7 @@ function gather(){
   if(g==="최하")grow="";
   var emph=clean((document.getElementById("emphasis-note")||{}).value);
   if(!wish&&!grow&&!acts.length&&!book){try{Object.values(CURRICULUM).forEach(function(c){c.units.forEach(function(u){u.standards.forEach(function(d){if(selStds.indexOf(d.code)>=0&&acts.length<2)acts.push("성취기준 학습(활동 기록 없음 — 구체 장면을 지어내지 말고 '~을 학습함' 한 문장): "+d.text);});});});}catch(e){}}
-  return hide({g:g,st:st,cls:activeClass,wish:wish,grow:grow,acts:acts,pn:pn,emph:emph,book:book,fixed:(typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||""});
+  return hide({g:g,st:st,cls:activeClass,wish:wish,grow:grow,acts:acts,pn:pn,emph:emph,book:book,ph:(window._gPres&&window._gPres.want?window._gPres.want(st):""),fixed:(typeof buildReadingFixedSentence==="function"&&buildReadingFixedSentence())||""});
 }
 var PKEY="g_c2_new_prompt_v1";
 /* 2026-12-29 줄임(1356자 → 600자 안팎): 4o-mini가 감당할 만큼만. 뒤섞임·반복·이름·마무리는 프로그램이 처리하므로 규칙을 여기에 더 붙이지 않기 */
@@ -28019,6 +28132,7 @@ function who(out,f){
   names=names.filter(function(n){return n!=="인물";});
   var ms=[f.wish].concat(f.acts||[]).join(" ");if(/좋아하는 인물/.test(ms)&&!/캐릭터의?\s*인생/.test(ms))out.forEach(function(o){if(/인생\s*(?:곡선\s*)?그래프/.test(o.t))o.t=o.t.replace(/좋아하는 캐릭터의/g,"좋아하는 인물의");}); /* 지시문 예의 '캐릭터'를 따라 쓴 것 */
   out.forEach(function(o){if(o.t.indexOf(TOKEN)<0&&DRAWN.test(o.t))o.t=swap(people(o.t,names),names);}); /* 인생 그래프 문장 안에서만. 다른 문장은 건드리지 않음 */
+  out.forEach(function(o){if(o.t.indexOf(TOKEN)<0)o.t=o.t.replace(/(인생 그래프를 그리며 [^.]*?정도를) 그래프로 /,"$1 ");}); /* 한 문장에 '그래프' 두 번 */
   /* AI가 '인생 그래프'라는 말을 뺐으면 되살림 */
   var src=[f.wish].concat(f.acts||[]).join(" ");
   if(G.test(src)&&!out.some(function(o){return G.test(o.t);})){
@@ -28036,7 +28150,18 @@ function fit(t,x){var w=words(t);return w.length?w.filter(function(k){return x.i
 function whole(d){ /* 엑셀 문장으로 발표 한 문장: '…고난도 문항을 해결하고, …과정을 설명함.' */
   var ss=split(d.b),i=-1;ss.forEach(function(x,k){if(i<0&&/고난도\s*(?:문항|문제)\.$/.test(x))i=k;});if(i<0)return "";
   var A=ss[i].replace(/고난도\s*(?:문항|문제)\.$/,"고난도 문항을 해결하고"),B=ss[i+1]||"",t=B&&/[가-힣]함\.$/.test(B)&&A.length+B.length<=150?A+", "+B.replace(/([가-힣]고),\s/g,"$1 "):A+" 풀이 과정을 설명함.";
-  return named(t)||/^고난도/.test(t)&&!MATH.test(t)?"":t;
+  t=tidy(t);return named(t)||/^고난도/.test(t)&&!MATH.test(t)?"":t;
+}
+function brief(d){ /* 글자수가 모자랄 때 두 번째 발표를 짧게: '…를 구하는 과정을 설명함.' (빼기 전에 먼저 줄임) */
+  var x=split(d.b).filter(function(y){return /[가-힣](?:하는|되는|이는|리는|따지는|구하는)\s*고난도\s*(?:문항|문제)\.$/.test(y);})[0];
+  x=x?x.replace(/\s*고난도\s*(?:문항|문제)\.$/," 과정을 설명함."):"";x=tidy(x);return x&&!named(x)?x:"";
+}
+function mine(f){
+  var got=null;decks(f).forEach(function(d){if(got)return;split(d.feel).forEach(function(x){
+    if(got||PLEDGE.test(x)||/부족|미흡|소극|다소|계산\s*실수|잦/.test(x)||x.length>80||named(x))return;
+    var m=/^(.*[가-힣][음함됨짐임])(?:을|를)\s*(?:느낌|깨달음|알게\s*됨|확인함|알\s*수\s*있었음)\.$/.exec(x);if(!m||polite(m[1]))return;
+    var o={k:"자기평가",t:tidy(m[1]+"을 밝힘.")};if(tangle(o.t,"자기평가"))return;lead([o],{acts:[d.a]});got=o;});});
+  return got;
 }
 function hard(out,f){
   var D=decks(f);if(!D.length)return;
@@ -28122,9 +28247,13 @@ function assemble(f,J,mx){
     var pool=MID.map(function(t){return {t:t,c:used.split(t).length-1,r:Math.random()};}).sort(function(a,b){return a.c-b.c||a.r-b.r;});end=pool[0].t;}
   if(!end&&(f.g==="하"||f.g==="최하")){var low=["수업 활동에 참여하며 배운 내용을 하나씩 익혀 가는 모습이 관찰됨.","설명을 들으며 풀이 과정을 따라가 보려는 시도가 보임.","주어진 활동에 참여하며 개념을 확인해 보려는 모습이 나타남."];end=low[Math.floor(Math.random()*low.length)];}
   function text(){return out.map(function(o){return o.t;}).concat(end?[end]:[]).join(" ");}
-  function len(){return text().split(TOKEN).join(f.fixed).replace(/\s/g,"").length;}
-  while(mx&&len()>mx){var i=-1;out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/발표/.test(o.t))i=k;});if(i<0){var ps=out.filter(function(o){return o.k==="발표";});if(ps.length>1)i=out.indexOf(ps[ps.length-1]);}if(i<0)out.forEach(function(o,k){if(o.k==="자기평가")i=k;});if(i<0)break;out.splice(i,1);}
+  function len(){return (text().split(TOKEN).join(f.fixed)+(f.ph||"")).replace(/\s/g,"").length;} /* 발표 2회↑ 문구 자리까지 셈 (문구는 아래에서 마지막에 넣음) */
+  if(mx&&len()>mx)out.filter(function(o){return o.k==="발표"&&o.d;}).slice(1).reverse().forEach(function(o){if(len()<=mx||/고난도/.test(o.t))return;var br=brief(o.d);if(br&&br.length<o.t.length)o.t=br;}); /* 문장을 빼기 전에 두 번째 발표부터 짧게 */
+  while(mx&&len()>mx){var i=-1;out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/발표|로고|인생\s*그래프/.test(o.t))i=k;});if(i<0){var ps=out.filter(function(o){return o.k==="발표";});if(ps.length>1)i=out.indexOf(ps[ps.length-1]);}if(i<0)out.forEach(function(o,k){if(o.k==="자기평가")i=k;});if(i<0&&out.length>1)out.forEach(function(o,k){if(o.k==="활동")i=k;});if(i<0)break;out.splice(i,1);}
+  try{var me=mine(f);if(me&&!out.some(function(o){return o.k==="자기평가";})){ /* AI가 자기평가를 안 썼으면 엑셀 느낀점으로 — 글자수가 남을 때만 */
+    var ix=out.length;out.forEach(function(o,k){if(o.k==="성장")ix=Math.min(ix,k);});out.splice(ix,0,me);if(mx&&len()>mx)out.splice(ix,1);}}catch(e){}
   if(n)try{console.log("[공2 새 방식] 같은 내용 "+n+"문장 뺌");}catch(e){}
+  if(f.ph){var pa=0;out.forEach(function(o,k){if(o.k==="발표"||o.d)pa=k+1;});if(!pa)out.forEach(function(o,k){if(o.k!=="자기평가"&&o.k!=="성장")pa=k+1;});out.splice(pa,0,{k:"문구",t:f.ph});} /* 발표 2회↑ 문구: 마지막 발표 문장 뒤, 원문 그대로 */
   return text();
 }
 var _f=window.fetch;
@@ -28168,7 +28297,7 @@ function tog(){
   b.style.display="inline-flex";var cb=b.querySelector("input");if(cb.checked!==on())cb.checked=on();
 }
 setInterval(function(){try{tog();}catch(e){}},800);
-window._gC2New={gather:gather,assemble:assemble,sys:sys,tangle:tangle,polish:polish,pres:pres,hide:hide};
+window._gC2New={gather:gather,assemble:assemble,sys:sys,tangle:tangle,polish:polish,pres:pres,hide:hide,okay:okay,tidy:tidy,sent:sent,made:made,fit:fit,split:split,named:named};
 })();
 </script>
 <script>
