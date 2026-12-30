@@ -108,6 +108,10 @@ body.exile #skyx{opacity:1}
 .fv{font-size:14px;padding:3px 0;line-height:1.4}.fv small{color:#a79fc0;margin-right:4px}.fv.join{opacity:.55}
 .pill{display:inline-block;background:#fff0f0;border-radius:999px;padding:3px 10px;margin:2px;font-weight:700;font-size:14px}
 @media(max-width:820px){.bMain{flex-direction:column}.bSide{width:auto;max-height:46vh}}
+/* 페이지가 커진 상태에서는 어디서든 두 손가락으로 다시 줄일 수 있게 */
+html.zoomed,html.zoomed *{touch-action:auto!important}
+/* 폰 전자칠판: 지도 칸 높이를 잡아 줘서 지도가 윗줄·카드를 덮지 않게 */
+@media(max-width:820px){.bMap{flex:none;height:min(94vw,48vh)}.bSide{flex:1;min-height:0;max-height:none}.bTop{flex-wrap:wrap;gap:8px;padding:8px 10px}.bTop .jt{font-size:19px}.bTop .ab{white-space:nowrap;min-height:44px;padding:8px 12px;font-size:13px}}
 /* 타이틀 */
 #title{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:14px;overflow-y:auto;background:radial-gradient(ellipse at center,rgba(20,30,70,.15),rgba(20,30,70,.55));text-align:center}
 #title h1{margin:0;font-size:clamp(36px,min(10vw,12vh),72px);line-height:1.12;padding-top:4px}
@@ -258,6 +262,7 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   var out;
   try { out = route(p); } catch (err) { out = { ok: false, err: String(err && err.message || err) }; }
+  try { tmAdd_(p, out); } catch (err) { }
   var s = JSON.stringify(out), cb = p.callback;
   if (cb && /^[\w.$]+$/.test(cb))
     return ContentService.createTextOutput(cb + '(' + s + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
@@ -299,6 +304,32 @@ function route(p) {
     save_(room, R);
     return out;
   } finally { lock.releaseLock(); }
+}
+
+/* ---------- 게임 제한 시간 (선생님이 시작·지금 종료) ---------- */
+function tmKey_(room) { return 'beartm_' + room; }
+function tmGet_(room) { var s = CacheService.getScriptCache().get(tmKey_(room)); try { return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function tmPut_(room, t) { CacheService.getScriptCache().put(tmKey_(room), JSON.stringify(t), 21600); }
+function tmStart_(R, room, now, min) {
+  min = Math.max(1, Math.min(60, num_(min, 10) | 0));
+  R.duels = {}; R.inv = {}; R.ev = []; for (var k in R.players) R.players[k].did = null;
+  tmPut_(room, { g: now, end: now + min * 60000, rank: null });
+  return { ok: true, g: now, left: min * 60000 };
+}
+function tmStop_(room, now) { var t = tmGet_(room); if (t && t.end > now) { t.end = now; tmPut_(room, t); } return { ok: true }; }
+// 접속·칠판 응답에 남은 시간이나 최종 순위를 붙여요. 시작을 누르지 않았으면 아무것도 안 해요.
+function tmAdd_(p, out) {
+  if (!out || !out.ok || !(p.a === 'sync' || p.a === 'board')) return;
+  var room = String(p.room || '').replace(/[^0-9A-Za-z가-힣]/g, '').slice(0, 12), t = tmGet_(room), now = Date.now();
+  if (!t || now - t.end > 300000) return;   // 끝나고 5분이 지나면 다시 자유 놀이
+  if (t.end > now) { out.game = { g: t.g, left: t.end - now }; return; }
+  if (!t.rank) {
+    var R = load_(room);
+    t.rank = Object.keys(R.players).filter(function (k) { return t.end - R.players[k].t < 30000; }).map(function (k) { var q = R.players[k]; return { n: q.n, pi: q.pi, lv: q.lv, w: q.w, l: q.l }; })
+      .sort(function (a, b) { return b.w - a.w || b.lv - a.lv || a.l - b.l; }).slice(0, 40);
+    tmPut_(room, t);
+  }
+  out.game = { g: t.g, over: 1, rank: t.rank };
 }
 
 /* ---------- 저장 ---------- */
@@ -575,6 +606,8 @@ function adm_(R, p, now, room) {
     R.cv = cfg.cv; R.win = cfg.win || 2; R.tm = Number(cfg.time) || 20;
     return { ok: true, cv: cfg.cv };
   }
+  if (sub === 'start') return tmStart_(R, room, now, p.min);
+  if (sub === 'stop') return tmStop_(room, now);
   if (sub === 'clear') { var cv = R.cv, w = R.win; var n = fresh_(); n.cv = cv; n.win = w; n.tm = R.tm; n.n = R.n; n.dn = R.dn; for (var k in R) delete R[k]; for (var k2 in n) R[k2] = n[k2]; return { ok: true, cleared: 1 }; }
   return { ok: false, err: '알 수 없는 요청' };
 }
@@ -751,6 +784,108 @@ const PUZ=[
 ['100! 의 일의 자리부터 연속해서 이어지는 0의 개수는?','24개',['20개','25개','21개'],'5의 배수 20개 + 25의 배수 4개(추가) = 24.',3,'소인수 5의 개수'],
 ['A: "B는 정직해." B: "C는 거짓말쟁이야." C: "A는 거짓말쟁이야." 세 명 중 정직한 사람이 딱 한 명일 때, 그 사람은?','C',['A','B','알 수 없다'],'A가 정직이면 B도 정직해서 두 명 → 모순. B가 정직이면 C가 거짓인데, 그러면 A는 정직이라 또 모순. C가 정직이면 A·B는 거짓이라 딱 맞아요.',3,'한 명씩 정직하다고 가정해 보세요'],
 ];
+/* 문항 추가 (12-30) */
+NON.push(
+["세상에서 가장 빠른 닭은?","후다닥",["치타닭","달리닭","바람닭"],"'후다닥' 뛰어가니까요",1,"급하게 뛰는 소리"],
+["세상에서 가장 가난한 왕은?","최저임금",["임금님","세종대왕","적자왕"],"최저 '임금'!",1,"월급과 관련 있어요"],
+["차(car)가 놀라면?","카놀라",["차차차","발차기","부릉부릉"],"car(카)가 놀라!",2,"영어 car"],
+["자동차를 톡 하고 치면?","카톡",["카드","차멀미","빵빵"],"car + 톡",1,"영어 car"],
+["세상에서 가장 착한 사자는?","자원봉사자",["사자성어","라이언","심부름 사자"],"자원봉'사자'",1,"봉사"],
+["'개가 사람을 가르친다'를 네 글자로 하면?","개인지도",["개과천선","견물생심","개근상장"],"개(犬)인 지도",2,"'지도'가 들어가요"],
+["세상에서 가장 더러운 강은?","요강",["한강","낙동강","흙탕강"],"요강은 강이 아니라 그릇!",1,"옛날 방 안에 두던 것"],
+["다리미가 가장 좋아하는 음식은?","피자",["다림질빵","국수","빈대떡"],"다리미는 주름을 '피자'",1,"주름을 어떻게 할까"],
+["전화로 지은 건물은?","콜로세움",["전화국","폰하우스","통화빌딩"],"콜(call)로 세움",2,"영어 call"],
+["'미소'의 반대말은?","당기소",["울상","화남","찡그림"],"미(밀)소 ↔ 당기소",2,"문 앞에 써 있어요"],
+["고기 먹을 때마다 따라오는 개는?","이쑤시개",["지우개","베개","번개"],"이쑤시'개'",1,"식사 끝에 써요"],
+["먹으면 죽는데 안 먹을 수 없는 것은?","나이",["밥","물","약"],"해마다 먹어요",1,"설날"],
+["물고기의 반대말은?","불고기",["물새","생선","뭍고기"],"물 ↔ 불",1,"'물'의 반대"],
+["아홉 명의 자식을 세 글자로 하면?","아이구",["구남매","다자녀","구자녀"],"아이(子) 구(九)",1,"힘들 때 내는 소리"],
+["세상에서 가장 빠른 새는?","눈 깜짝할 새",["독수리","참새","제비"],"'눈 깜짝할 새'(사이)",1,"'새'는 사이의 준말"],
+["떨어지면 떨어질수록 사람들이 좋아하는 것은?","물가",["성적","키","눈꺼풀"],"물건값이 내리면 좋아요",2,"장 볼 때"],
+["깨뜨려야 칭찬받는 것은?","기록",["유리창","접시","약속"],"신기록!",1,"운동 경기"],
+["아무리 달려도 제자리인 것은?","러닝머신",["자동차","시곗바늘 도둑","말"],"운동 기구",1,"헬스장"],
+["손님이 뜸하면 돈을 버는 사람은?","한의사",["식당 주인","택시 기사","미용사"],"'뜸'을 뜨니까",2,"'뜸'의 다른 뜻"],
+["먹을 수 있는 제비는?","수제비",["족제비","제비뽑기","강남 제비"],"수'제비'",1,"국물 요리"],
+["탈 중에서 쓰면 안 되는 탈은?","배탈",["하회탈","봉산탈","호랑이탈"],"배'탈'",1,"아플 때"],
+["개 중에서 가장 아름다운 개는?","무지개",["진돗개","삽살개","베개"],"무지'개'",1,"비 온 뒤"],
+["문은 문인데 닫지 못하는 문은?","소문",["창문","대문","방문"],"소'문'",1,"퍼지는 것"],
+["말은 말인데 타지 못하는 말은?","거짓말",["얼룩말","조랑말","목마"],"거짓'말'",1,"입에서 나와요"],
+["가장 달콤한 술은?","입술",["막걸리","포도주","마술"],"입'술'",2,"얼굴에 있어요"],
+["'오백'에서 '백'을 빼면?","오",["사백","사","영"],"글자 '오백'에서 '백'을 빼면 '오'",1,"글자로 생각해요"],
+["'보내기 싫으면' 뭘 내야 할까?","가위나 바위",["안 보내","잡아 둬","못 가게"],"'보'를 내기 싫으면!",2,"손으로 하는 놀이"],
+["도둑이 가장 좋아하는 아이스크림은?","보석바",["수박바","바밤바","쌍쌍바"],"보석을 좋아해요",1,"반짝이는 것"],
+["도둑이 가장 싫어하는 아이스크림은?","누가바",["월드콘","붕어싸만코","빵빠레"],"'누가 봐!'",1,"들키면 안 돼요"],
+["'인도'의 반대말은?","차도",["수출","중국","길가"],"사람 길 ↔ 차 길",1,"나라 말고 길"],
+["세상에서 가장 뜨거운 바다는?","열바다",["사해","홍해","지중해"],"'열받아'",1,"화가 나면"],
+["세상에서 가장 추운 바다는?","썰렁해",["북극해","동해","흑해"],"'썰렁해'",1,"재미없는 농담 뒤에"],
+["사람의 몸무게가 가장 많이 나갈 때는?","철들 때",["명절 뒤","겨울방학","저녁 먹고"],"'철'이 들면 무거워요",1,"어른스러워지면"],
+["돼지가 방귀를 뀌면?","돈가스",["삼겹살","꿀꿀이","돈방석"],"돈(豚) + 가스",1,"돼지는 한자로 '돈'"],
+["딸기가 직장을 잃으면?","딸기시럽",["딸기잼","딸기우유","생딸기"],"딸기 '실업'",2,"직장이 없는 상태"],
+["신데렐라가 잠을 못 자면?","모짜렐라",["신데룰라","잠데렐라","좀비렐라"],"'못 자'렐라",1,"치즈 이름"],
+["왕이 궁에 들어가기 싫을 때 하는 말은?","궁시렁",["궁금해","궁상","궁디"],"'궁 싫어'",1,"투덜투덜"],
+["오리를 날것으로 먹으면?","회오리",["생오리","오리발","훈제오리"],"회 + 오리",1,"날것 요리"],
+["마실 수 없는 차는?","자동차",["녹차","보리차","율무차"],"타는 '차'",1,"바퀴가 있어요"],
+["발이 두 개 달린 소는?","이발소",["젖소","송아지","외양간 소"],"이(2) 발 + 소",1,"머리하는 곳"],
+["타이타닉의 구명보트에는 몇 명이 탈 수 있을까?","9명",["2명","100명","0명"],"'구(9)명' 보트",2,"'구명'을 읽어 보세요"],
+["세상에서 가장 억울한 도형은?","원통",["삼각형","사다리꼴","마름모"],"'원통'하다!",1,"'원통하다'"],
+["'바나나'가 웃으면?","바나나킥",["바나나우유","바나나칩","껍질"],"'킥' 하고 웃어요",1,"과자 이름"],
+["물건은 물건인데 주인보다 남이 더 많이 쓰는 것은?","이름",["지갑","휴대폰","연필"],"이름은 남들이 불러요",2,"누구나 갖고 있어요"],
+["들어가는 문은 하나인데 나오는 문이 두 개인 옷은?","바지",["조끼","모자","장갑"],"다리가 두 쪽으로!",1,"아래에 입어요"],
+["젊을 때는 파랗다가 늙으면 빨개지는 것은?","고추",["바나나","하늘","수박"],"풋고추가 빨갛게",1,"매워요"],
+["머리를 풀고 하늘로 올라가는 것은?","연기",["풍선","새","비행기"],"연기가 피어올라요",1,"불을 피우면"],
+["눈은 눈인데 보지 못하는 눈은?","티눈",["실눈","눈알","곁눈"],"발에 생기는 '티눈'",2,"발에 생겨요"]
+);
+PUZ.push(
+["3, 6, 12, 24, ? 에 들어갈 수는?","48",["36","30","54"],"앞의 수의 2배",1,"몇 배일까"],
+["81, 27, 9, 3, ? 에 들어갈 수는?","1",["0","2","-3"],"앞의 수를 3으로 나눠요",1,"나누기"],
+["5, 10, 15, 20, ? 에 들어갈 수는?","25",["30","24","22"],"5씩 커져요",1,"차이를 보세요"],
+["100, 91, 82, 73, ? 에 들어갈 수는?","64",["63","65","62"],"9씩 작아져요",1,"차이를 보세요"],
+["1, 8, 27, 64, ? 에 들어갈 수는?","125",["100","81","128"],"1³, 2³, 3³, 4³, 5³",2,"같은 수를 세 번 곱해요"],
+["1, 3, 7, 15, 31, ? 에 들어갈 수는?","63",["62","47","61"],"2배 하고 1을 더해요",2,"2배와 관련"],
+["2, 5, 10, 17, 26, ? 에 들어갈 수는?","37",["35","36","39"],"n²+1",2,"제곱수와 비교"],
+["1, 3, 6, 10, 15, ? 에 들어갈 수는?","21",["20","18","25"],"차가 2,3,4,5,6",2,"차이가 커져요"],
+["4, 9, 25, 49, 121, ? 에 들어갈 수는?","169",["144","196","225"],"소수의 제곱: 13²",3,"2, 3, 5, 7, 11"],
+["1, 2, 6, 24, 120, ? 에 들어갈 수는?","720",["600","240","840"],"×2, ×3, ×4, ×5, ×6",2,"곱하는 수가 커져요"],
+["한 변이 4cm인 정사각형의 둘레는?","16cm",["12cm","8cm","20cm"],"4×4=16",1,"변이 네 개"],
+["연필 3자루에 900원이면 7자루는 얼마?","2100원",["1800원","2400원","2700원"],"1자루 300원",1,"1자루 값부터"],
+["어떤 수에 5를 더하고 3배 했더니 36이었다. 어떤 수는?","7",["9","12","17"],"36÷3=12, 12−5=7",1,"거꾸로 계산"],
+["달걀 한 판(30개) 중 1/5이 깨졌다. 남은 달걀은?","24개",["25개","6개","20개"],"30−6=24",1,"30의 1/5"],
+["오후 2시 40분에서 85분 뒤는?","4시 5분",["3시 55분","4시 15분","3시 25분"],"85분 = 1시간 25분",1,"1시간 25분"],
+["형은 동생보다 3살 많고 두 사람 나이의 합은 31살이다. 동생은?","14살",["17살","13살","15살"],"(31−3)÷2=14",1,"3살을 먼저 빼요"],
+["1부터 10까지 자연수의 합은?","55",["50","45","60"],"(1+10)×10÷2",1,"양끝을 짝지어요"],
+["정육면체의 모서리는 몇 개?","12개",["6개","8개","10개"],"위 4, 아래 4, 옆 4",1,"위·아래·옆"],
+["피자를 곧게 3번 자를 때 나올 수 있는 최대 조각 수는? (겹쳐 쌓지 않음)","7조각",["6조각","8조각","5조각"],"1+1+2+3=7",2,"자르는 선이 서로 만나게"],
+["5명이 달리기를 할 때 1등과 2등을 정하는 경우는 모두 몇 가지?","20가지",["10가지","25가지","9가지"],"5×4=20",2,"순서가 있어요"],
+["서로 다른 티셔츠 3벌과 바지 4벌로 만들 수 있는 옷차림은?","12가지",["7가지","34가지","24가지"],"3×4=12",1,"곱해요"],
+["동전 3개를 동시에 던질 때 나오는 경우는 모두 몇 가지? (동전을 구별)","8가지",["6가지","3가지","4가지"],"2×2×2=8",2,"동전마다 2가지"],
+["시속 60km로 90분 달리면 몇 km?","90km",["60km","150km","54km"],"60×1.5=90",1,"90분=1.5시간"],
+["어떤 물건값이 20% 오른 뒤 다시 20% 내리면 처음보다?","4% 싸다",["똑같다","4% 비싸다","2% 싸다"],"1.2×0.8=0.96",2,"100원으로 해 보세요"],
+["A가 혼자 6일, B가 혼자 3일 걸리는 일을 둘이 하면 며칠?","2일",["4.5일","3일","1.5일"],"1/6+1/3=1/2",2,"하루에 하는 양"],
+["기차가 1분에 1km를 간다. 길이 1km 기차가 길이 1km 터널을 완전히 빠져나가는 데 걸리는 시간은?","2분",["1분","3분","30초"],"터널+기차 = 2km",3,"기차 꼬리까지"],
+["10명이 둥글게 앉아 양옆 사람을 뺀 모든 사람과 한 번씩 악수하면 악수는 몇 번?","35번",["45번","40번","70번"],"45−10=35",3,"전체에서 옆자리를 빼요"],
+["1부터 100까지 쓸 때 숫자 9는 모두 몇 번 쓰일까?","20번",["19번","11번","10번"],"일의 자리 10번 + 십의 자리 10번",3,"99에는 두 번"],
+["책의 1쪽부터 100쪽까지 쪽 번호를 쓰면 숫자는 모두 몇 개?","192개",["189개","200개","190개"],"9 + 180 + 3",3,"한 자리·두 자리·세 자리"],
+["7의 100제곱의 일의 자리 숫자는?","1",["7","9","3"],"7, 9, 3, 1이 반복",3,"4개씩 반복"],
+["2의 2027제곱의 일의 자리 숫자는?","8",["2","4","6"],"2, 4, 8, 6 반복",3,"4로 나눈 나머지"],
+["어떤 연못의 연꽃은 하루마다 2배가 된다. 30일째 연못을 다 덮는다면 절반을 덮는 날은?","29일째",["15일째","20일째","28일째"],"하루 뒤에 2배",2,"거꾸로 생각"],
+["방망이와 공은 합쳐 1100원이고 방망이가 공보다 1000원 비싸다. 공은?","50원",["100원","150원","10원"],"공 x, 방망이 x+1000",3,"100원이 아니에요"],
+["5대의 기계가 5분에 5개를 만든다. 100대가 100개를 만드는 데 걸리는 시간은?","5분",["100분","1분","20분"],"1대가 1개에 5분",2,"1대가 1개 만드는 시간"],
+["무게가 같아 보이는 구슬 9개 중 1개만 더 무겁다. 양팔저울로 꼭 찾으려면 최소 몇 번?","2번",["3번","4번","8번"],"3개씩 나눠 비교",3,"3묶음"],
+["가로 6칸, 세로 4칸 초콜릿을 1×1 조각 24개로 나누려면 최소 몇 번 쪼개야 할까? (겹쳐 쪼개지 않음)","23번",["10번","8번","24번"],"한 번에 조각이 1개씩 늘어요",3,"조각 수 변화"],
+["3명 중 대표 2명을 뽑는 경우는 모두 몇 가지?","3가지",["6가지","2가지","9가지"],"AB, AC, BC",1,"순서 없음"],
+["12와 18의 최소공배수는?","36",["6","72","216"],"12×3=18×2",1,"공통 배수 중 가장 작은"],
+["24와 36의 최대공약수는?","12",["6","72","4"],"공약수 중 가장 큰 수",1,"공통 약수"],
+["10 이하의 소수를 모두 더하면?","17",["18","26","10"],"2+3+5+7",2,"1은 소수가 아니에요"],
+["삼각형 세 내각의 크기의 비가 1:2:3일 때 가장 큰 각은?","90°",["60°","120°","100°"],"180×3/6",2,"합은 180°"],
+["육각형의 대각선은 모두 몇 개?","9개",["6개","12개","15개"],"6×3÷2",2,"한 꼭짓점에서 3개"],
+["1부터 30까지의 자연수 중 4의 배수는 몇 개?","7개",["8개","6개","9개"],"30÷4의 몫",1,"4, 8, 12, …"],
+["A, B, C가 가위바위보를 한 번 할 때 비기는 경우는 모두 몇 가지?","9가지",["3가지","6가지","12가지"],"모두 같거나(3) 모두 다르거나(6)",3,"두 가지 상황"],
+["거울에 비친 시계가 4시로 보인다. 실제 시각은?","8시",["4시","2시","10시"],"12−4=8",2,"좌우가 바뀌어요"],
+["어떤 수를 4로 나누면 3이 남고 5로 나누면 4가 남는다. 이런 가장 작은 자연수는?","19",["9","23","39"],"20의 배수보다 1 작아요",3,"1을 더하면?"],
+["평균이 80점인 시험 4번 뒤 5번째에 100점을 받으면 평균은?","84점",["90점","85점","82점"],"(320+100)÷5",2,"총점을 먼저"],
+["정사각형 모양의 2×2 바둑판에서 찾을 수 있는 정사각형은 모두 몇 개?","5개",["4개","6개","9개"],"작은 것 4 + 큰 것 1",1,"큰 것도 세요"],
+["3×3 바둑판에서 찾을 수 있는 정사각형은 모두 몇 개?","14개",["9개","10개","13개"],"9+4+1",2,"크기별로"]
+);
 root.QBANK={NON,PUZ};
 })(typeof window!=='undefined'?window:globalThis);
 
@@ -1240,10 +1375,22 @@ function stepBears(dt){
   if(b.m.aura.visible)b.m.aura.children.forEach(s=>{const a=s.userData.a+S.t*1.6;s.position.set(Math.cos(a)*.95,1.0+Math.sin(S.t*2+a*2)*.4,Math.sin(a)*.95)});
  }
 }
+/* 두 손가락 확대·축소: 페이지 대신 게임 카메라가 가까워지고 멀어져요 (PC는 마우스 휠) */
+let ZOOM=1;
+{const clamp=v=>Math.max(.55,Math.min(1.9,v));let p0=0,z0=1;const gap=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ canvas.addEventListener('touchstart',e=>{if(e.targetTouches.length===2){p0=gap(e.targetTouches);z0=ZOOM}},{passive:true});
+ canvas.addEventListener('touchmove',e=>{if(e.targetTouches.length===2&&p0){e.preventDefault();ZOOM=clamp(z0*p0/Math.max(20,gap(e.targetTouches)))}},{passive:false});
+ canvas.addEventListener('touchend',e=>{if(e.targetTouches.length<2)p0=0});
+ canvas.addEventListener('wheel',e=>{e.preventDefault();ZOOM=clamp(ZOOM*(e.deltaY>0?1.08:.93))},{passive:false});
+ const zoomed=()=>!!window.visualViewport&&visualViewport.scale>1.02;
+ /* 아이패드 사파리: 페이지가 통째로 커지지 않게 막고, 이미 커졌으면 다시 줄일 수 있게 풀어 줘요 */
+ for(const ev of ['gesturestart','gesturechange'])document.addEventListener(ev,e=>{if(!zoomed())e.preventDefault()},{passive:false});
+ if(window.visualViewport)visualViewport.addEventListener('resize',()=>document.documentElement.classList.toggle('zoomed',zoomed()))}
 function camUpdate(dt){
  let tx,ty,tz,D,H;
  if(S.mode==='title'){S.yaw+=dt*.12;tx=0;ty=2.5;tz=2;D=24;H=10}
  else{const me=S.me,sz=me.size;tx=me.x;ty=me.y+1.5*sz;tz=me.z;D=11.5+4.6*sz;H=6.2+2.8*sz}
+ if(S.mode!=='title'){D*=ZOOM;H*=ZOOM}
  const px=tx+Math.sin(S.yaw)*D,pz=tz+Math.cos(S.yaw)*D,py=ty+H;
  if(S.camInit){cam.position.x=lerp(cam.position.x,px,Math.min(1,dt*6));cam.position.y=lerp(cam.position.y,py,Math.min(1,dt*6));cam.position.z=lerp(cam.position.z,pz,Math.min(1,dt*6))}else{cam.position.set(px,py,pz);S.camInit=1}
  cam.lookAt(tx,ty,tz);
@@ -1501,6 +1648,24 @@ function netApply(r){
   else if(!D&&(d.st==='declined'||d.st==='cancel')&&NETC.out){toast(d.st==='declined'?'상대가 대결을 거절했어요':'상대가 응답하지 않았어요',2200);closeEnc();if(S.duelOpp)S.duelOpp.cd=10;netLeave(d.did);S.busy=false;S.duelOpp=null}
  }
 }
+/* ---------- 게임 제한 시간: 남은 시간 표시, 끝나면 최종 순위 ---------- */
+const GT={g:0,end:0,over:false,el:null,ov:null};
+try{GT.g=+localStorage.getItem('bear_game')||0}catch(e){}
+function gtBadge(){if(!GT.el){GT.el=document.createElement('div');GT.el.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:65;background:rgba(30,24,60,.85);color:#fff;font-weight:900;font-size:18px;border-radius:999px;padding:6px 16px;pointer-events:none';document.body.appendChild(GT.el)}return GT.el}
+function gtTick(){if(!GT.end||GT.over){if(GT.el)GT.el.style.display='none';return}const s=Math.max(0,Math.ceil((GT.end-Date.now())/1000));const b=gtBadge();b.style.display='';b.textContent='⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+setInterval(gtTick,500);
+function gtClose(){for(const id of ['duel','enc','res','exile','shop'])$(id).classList.add('off');$('vs').classList.remove('show');D=null;XQ=null;S.incoming=null;S.duelOpp=null;NETC.out=false;S.joy.x=S.joy.y=0}
+function gtNew(){const me=S.me;gtClose();netLeave();$('guide').classList.add('off');me.wins=0;me.losses=0;me.loseStreak=0;setLevel(me,0);if(me.zone==='exile'){me.zone='island';me.x=0;me.z=9;me.y=0;S.camInit=0;applyZone('island')}S.busy=false;refreshHUD();saveMe();toast('새 게임 시작! 🏁',2600)}
+function gtOver(rank){gtClose();netLeave();S.busy=true;const me=S.me,o=document.createElement('div');
+ o.style.cssText='position:fixed;inset:0;z-index:66;background:rgba(24,20,56,.92);color:#fff;display:flex;flex-direction:column;align-items:center;overflow:auto;padding:28px 14px;text-align:center';
+ o.innerHTML='<h2 style="margin:0 0 4px;font-size:30px">⏰ 게임 끝!</h2><p style="margin:0 0 14px">수고했어요. 최종 순위예요.</p><ol style="list-style:none;margin:0;padding:0;width:min(420px,100%)">'+(rank||[]).slice(0,10).map((p,i)=>'<li style="display:flex;gap:10px;justify-content:space-between;padding:8px 14px;margin:4px 0;border-radius:12px;font-weight:800;background:'+(me&&p.n===me.name?'#ffb020':'rgba(255,255,255,.12)')+'"><span>'+(['🥇','🥈','🥉'][i]||(i+1))+' '+esc(p.n)+'</span><span>'+p.w+'승 '+p.l+'패</span></li>').join('')+'</ol>';
+ document.body.appendChild(o);GT.ov=o;SND.fx('clear')}
+function gtApply(t){
+ if(!t){GT.end=0;if(GT.over){GT.over=false;if(GT.ov){GT.ov.remove();GT.ov=null}S.busy=false}return}
+ if(t.over){if(!GT.over&&GT.g===t.g){GT.over=true;gtOver(t.rank)}else if(GT.over){S.busy=true}return}
+ GT.end=Date.now()+t.left;
+ if(GT.g!==t.g||GT.over){GT.g=t.g;try{localStorage.setItem('bear_game',String(t.g))}catch(e){}GT.over=false;if(GT.ov){GT.ov.remove();GT.ov=null}gtNew()}}
+{const netApply0=netApply;netApply=function(r){netApply0(r);if(S.me)gtApply(r.game)}}
 function closeEnc(){$('enc').classList.add('off');NETC.out=false;S.incoming=null;$('eGo').style.display='';$('eGo').textContent='대결!';$('eNo').textContent='피하기';}
 async function netChallenge(b){
  if(S.busy||NETC.out)return;S.busy=true;S.duelOpp=b;NETC.out=true;S.joy.x=S.joy.y=0;
@@ -1592,6 +1757,11 @@ window.GAME={ADMIN,napi,avatar,mapBase,NETC,netSync,R:renderer,ITEMS,useItem,ope
 if(MANUAL){window.__step=(n,dt)=>{for(let i=0;i<n;i++)update(dt||.033);render()}}else requestAnimationFrame(frame);
 applyLite();update(.016);render();document.body.classList.add('ready');
 </script><script>/* admin.js — 선생님 관리자 + 전자칠판 (시작 화면의 👑 관리자 모드 버튼을 눌러야 열려요) */
+/* QR 만들기: qrcode-generator (c) Kazuhiko Arase, MIT */
+// Copyright (c) 2009 Kazuhiko Arase
+// Licensed under the MIT license: http://www.opensource.org/licenses/mit-license.php
+// The word 'QR Code' is registered trademark of DENSO WAVE INCORPORATED
+var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],f={},c=function(t,r){o=function(t){for(var r=new Array(t),e=0;e<t;e+=1){r[e]=new Array(t);for(var n=0;n<t;n+=1)r[e][n]=null}return r}(i=4*e+17),l(0,0),l(i-7,0),l(0,i-7),s(),h(),d(t,r),e>=7&&v(t),null==a&&(a=p(e,n,u)),w(a,r)},l=function(t,r){for(var e=-1;e<=7;e+=1)if(!(t+e<=-1||i<=t+e))for(var n=-1;n<=7;n+=1)r+n<=-1||i<=r+n||(o[t+e][r+n]=0<=e&&e<=6&&(0==n||6==n)||0<=n&&n<=6&&(0==e||6==e)||2<=e&&e<=4&&2<=n&&n<=4)},h=function(){for(var t=8;t<i-8;t+=1)null==o[t][6]&&(o[t][6]=t%2==0);for(var r=8;r<i-8;r+=1)null==o[6][r]&&(o[6][r]=r%2==0)},s=function(){for(var t=B.getPatternPosition(e),r=0;r<t.length;r+=1)for(var n=0;n<t.length;n+=1){var i=t[r],a=t[n];if(null==o[i][a])for(var u=-2;u<=2;u+=1)for(var f=-2;f<=2;f+=1)o[i+u][a+f]=-2==u||2==u||-2==f||2==f||0==u&&0==f}},v=function(t){for(var r=B.getBCHTypeNumber(e),n=0;n<18;n+=1){var a=!t&&1==(r>>n&1);o[Math.floor(n/3)][n%3+i-8-3]=a}for(n=0;n<18;n+=1){a=!t&&1==(r>>n&1);o[n%3+i-8-3][Math.floor(n/3)]=a}},d=function(t,r){for(var e=n<<3|r,a=B.getBCHTypeInfo(e),u=0;u<15;u+=1){var f=!t&&1==(a>>u&1);u<6?o[u][8]=f:u<8?o[u+1][8]=f:o[i-15+u][8]=f}for(u=0;u<15;u+=1){f=!t&&1==(a>>u&1);u<8?o[8][i-u-1]=f:u<9?o[8][15-u-1+1]=f:o[8][15-u-1]=f}o[i-8][8]=!t},w=function(t,r){for(var e=-1,n=i-1,a=7,u=0,f=B.getMaskFunction(r),c=i-1;c>0;c-=2)for(6==c&&(c-=1);;){for(var g=0;g<2;g+=1)if(null==o[n][c-g]){var l=!1;u<t.length&&(l=1==(t[u]>>>a&1)),f(n,c-g)&&(l=!l),o[n][c-g]=l,-1==(a-=1)&&(u+=1,a=7)}if((n+=e)<0||i<=n){n-=e,e=-e;break}}},p=function(t,r,e){for(var n=A.getRSBlocks(t,r),o=b(),i=0;i<e.length;i+=1){var a=e[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var u=0;for(i=0;i<n.length;i+=1)u+=n[i].dataCount;if(o.getLengthInBits()>8*u)throw"code length overflow. ("+o.getLengthInBits()+">"+8*u+")";for(o.getLengthInBits()+4<=8*u&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=8*u||(o.put(236,8),o.getLengthInBits()>=8*u));)o.put(17,8);return function(t,r){for(var e=0,n=0,o=0,i=new Array(r.length),a=new Array(r.length),u=0;u<r.length;u+=1){var f=r[u].dataCount,c=r[u].totalCount-f;n=Math.max(n,f),o=Math.max(o,c),i[u]=new Array(f);for(var g=0;g<i[u].length;g+=1)i[u][g]=255&t.getBuffer()[g+e];e+=f;var l=B.getErrorCorrectPolynomial(c),h=k(i[u],l.getLength()-1).mod(l);for(a[u]=new Array(l.getLength()-1),g=0;g<a[u].length;g+=1){var s=g+h.getLength()-a[u].length;a[u][g]=s>=0?h.getAt(s):0}}var v=0;for(g=0;g<r.length;g+=1)v+=r[g].totalCount;var d=new Array(v),w=0;for(g=0;g<n;g+=1)for(u=0;u<r.length;u+=1)g<i[u].length&&(d[w]=i[u][g],w+=1);for(g=0;g<o;g+=1)for(u=0;u<r.length;u+=1)g<a[u].length&&(d[w]=a[u][g],w+=1);return d}(o,n)};f.addData=function(t,r){var e=null;switch(r=r||"Byte"){case"Numeric":e=M(t);break;case"Alphanumeric":e=x(t);break;case"Byte":e=m(t);break;case"Kanji":e=L(t);break;default:throw"mode:"+r}u.push(e),a=null},f.isDark=function(t,r){if(t<0||i<=t||r<0||i<=r)throw t+","+r;return o[t][r]},f.getModuleCount=function(){return i},f.make=function(){if(e<1){for(var t=1;t<40;t++){for(var r=A.getRSBlocks(t,n),o=b(),i=0;i<u.length;i++){var a=u[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var g=0;for(i=0;i<r.length;i++)g+=r[i].dataCount;if(o.getLengthInBits()<=8*g)break}e=t}c(!1,function(){for(var t=0,r=0,e=0;e<8;e+=1){c(!0,e);var n=B.getLostPoint(f);(0==e||t>n)&&(t=n,r=e)}return r}())},f.createTableTag=function(t,r){t=t||2;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+(r=void 0===r?4*t:r)+"px;",e+='">',e+="<tbody>";for(var n=0;n<f.getModuleCount();n+=1){e+="<tr>";for(var o=0;o<f.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+t+"px;",e+=" height: "+t+"px;",e+=" background-color: ",e+=f.isDark(n,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>"},f.createSvgTag=function(t,r,e,n){var o={};"object"==typeof arguments[0]&&(t=(o=arguments[0]).cellSize,r=o.margin,e=o.alt,n=o.title),t=t||2,r=void 0===r?4*t:r,(e="string"==typeof e?{text:e}:e||{}).text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,(n="string"==typeof n?{text:n}:n||{}).text=n.text||null,n.id=n.text?n.id||"qrcode-title":null;var i,a,u,c,g=f.getModuleCount()*t+2*r,l="";for(c="l"+t+",0 0,"+t+" -"+t+",0 0,-"+t+"z ",l+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',l+=o.scalable?"":' width="'+g+'px" height="'+g+'px"',l+=' viewBox="0 0 '+g+" "+g+'" ',l+=' preserveAspectRatio="xMinYMin meet"',l+=n.text||e.text?' role="img" aria-labelledby="'+y([n.id,e.id].join(" ").trim())+'"':"",l+=">",l+=n.text?'<title id="'+y(n.id)+'">'+y(n.text)+"</title>":"",l+=e.text?'<description id="'+y(e.id)+'">'+y(e.text)+"</description>":"",l+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',l+='<path d="',a=0;a<f.getModuleCount();a+=1)for(u=a*t+r,i=0;i<f.getModuleCount();i+=1)f.isDark(a,i)&&(l+="M"+(i*t+r)+","+u+c);return l+='" stroke="transparent" fill="black"/>',l+="</svg>"},f.createDataURL=function(t,r){t=t||2,r=void 0===r?4*t:r;var e=f.getModuleCount()*t+2*r,n=r,o=e-r;return I(e,e,function(r,e){if(n<=r&&r<o&&n<=e&&e<o){var i=Math.floor((r-n)/t),a=Math.floor((e-n)/t);return f.isDark(a,i)?0:1}return 1})},f.createImgTag=function(t,r,e){t=t||2,r=void 0===r?4*t:r;var n=f.getModuleCount()*t+2*r,o="";return o+="<img",o+=' src="',o+=f.createDataURL(t,r),o+='"',o+=' width="',o+=n,o+='"',o+=' height="',o+=n,o+='"',e&&(o+=' alt="',o+=y(e),o+='"'),o+="/>"};var y=function(t){for(var r="",e=0;e<t.length;e+=1){var n=t.charAt(e);switch(n){case"<":r+="&lt;";break;case">":r+="&gt;";break;case"&":r+="&amp;";break;case'"':r+="&quot;";break;default:r+=n}}return r};return f.createASCII=function(t,r){if((t=t||1)<2)return function(t){t=void 0===t?2:t;var r,e,n,o,i,a=1*f.getModuleCount()+2*t,u=t,c=a-t,g={"██":"█","█ ":"▀"," █":"▄","  ":" "},l={"██":"▀","█ ":"▀"," █":" ","  ":" "},h="";for(r=0;r<a;r+=2){for(n=Math.floor((r-u)/1),o=Math.floor((r+1-u)/1),e=0;e<a;e+=1)i="█",u<=e&&e<c&&u<=r&&r<c&&f.isDark(n,Math.floor((e-u)/1))&&(i=" "),u<=e&&e<c&&u<=r+1&&r+1<c&&f.isDark(o,Math.floor((e-u)/1))?i+=" ":i+="█",h+=t<1&&r+1>=c?l[i]:g[i];h+="\n"}return a%2&&t>0?h.substring(0,h.length-a-1)+Array(a+1).join("▀"):h.substring(0,h.length-1)}(r);t-=1,r=void 0===r?2*t:r;var e,n,o,i,a=f.getModuleCount()*t+2*r,u=r,c=a-r,g=Array(t+1).join("██"),l=Array(t+1).join("  "),h="",s="";for(e=0;e<a;e+=1){for(o=Math.floor((e-u)/t),s="",n=0;n<a;n+=1)i=1,u<=n&&n<c&&u<=e&&e<c&&f.isDark(o,Math.floor((n-u)/t))&&(i=0),s+=i?g:l;for(o=0;o<t;o+=1)h+=s+"\n"}return h.substring(0,h.length-1)},f.renderTo2dContext=function(t,r){r=r||2;for(var e=f.getModuleCount(),n=0;n<e;n++)for(var o=0;o<e;o++)t.fillStyle=f.isDark(n,o)?"black":"white",t.fillRect(o*r,n*r,r,r)},f};t.stringToBytes=(t.stringToBytesFuncs={default:function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);r.push(255&n)}return r}}).default,t.createStringToBytes=function(t,r){var e=function(){for(var e=S(t),n=function(){var t=e.read();if(-1==t)throw"eof";return t},o=0,i={};;){var a=e.read();if(-1==a)break;var u=n(),f=n()<<8|n();i[String.fromCharCode(a<<8|u)]=f,o+=1}if(o!=r)throw o+" != "+r;return i}(),n="?".charCodeAt(0);return function(t){for(var r=[],o=0;o<t.length;o+=1){var i=t.charCodeAt(o);if(i<128)r.push(i);else{var a=e[t.charAt(o)];"number"==typeof a?(255&a)==a?r.push(a):(r.push(a>>>8),r.push(255&a)):r.push(n)}}return r}};var r,e,n,o,i,a=1,u=2,f=4,c=8,g={L:1,M:0,Q:3,H:2},l=0,h=1,s=2,v=3,d=4,w=5,p=6,y=7,B=(r=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],e=1335,n=7973,i=function(t){for(var r=0;0!=t;)r+=1,t>>>=1;return r},(o={}).getBCHTypeInfo=function(t){for(var r=t<<10;i(r)-i(e)>=0;)r^=e<<i(r)-i(e);return 21522^(t<<10|r)},o.getBCHTypeNumber=function(t){for(var r=t<<12;i(r)-i(n)>=0;)r^=n<<i(r)-i(n);return t<<12|r},o.getPatternPosition=function(t){return r[t-1]},o.getMaskFunction=function(t){switch(t){case l:return function(t,r){return(t+r)%2==0};case h:return function(t,r){return t%2==0};case s:return function(t,r){return r%3==0};case v:return function(t,r){return(t+r)%3==0};case d:return function(t,r){return(Math.floor(t/2)+Math.floor(r/3))%2==0};case w:return function(t,r){return t*r%2+t*r%3==0};case p:return function(t,r){return(t*r%2+t*r%3)%2==0};case y:return function(t,r){return(t*r%3+(t+r)%2)%2==0};default:throw"bad maskPattern:"+t}},o.getErrorCorrectPolynomial=function(t){for(var r=k([1],0),e=0;e<t;e+=1)r=r.multiply(k([1,C.gexp(e)],0));return r},o.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case a:return 10;case u:return 9;case f:case c:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case a:return 12;case u:return 11;case f:return 16;case c:return 10;default:throw"mode:"+t}else{if(!(r<41))throw"type:"+r;switch(t){case a:return 14;case u:return 13;case f:return 16;case c:return 12;default:throw"mode:"+t}}},o.getLostPoint=function(t){for(var r=t.getModuleCount(),e=0,n=0;n<r;n+=1)for(var o=0;o<r;o+=1){for(var i=0,a=t.isDark(n,o),u=-1;u<=1;u+=1)if(!(n+u<0||r<=n+u))for(var f=-1;f<=1;f+=1)o+f<0||r<=o+f||0==u&&0==f||a==t.isDark(n+u,o+f)&&(i+=1);i>5&&(e+=3+i-5)}for(n=0;n<r-1;n+=1)for(o=0;o<r-1;o+=1){var c=0;t.isDark(n,o)&&(c+=1),t.isDark(n+1,o)&&(c+=1),t.isDark(n,o+1)&&(c+=1),t.isDark(n+1,o+1)&&(c+=1),0!=c&&4!=c||(e+=3)}for(n=0;n<r;n+=1)for(o=0;o<r-6;o+=1)t.isDark(n,o)&&!t.isDark(n,o+1)&&t.isDark(n,o+2)&&t.isDark(n,o+3)&&t.isDark(n,o+4)&&!t.isDark(n,o+5)&&t.isDark(n,o+6)&&(e+=40);for(o=0;o<r;o+=1)for(n=0;n<r-6;n+=1)t.isDark(n,o)&&!t.isDark(n+1,o)&&t.isDark(n+2,o)&&t.isDark(n+3,o)&&t.isDark(n+4,o)&&!t.isDark(n+5,o)&&t.isDark(n+6,o)&&(e+=40);var g=0;for(o=0;o<r;o+=1)for(n=0;n<r;n+=1)t.isDark(n,o)&&(g+=1);return e+=Math.abs(100*g/r/r-50)/5*10},o),C=function(){for(var t=new Array(256),r=new Array(256),e=0;e<8;e+=1)t[e]=1<<e;for(e=8;e<256;e+=1)t[e]=t[e-4]^t[e-5]^t[e-6]^t[e-8];for(e=0;e<255;e+=1)r[t[e]]=e;var n={glog:function(t){if(t<1)throw"glog("+t+")";return r[t]},gexp:function(r){for(;r<0;)r+=255;for(;r>=256;)r-=255;return t[r]}};return n}();function k(t,r){if(void 0===t.length)throw t.length+"/"+r;var e=function(){for(var e=0;e<t.length&&0==t[e];)e+=1;for(var n=new Array(t.length-e+r),o=0;o<t.length-e;o+=1)n[o]=t[o+e];return n}(),n={getAt:function(t){return e[t]},getLength:function(){return e.length},multiply:function(t){for(var r=new Array(n.getLength()+t.getLength()-1),e=0;e<n.getLength();e+=1)for(var o=0;o<t.getLength();o+=1)r[e+o]^=C.gexp(C.glog(n.getAt(e))+C.glog(t.getAt(o)));return k(r,0)},mod:function(t){if(n.getLength()-t.getLength()<0)return n;for(var r=C.glog(n.getAt(0))-C.glog(t.getAt(0)),e=new Array(n.getLength()),o=0;o<n.getLength();o+=1)e[o]=n.getAt(o);for(o=0;o<t.getLength();o+=1)e[o]^=C.gexp(C.glog(t.getAt(o))+r);return k(e,0).mod(t)}};return n}var A=function(){var t=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],r=function(t,r){var e={};return e.totalCount=t,e.dataCount=r,e},e={};return e.getRSBlocks=function(e,n){var o=function(r,e){switch(e){case g.L:return t[4*(r-1)+0];case g.M:return t[4*(r-1)+1];case g.Q:return t[4*(r-1)+2];case g.H:return t[4*(r-1)+3];default:return}}(e,n);if(void 0===o)throw"bad rs block @ typeNumber:"+e+"/errorCorrectionLevel:"+n;for(var i=o.length/3,a=[],u=0;u<i;u+=1)for(var f=o[3*u+0],c=o[3*u+1],l=o[3*u+2],h=0;h<f;h+=1)a.push(r(c,l));return a},e}(),b=function(){var t=[],r=0,e={getBuffer:function(){return t},getAt:function(r){var e=Math.floor(r/8);return 1==(t[e]>>>7-r%8&1)},put:function(t,r){for(var n=0;n<r;n+=1)e.putBit(1==(t>>>r-n-1&1))},getLengthInBits:function(){return r},putBit:function(e){var n=Math.floor(r/8);t.length<=n&&t.push(0),e&&(t[n]|=128>>>r%8),r+=1}};return e},M=function(t){var r=a,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+2<r.length;)t.put(o(r.substring(n,n+3)),10),n+=3;n<r.length&&(r.length-n==1?t.put(o(r.substring(n,n+1)),4):r.length-n==2&&t.put(o(r.substring(n,n+2)),7))}},o=function(t){for(var r=0,e=0;e<t.length;e+=1)r=10*r+i(t.charAt(e));return r},i=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);throw"illegal char :"+t};return n},x=function(t){var r=u,e=t,n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=e,n=0;n+1<r.length;)t.put(45*o(r.charAt(n))+o(r.charAt(n+1)),11),n+=2;n<r.length&&t.put(o(r.charAt(n)),6)}},o=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);if("A"<=t&&t<="Z")return t.charCodeAt(0)-"A".charCodeAt(0)+10;switch(t){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+t}};return n},m=function(r){var e=f,n=t.stringToBytes(r),o={getMode:function(){return e},getLength:function(t){return n.length},write:function(t){for(var r=0;r<n.length;r+=1)t.put(n[r],8)}};return o},L=function(r){var e=c,n=t.stringToBytesFuncs.SJIS;if(!n)throw"sjis not supported.";!function(){var t=n("友");if(2!=t.length||38726!=(t[0]<<8|t[1]))throw"sjis not supported."}();var o=n(r),i={getMode:function(){return e},getLength:function(t){return~~(o.length/2)},write:function(t){for(var r=o,e=0;e+1<r.length;){var n=(255&r[e])<<8|255&r[e+1];if(33088<=n&&n<=40956)n-=33088;else{if(!(57408<=n&&n<=60351))throw"illegal char at "+(e+1)+"/"+n;n-=49472}n=192*(n>>>8&255)+(255&n),t.put(n,13),e+=2}if(e<r.length)throw"illegal char at "+(e+1)}};return i},D=function(){var t=[],r={writeByte:function(r){t.push(255&r)},writeShort:function(t){r.writeByte(t),r.writeByte(t>>>8)},writeBytes:function(t,e,n){e=e||0,n=n||t.length;for(var o=0;o<n;o+=1)r.writeByte(t[o+e])},writeString:function(t){for(var e=0;e<t.length;e+=1)r.writeByte(t.charCodeAt(e))},toByteArray:function(){return t},toString:function(){var r="";r+="[";for(var e=0;e<t.length;e+=1)e>0&&(r+=","),r+=t[e];return r+="]"}};return r},S=function(t){var r=t,e=0,n=0,o=0,i={read:function(){for(;o<8;){if(e>=r.length){if(0==o)return-1;throw"unexpected end of file./"+o}var t=r.charAt(e);if(e+=1,"="==t)return o=0,-1;t.match(/^\s$/)||(n=n<<6|a(t.charCodeAt(0)),o+=6)}var i=n>>>o-8&255;return o-=8,i}},a=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(43==t)return 62;if(47==t)return 63;throw"c:"+t};return i},I=function(t,r,e){for(var n=function(t,r){var e=t,n=r,o=new Array(t*r),i={setPixel:function(t,r,n){o[r*e+t]=n},write:function(t){t.writeString("GIF87a"),t.writeShort(e),t.writeShort(n),t.writeByte(128),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(255),t.writeByte(255),t.writeByte(255),t.writeString(","),t.writeShort(0),t.writeShort(0),t.writeShort(e),t.writeShort(n),t.writeByte(0);var r=a(2);t.writeByte(2);for(var o=0;r.length-o>255;)t.writeByte(255),t.writeBytes(r,o,255),o+=255;t.writeByte(r.length-o),t.writeBytes(r,o,r.length-o),t.writeByte(0),t.writeString(";")}},a=function(t){for(var r=1<<t,e=1+(1<<t),n=t+1,i=u(),a=0;a<r;a+=1)i.add(String.fromCharCode(a));i.add(String.fromCharCode(r)),i.add(String.fromCharCode(e));var f,c,g,l=D(),h=(f=l,c=0,g=0,{write:function(t,r){if(t>>>r!=0)throw"length over";for(;c+r>=8;)f.writeByte(255&(t<<c|g)),r-=8-c,t>>>=8-c,g=0,c=0;g|=t<<c,c+=r},flush:function(){c>0&&f.writeByte(g)}});h.write(r,n);var s=0,v=String.fromCharCode(o[s]);for(s+=1;s<o.length;){var d=String.fromCharCode(o[s]);s+=1,i.contains(v+d)?v+=d:(h.write(i.indexOf(v),n),i.size()<4095&&(i.size()==1<<n&&(n+=1),i.add(v+d)),v=d)}return h.write(i.indexOf(v),n),h.write(e,n),h.flush(),l.toByteArray()},u=function(){var t={},r=0,e={add:function(n){if(e.contains(n))throw"dup key:"+n;t[n]=r,r+=1},size:function(){return r},indexOf:function(r){return t[r]},contains:function(r){return void 0!==t[r]}};return e};return i}(t,r),o=0;o<r;o+=1)for(var i=0;i<t;i+=1)n.setPixel(i,o,e(i,o));var a=D();n.write(a);for(var u=function(){var t=0,r=0,e=0,n="",o={},i=function(t){n+=String.fromCharCode(a(63&t))},a=function(t){if(t<0);else{if(t<26)return 65+t;if(t<52)return t-26+97;if(t<62)return t-52+48;if(62==t)return 43;if(63==t)return 47}throw"n:"+t};return o.writeByte=function(n){for(t=t<<8|255&n,r+=8,e+=1;r>=6;)i(t>>>r-6),r-=6},o.flush=function(){if(r>0&&(i(t<<6-r),t=0,r=0),e%3!=0)for(var o=3-e%3,a=0;a<o;a+=1)n+="="},o.toString=function(){return n},o}(),f=a.toByteArray(),c=0;c<f.length;c+=1)u.writeByte(f[c]);return u.flush(),"data:image/gif;base64,"+u};return t}();qrcode.stringToBytesFuncs["UTF-8"]=function(t){return function(t){for(var r=[],e=0;e<t.length;e++){var n=t.charCodeAt(e);n<128?r.push(n):n<2048?r.push(192|n>>6,128|63&n):n<55296||n>=57344?r.push(224|n>>12,128|n>>6&63,128|63&n):(e++,n=65536+((1023&n)<<10|1023&t.charCodeAt(e)),r.push(240|n>>18,128|n>>12&63,128|n>>6&63,128|63&n))}return r}(t)},function(t){"function"==typeof define&&define.amd?define([],t):"object"==typeof exports&&(module.exports=t())}(function(){return qrcode});
 (function(){
 const G=window.GAME;if(!G)return;
 window.openAdmin=function(){
@@ -1624,6 +1794,7 @@ root.innerHTML=`
   <div id="aLinkBox" class="box off">
    <b>👩‍🎓 학생 링크</b><div class="hint">이 링크를 학생들에게 보내 주세요. (이름만 쓰면 바로 입장, 로그인 없음)</div>
    <div class="row"><input id="aLink" readonly><button class="ab" id="aCopy">복사</button></div>
+   <div id="aQr" title="누르면 크게 보여요" style="width:220px;max-width:100%;margin:10px auto 0;cursor:pointer"></div><div class="hint" style="text-align:center">학생이 카메라로 찍으면 바로 들어와요. QR을 누르면 크게 보여요.</div>
    <details><summary>🔧 비밀번호 바꾸기 · 접속 초기화</summary>
     <div class="row"><input id="aNpw" type="password" placeholder="새 비밀번호 (4자리 이상)"><button class="ab ghost" id="aChPw">바꾸기</button></div>
     <div class="row"><button class="ab ghost" id="aClear">접속 정보 비우기</button><span class="hint">수업이 끝났을 때 접속 목록을 깨끗하게 비워요. (설정·기록은 그대로)</span></div>
@@ -1722,6 +1893,11 @@ $('aPwGo').onclick=()=>{if(ST.must){setMust();return}const v=$('aPw').value;if(!
 $('aPw').addEventListener('keydown',e=>{if(e.key==='Enter')$('aPwGo').click()});
 function unlock(){ST.ok=true;PA('#aTabs button').forEach(b=>b.disabled=false);$('aPwBox').classList.add('off');$('aLinkBox').classList.remove('off');$('aLink').value=mkLink();setStat($('aStat'),'✔ 로그인했어요','good');fillForm(ST.cfg);tab('set')}
 $('aCopy').onclick=()=>{const v=$('aLink').value;try{navigator.clipboard.writeText(v).then(()=>{$('aCopy').textContent='복사했어요 ✔';setTimeout(()=>$('aCopy').textContent='복사',1800)})}catch(e){$('aLink').select()}};
+/* 학생 링크 QR: 로그인하면 링크 아래에 그리고, 누르면 전체 화면으로 크게 보여요 */
+function qrSvg(){const q=qrcode(0,'M');q.addData($('aLink').value);q.make();return q.createSvgTag({cellSize:6,margin:24,scalable:true})}
+function drawQr(){$('aQr').innerHTML=qrSvg()}
+const unlock0=unlock;unlock=function(){unlock0();drawQr()};
+$('aQr').onclick=()=>{const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;cursor:pointer';o.innerHTML='<div style="width:min(90vw,78vh)">'+qrSvg()+'</div><b style="font-size:20px;color:#3a3150">카메라로 찍고 들어오세요 📱 (누르면 닫혀요)</b>';o.onclick=()=>o.remove();document.body.appendChild(o)};
 $('aCode').onclick=()=>{const v=gsCodeEl?gsCodeEl.textContent:'';try{navigator.clipboard.writeText(v).then(()=>{$('aCode').textContent='복사했어요 ✔';setTimeout(()=>$('aCode').textContent='서버 코드 복사',1800)})}catch(e){}};
 $('aChPw').onclick=async()=>{const n=$('aNpw').value;if(n.length<4){alert('새 비밀번호는 4자리 이상이에요');return}const r=await api({a:'adm',sub:'chpw',pw:ST.pw,npw:n});if(r.ok){ST.pw=n;ss('bear_adm_pw',n);$('aNpw').value='';alert('비밀번호를 바꿨어요')}else alert(r.err||'실패했어요')};
 $('aClear').onclick=async()=>{if(!confirm('접속 중인 학생 목록과 진행 중인 대결을 비울까요? (설정과 시트 기록은 그대로예요)'))return;const r=await api({a:'adm',sub:'clear',pw:ST.pw});alert(r.ok?'비웠어요':(r.err||'실패했어요'))};
@@ -1830,6 +2006,14 @@ function draw(dt){
 }
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 
+/* 게임 시간: ① 시간 고르기 → ② 시작 → 끝 (일찍 끝내려면 지금 종료) */
+$('bFs').insertAdjacentHTML('beforebegin','<select id="bMin" style="width:auto;margin:0;padding:8px 10px;min-height:44px"><option value="5">5분</option><option value="10" selected>10분</option><option value="15">15분</option></select><button class="ab" id="bStart">▶ 시작</button><button class="ab ghost" id="bStop" style="display:none">⏹ 지금 종료</button><b id="bLeft" style="font-size:20px;color:#d6336c"></b>');
+async function gameCmd(sub){try{const r=await api({a:'adm',sub,pw:ST.pw,min:$('bMin').value});if(!r.ok)alert(r.err==='알 수 없는 요청'?'서버 코드를 새 버전으로 올려야 해요':(r.err||'실패했어요'));else poll()}catch(e){setStat($('bSt'),'연결 실패, 다시 눌러 주세요','bad')}}
+$('bStart').onclick=()=>gameCmd('start');$('bStop').onclick=()=>{if(confirm('지금 게임을 끝낼까요?'))gameCmd('stop')};
+function boardGame(t){const run=!!(t&&!t.over);$('bStop').style.display=run?'':'none';$('bStart').style.display=run?'none':'';$('bMin').style.display=run?'none':'';
+ const s=run?Math.ceil(t.left/1000):0;$('bLeft').textContent=!t?'':t.over?'⏰ 끝!':'⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+ if(t&&t.over)$('bRank').innerHTML=(t.rank||[]).slice(0,10).map((p,i)=>`<li><span class="rn">${['🥇','🥈','🥉'][i]||i+1}</span><img src="${G.avatar(p.pi)}"><b>${esc(p.n)}</b><small>Lv.${p.lv+1} · ${p.w}승 ${p.l}패</small></li>`).join('')}
+{const boardApply0=boardApply;boardApply=function(r){boardApply0(r);boardGame(r.game)}}
 /* 자동 복귀: 이 브라우저에서 이미 연결해 둔 적이 있으면 바로 확인 */
 if(ST.gas&&ST.room)connect(true);
 };

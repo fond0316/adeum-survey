@@ -35,6 +35,7 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   var out;
   try { out = route(p); } catch (err) { out = { ok: false, err: String(err && err.message || err) }; }
+  try { tmAdd_(p, out); } catch (err) { }
   var s = JSON.stringify(out), cb = p.callback;
   if (cb && /^[\w.$]+$/.test(cb))
     return ContentService.createTextOutput(cb + '(' + s + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
@@ -76,6 +77,32 @@ function route(p) {
     save_(room, R);
     return out;
   } finally { lock.releaseLock(); }
+}
+
+/* ---------- 게임 제한 시간 (선생님이 시작·지금 종료) ---------- */
+function tmKey_(room) { return 'beartm_' + room; }
+function tmGet_(room) { var s = CacheService.getScriptCache().get(tmKey_(room)); try { return s ? JSON.parse(s) : null; } catch (e) { return null; } }
+function tmPut_(room, t) { CacheService.getScriptCache().put(tmKey_(room), JSON.stringify(t), 21600); }
+function tmStart_(R, room, now, min) {
+  min = Math.max(1, Math.min(60, num_(min, 10) | 0));
+  R.duels = {}; R.inv = {}; R.ev = []; for (var k in R.players) R.players[k].did = null;
+  tmPut_(room, { g: now, end: now + min * 60000, rank: null });
+  return { ok: true, g: now, left: min * 60000 };
+}
+function tmStop_(room, now) { var t = tmGet_(room); if (t && t.end > now) { t.end = now; tmPut_(room, t); } return { ok: true }; }
+// 접속·칠판 응답에 남은 시간이나 최종 순위를 붙여요. 시작을 누르지 않았으면 아무것도 안 해요.
+function tmAdd_(p, out) {
+  if (!out || !out.ok || !(p.a === 'sync' || p.a === 'board')) return;
+  var room = String(p.room || '').replace(/[^0-9A-Za-z가-힣]/g, '').slice(0, 12), t = tmGet_(room), now = Date.now();
+  if (!t || now - t.end > 300000) return;   // 끝나고 5분이 지나면 다시 자유 놀이
+  if (t.end > now) { out.game = { g: t.g, left: t.end - now }; return; }
+  if (!t.rank) {
+    var R = load_(room);
+    t.rank = Object.keys(R.players).filter(function (k) { return t.end - R.players[k].t < 30000; }).map(function (k) { var q = R.players[k]; return { n: q.n, pi: q.pi, lv: q.lv, w: q.w, l: q.l }; })
+      .sort(function (a, b) { return b.w - a.w || b.lv - a.lv || a.l - b.l; }).slice(0, 40);
+    tmPut_(room, t);
+  }
+  out.game = { g: t.g, over: 1, rank: t.rank };
 }
 
 /* ---------- 저장 ---------- */
@@ -352,6 +379,8 @@ function adm_(R, p, now, room) {
     R.cv = cfg.cv; R.win = cfg.win || 2; R.tm = Number(cfg.time) || 20;
     return { ok: true, cv: cfg.cv };
   }
+  if (sub === 'start') return tmStart_(R, room, now, p.min);
+  if (sub === 'stop') return tmStop_(room, now);
   if (sub === 'clear') { var cv = R.cv, w = R.win; var n = fresh_(); n.cv = cv; n.win = w; n.tm = R.tm; n.n = R.n; n.dn = R.dn; for (var k in R) delete R[k]; for (var k2 in n) R[k2] = n[k2]; return { ok: true, cleared: 1 }; }
   return { ok: false, err: '알 수 없는 요청' };
 }
