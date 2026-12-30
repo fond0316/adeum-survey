@@ -28082,7 +28082,7 @@ var ONE="\n\n## 꼭 지킬 것 (위와 다르면 이것이 먼저)\n- 한 문장
 function rules(){try{var v=localStorage.getItem(PKEY);if(v&&v.trim())return v;}catch(e){}return DEF;}
 function sys(f){
   var R=rest(f),K=decks(f).some(function(d){return whole(d);}),noP=K&&!R.some(function(a){return /^\[발표/.test(a);}); /* 문제발표는 프로그램이 엑셀 문장으로 씀 → AI는 나머지만 */
-  var RU=rules();if((f.g==="최상"||f.g==="상")&&R.length<=4)RU=RU.replace("가장 또렷한 것만 고르고 나머지는 버림. 40~80자","자료에 있는 수학 내용·방법을 구체적으로 살림. 60~100자");
+  var RU=rules();if(f.g==="최상"||f.g==="상")RU=RU.replace("가장 또렷한 것만 고르고 나머지는 버림. 40~80자","자료에 있는 수학 내용·방법을 구체적으로 살림. 60~100자");
   return RU+(K?"\n   - 문제 풀이 발표는 이미 다른 곳에 썼으므로 어느 칸에도 쓰지 않음":"")+"\n8. 어휘: "+(TONE[f.g]||TONE["중"])+(window._gTool?window._gTool.rule(f):"")+(rules()!==DEF?ONE:"")+"\n\n"
    +"## 출력 (JSON 하나만 — '메모'에서 활동마다 쓸 것 하나를 먼저 고른 뒤, 고른 것만으로 문장을 씀)\n{\"메모\":[{\"활동\":\"발표1 등\",\"수학 내용\":\"무슨 문제·개념\",\"어떻게\":\"가장 또렷한 행동 하나\"}],\"핵심\":[\"[꼭 넣을 내용]을 관련 활동과 묶은 문장 1~3개\"],\"성장\":\"[성장]을 교사가 본 변화로 '1학기에 비해'로 시작하는 한 문장\",\"독서\":\"독서탐구보고서에서 한 일 한 문장 (도서명 쓰지 않음)\","+(noP?"":"\"발표\":[\"[발표1]·[발표2]… 가운데 핵심에 안 쓴 발표, 발표 하나당 한 문장. 수학 내용이 가장 구체적인 것으로 두 개까지\"],")+"\"활동\":[\"핵심·발표에 안 쓴 나머지 활동, 활동 하나당 한 문장\"],\"자기평가\":[\"0~2개\"]}";
 }
@@ -28304,6 +28304,32 @@ function pair(out){
   if(!/[가-힣]함\.$/.test(b)||b.length>130||named(a)||named(b))return;
   L[0].t=a;out.splice(out.indexOf(L[0])+1,0,{k:"발표",t:b,two:1});
 }
+/* ── [대표 활동] (2026-12-30 · 아듬샘: "한두가지활동이 구체적으로 … 활동이 많다보니까 단순나열식만 되고있어") 최상·상 ──
+   고난도 발표 하나를 대표로 골라 '무슨 문항 → 어떻게 풀었는지 → 준비하며 한 일 → 알게 된 것'으로 풀어 쓰고, 다른 활동은 하나만. 나머지는 버림. 발표 엑셀 문장만 쓰고 AI를 더 부르지 않음 · 끄기: window._gFocusOff=true */
+function ready(d){ /* 준비 과정 칸에서 풀이와 관련된 행동 한 문장 */
+  var m=/\n - 준비 과정\(참고만\): ([^\n]*)/.exec(d.a);if(!m)return "";
+  return split(m[1]).map(function(x){
+    if(/헷갈|어려|어렵|막막|막히|처음|부족|미흡|실수|못|않|긴장|정답|답만|급우|친구|반복|노력하였|고민|이해하는 것|설명하는 것|파악하는 것|전달하는 것|준비하는 것/.test(x))return "";
+    if(/고자|려고?\s|노력|기로|예정|계획/.test(x))return ""; /* 하려던 일은 한 일로 쓰지 않음 */
+    x=x.replace(/것을 (?:가장 )?고려함\.$/,"데 중점을 둠.");
+    return tidy(x);}).filter(function(x){return x.length>=28&&x.length<=80&&/[함둠림춤냄]\.$/.test(x)&&!/고자|노력|려 함/.test(x)&&MATH.test(x.replace(/개념|원리|정리|과정|방식|형식|조건|풀이/g,""))&&!named(x)&&!polite(x)&&!tangle(x,"활동");})[0]||"";
+}
+function focus(out,f){
+  if(window._gFocusOff)return null;
+  var act=function(o){return o.k==="핵심"||o.k==="발표"||o.k==="활동"||o.k==="독서";},best=null;
+  var vip=function(o){return !!(f.wish&&fit(o.t,f.wish)>=0.5||f.emph&&fit(o.t,f.emph)>=0.4);},must=function(o){return vip(o)||o.keep||/로고|인생\s*그래프/.test(o.t);}; /* 꼭 넣고 싶은 내용·강조 지시·수행평가 */
+  decks(f).forEach(function(d){if(!d.hard)return;
+    var ss=split(d.b),i=-1;ss.forEach(function(x,k){if(i<0&&/고난도\s*(?:문항|문제)\.$/.test(x))i=k;});if(i<0||!ss[i+1])return;
+    var a=tidy(ss[i].replace(/고난도\s*(?:문항|문제)\.$/,"고난도 문항을 해결함.")),b=tidy(ss[i+1]);if(!/[가-힣]함\.$/.test(b)||b.length>130||a.length>110||named(a)||named(b))return;
+    var me=null;try{me=mine({acts:[d.a]});}catch(e){}
+    var x={d:d,a:a,b:b,p:ready(d),me:me,w:whole(d)};x.s=(x.p?30:0)+(me?30:0)+Math.min(b.length,75)-Math.max(0,a.length+b.length-130)-(/두 고난도|관련 고난도/.test(a)?40:0);if(!best||x.s>best.s)best=x;});
+  var rest=out.filter(function(o){return act(o)&&!(o.d&&o.d.hard)&&!(best&&(o.two||fit(o.t,best.a+" "+best.b)>=0.6));}),rank=function(o){return (o.t.indexOf(TOKEN)>=0?1000:0)+(o.keep||/로고|인생\s*그래프/.test(o.t)?300:0)+(o.k==="핵심"?60:0)+(vip(o)?350:0)+Math.min(o.t.length,90);};
+  rest.sort(function(a,b){return rank(b)-rank(a);});
+  if(!best){var two=rest.filter(function(o,i){return i<2||i<4&&must(o);});return {out:out.filter(function(o){return !act(o)||o.d&&o.d.hard||two.indexOf(o)>=0;}),more:null};}
+  if(best.me&&best.d.unit)best.me.t=best.me.t.replace(best.d.unit+" 문항을 발표하며 ","풀이를 발표하며 "); /* 바로 앞에 단원이 있으니 되풀이 안 함 */
+  var A={k:"발표",t:best.a,d:best.d},B={k:"발표",t:best.b,d:best.d,two:1},base=(rest[0]?[rest[0]]:[]).concat([A,B]);
+  return {out:base,A:A,B:B,w:best.w,side:rest[0],more:(rest[0]&&rest[0].t.indexOf(TOKEN)>=0?[]:[best.me]).concat(rest.slice(1,3).filter(must).map(function(o){o.side=1;return o;}),rest[0]&&rest[0].t.indexOf(TOKEN)>=0?[best.me]:[],out.filter(function(o){return o.k==="성장";}),best.p?[{k:"발표",t:best.p,d:best.d,two:1,pre:1}]:[],out.filter(function(o){return o.k==="자기평가"&&!best.me;}).slice(0,1)).filter(Boolean)};
+}
 /* ── [체크한 태도로 채우기 · 연결어] (2026-12-30 · 아듬샘: "연결어가 하나도 없음 … 양이 부족하면 체크한 항목을 더 디테일하게") 지시문에 안 붙이고 프로그램이 함 ── */
 /* 태도 문구 번호별 짧은 문장 (2026-12-30 · 아듬샘: "노력함으로 끝나면 안돼" → 글쓰기 직원이 86개 다시 씀). 자리가 모자랄 때 통째 문구 대신 씀 */
 var SHORT={"최상":["교사, 동료와 능동적으로 소통하며 개념의 원리를 끝까지 파고드는 지적 성실함이 탁월함.",
@@ -28435,14 +28461,15 @@ function ables(g){var L=[];try{(comps||[]).forEach(function(c){var v=CAN[c];if(!
   if(g==="최상")t=t.replace(/역량이 돋보임\.$/,"역량이 탁월함.").replace(/(수학적 \S+ 역량)을 갖춤\.$/,"뛰어난 $1을 갖춤.");L.push(t);});}catch(e){}return L;} /* 최상과 상이 구분되게 (2026-12-30 아듬샘) */
 var LINK=/^(?:더 나아가|또|그리고|또한|이와 더불어|더불어|아울러|나아가|특히|한편|이어서|뿐만 아니라|이 과정에서|이를 통해|이를 바탕으로)[,\s]\s*/;
 function link(out,size,cap){
-  var P=["또한","이와 더불어","아울러"].map(function(w){return {w:w,r:Math.random()};}).sort(function(a,b){return a.r-b.r;}).map(function(x){return x.w;}).concat(["나아가","더불어"]),used=[],n=0,most=out.length>5?4:3;
-  out.forEach(function(o,i){var m=o.k!=="문구"&&LINK.exec(o.t);if(!m)return;var w=m[0].replace(/[,\s]+$/,"");if(!i||used.indexOf(w)>=0)o.t=o.t.slice(m[0].length);else{used.push(w);n++;o.ln=1;}}); /* AI가 쓴 연결어: 첫 문장·되풀이만 뺌 */
-  function put(o,w){if(!w||n>=most||o.ln||/(?:^|\s)(?:또한|이와 더불어|더불어|아울러|나아가)\s/.test(o.t)||o.t.indexOf(TOKEN)>=0||used.indexOf(w)>=0)return;if(o.k!=="태도"&&w.length+1+o.t.length>125){w="또한";if(used.indexOf(w)>=0||o.t.length>122)return;}if(cap&&size()+w.replace(/\s/g,"").length>cap)return;o.t=w+" "+o.t;o.ln=1;used.push(w);n++;}
+  var P=["또한","이와 더불어","아울러"].map(function(w){return {w:w,r:Math.random()};}).sort(function(a,b){return a.r-b.r;}).map(function(x){return x.w;}).concat(["나아가","더불어"]),used=[],n=0,most=2; /* 2026-12-30 아듬샘: "모든 문장마다 연결어가 들어가 오히려 어색" → 글 하나에 두 번까지, 나란한 두 문장에는 안 넣음 */
+  out.forEach(function(o,i){var m=o.k!=="문구"&&LINK.exec(o.t);if(!m)return;var w=m[0].replace(/[,\s]+$/,"");if(!i||n>=most||out[i-1].ln||used.indexOf(w)>=0)o.t=o.t.slice(m[0].length);else{used.push(w);n++;o.ln=1;}}); /* AI가 쓴 연결어: 첫 문장·되풀이만 뺌 */
+  function put(o,w){var at=out.indexOf(o);if(!w||n>=most||o.ln||at>0&&out[at-1].ln||out[at+1]&&out[at+1].ln||/(?:^|\s)(?:또한|이와 더불어|더불어|아울러|나아가)\s/.test(o.t)||o.t.indexOf(TOKEN)>=0||used.indexOf(w)>=0)return;if(o.k!=="태도"&&w.length+1+o.t.length>125){w="또한";if(used.indexOf(w)>=0||o.t.length>122)return;}if(cap&&size()+w.replace(/\s/g,"").length>cap)return;o.t=w+" "+o.t;o.ln=1;used.push(w);n++;}
   function next(){return P.filter(function(w){return used.indexOf(w)<0&&!(/더불어/.test(w)&&used.some(function(u){return /더불어/.test(u);}));})[0];}
   var R=out.slice(1);
   R.forEach(function(o){if(o.k==="문구")put(o,"특히");});
+  R.forEach(function(o){if(o.k==="발표"&&o.d&&!o.two)put(o,next());});
+  R.forEach(function(o){if((o.k==="활동"||o.k==="발표"||o.k==="핵심"||o.k==="독서")&&!o.two)put(o,next());}); /* 다른 활동으로 넘어가는 자리 먼저 */
   R.forEach(function(o){if(o.k==="태도")put(o,next());});
-  R.forEach(function(o){if((o.k==="활동"||o.k==="발표"||o.k==="핵심"||o.k==="독서")&&!o.two&&!(n>1&&out[out.indexOf(o)-1].ln))put(o,next());});
   R.forEach(function(o){if(o.k==="성장")put(o,"특히");});
   var S=R.filter(function(o){return o.k==="자기평가";});if(S.length>1||!n&&S.length)put(S[S.length-1],next());
 }
@@ -28483,6 +28510,7 @@ function assemble(f,J,mx,mn){
   try{pair(out);}catch(e){}
   try{if(window._gTool)window._gTool.list(out);}catch(e){} /* 인생 그래프·로고 수행평가 → '공학적 도구를 활용하여' */
   if(f.none){out=bare(f);mn=0;}
+  var FO=null;try{if(mx&&!f.none&&(f.g==="최상"||f.g==="상")){FO=focus(out,f);if(FO){out=FO.out;if(!FO.more)FO=null;}}}catch(e){FO=null;}
   if(!out.length)return "";
   var end="";
   if(f.g==="최상"||f.g==="상"){try{var a=window._gClose("자료를 정리함. 기대됨.",f.g,f.st,f.close);if(a){var ss=split(a.t);end=ss[ss.length-1];}}catch(e){}}
@@ -28492,9 +28520,15 @@ function assemble(f,J,mx,mn){
   if(!end&&(f.g==="하"||f.g==="최하")){var low=["수업 활동에 참여하며 배운 내용을 하나씩 익혀 가는 모습이 관찰됨.","설명을 들으며 풀이 과정을 따라가 보려는 시도가 보임.","주어진 활동에 참여하며 개념을 확인해 보려는 모습이 나타남."];end=low[Math.floor(Math.random()*low.length)];}
   function text(){return out.map(function(o){return o.t;}).concat(end?[end]:[]).join(" ");}
   function len(){return (text().split(TOKEN).join(f.fixed)+(f.ph||"")).replace(/\s/g,"").length;} /* 발표 2회↑ 문구 자리까지 셈 (문구는 아래에서 마지막에 넣음) */
-  if(mx&&len()>mx)out.filter(function(o){return o.k==="발표"&&o.d;}).slice(1).reverse().forEach(function(o){if(len()<=mx||/고난도/.test(o.t))return;var br=brief(o.d);if(br&&br.length<o.t.length)o.t=br;}); /* 문장을 빼기 전에 두 번째 발표부터 짧게 */
+  if(FO){ /* 대표 활동: 넘치면 풀이를 짧게, 남으면 알게 된 것 → 준비하며 한 일 → 성장 차례로 채움 */
+    if(len()>mx){var sb=/^(.{12,}?)([가-힣])고,?\s/.exec(FO.B.t),cc=sb&&sb[2];if(cc&&!/[같있없크많높않]/.test(cc)){if((cc.charCodeAt(0)-44032)%28===8)cc=final(cc,0);FO.B.t=sb[1]+cc+"는 과정을 설명함.";}}
+    if(len()>mx&&FO.side&&!FO.side.keep&&FO.side.t.indexOf(TOKEN)<0&&!/로고|인생\s*그래프/.test(FO.side.t))out.splice(out.indexOf(FO.side),1);
+    if(len()>mx&&FO.w&&slim(FO.w).length<FO.A.t.length+FO.B.t.length){FO.A.t=slim(FO.w);out.splice(out.indexOf(FO.B),1);}
+    FO.more.forEach(function(o){var i=out.length;if(o.side)i=FO.side&&out.indexOf(FO.side)>=0?out.indexOf(FO.side)+1:0;else if(o.pre&&out.indexOf(FO.B)>=0)i=out.indexOf(FO.B)+1;else if(o.k==="자기평가"&&FO.side&&out.indexOf(FO.side)>=0&&!/문항|문제|풀이|발표/.test(o.t))i=out.indexOf(FO.side)+1; /* 다른 활동에서 알게 된 것은 그 활동 바로 뒤 */ else if(o.k==="자기평가")out.forEach(function(y,k){if(y.k==="발표")i=k+1;});out.splice(i,0,o);if(len()>mx)out.splice(i,1);});
+  }
+  if(mx&&len()>mx)out.filter(function(o){return o.k==="발표"&&o.d&&!(FO&&o.two);}).slice(1).reverse().forEach(function(o){if(len()<=mx||/고난도/.test(o.t))return;var br=brief(o.d);if(br&&br.length<o.t.length)o.t=br;}); /* 문장을 빼기 전에 두 번째 발표부터 짧게 */
   while(mx&&len()>mx){var i=-1;out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/발표|로고|인생\s*그래프/.test(o.t))i=k;});if(i<0){var ps=out.filter(function(o){return o.k==="발표";});if(ps.length>1)i=out.indexOf(ps[ps.length-1]);}if(i<0)out.forEach(function(o,k){if(o.k==="자기평가")i=k;});if(i<0)out.forEach(function(o,k){if(o.k==="성장")i=k;});if(i<0&&out.length>1){var sh=out.filter(function(o){return o.k==="발표"&&o.d&&/해결하고, /.test(o.t);})[0];if(sh){sh.t=sh.t.replace(/해결하고, .*$/,"해결함.");continue;}}if(i<0&&out.length>1)out.forEach(function(o,k){if(o.k==="활동"&&!o.keep&&!/로고|인생\s*그래프/.test(o.t))i=k;});if(i<0&&out.length>1)out.forEach(function(o,k){if(o.k==="활동")i=k;});if(i<0)break;out.splice(i,1);}
-  try{var me=mine(f);if(me&&!out.some(function(o){return o.k==="자기평가";})){ /* AI가 자기평가를 안 썼으면 엑셀 느낀점으로 — 글자수가 남을 때만 */
+  try{var me=FO?null:mine(f);if(me&&!out.some(function(o){return o.k==="자기평가";})){ /* AI가 자기평가를 안 썼으면 엑셀 느낀점으로 — 글자수가 남을 때만 */
     var ix=out.length;out.forEach(function(o,k){if(o.k==="성장")ix=Math.min(ix,k);});out.splice(ix,0,me);if(mx&&len()>mx)out.splice(ix,1);}}catch(e){}
   var back=null;
   try{if(mx&&f.g!=="하"&&f.g!=="최하"&&(f.att||picked(f.g)).length)out.slice().forEach(function(o){ /* 활동 문장을 되풀이한 자기평가는 빼고, 그 자리를 체크한 태도로 채움 */
@@ -28503,7 +28537,7 @@ function assemble(f,J,mx,mn){
   out.forEach(function(o){if(o.k==="자기평가")o.t=o.t.replace(/(이해|확인|실감)함을 밝힘\.$/,"$1했음을 밝힘.");});
   try{if(mx&&!f.none&&f.g!=="하"&&f.g!=="최하"){ /* 모자라면: ① 줄였던 풀이 되살리기 ② 체크한 태도 ③ 고른 성취기준. 최상·상은 자리가 있으면 태도를 늘 넣음 */
     var low=function(){return mn&&len()<mn;},top=f.g==="최상"||f.g==="상",past=f.past||"",att=f.att||picked(f.g);
-    att.forEach(function(c,i){if(!low()&&(i||!top||past&&c.some(function(t){return past.indexOf(plain1(t).slice(0,24))>=0;})))return;
+    att.forEach(function(c,i){if(!low()&&!(FO&&f.dir&&c[0]&&c[0].indexOf(f.dir)===0)&&(i||!top||FO||past&&c.some(function(t){return past.indexOf(plain1(t).slice(0,24))>=0;})))return;
       for(var j=0;j<c.length;j++){if(past&&past.indexOf(plain1(c[j]).slice(0,24))>=0)continue;var o={k:"태도",t:c[j]};out.push(o);if(len()<=mx)return;out.pop();}});
     out.forEach(function(o){if(!o.full||!low())return;var b=o.t,v=/문항에서 /.test(b)&&!/해결하고, /.test(b)?o.full.replace(/문항을 해결하고, /,"문항에서 "):o.full;if(b===v||v.length>125||/해결함\.$/.test(b))return;o.t=v;if(len()>mx)o.t=b;});
     var TT=function(){return out.some(function(o){return o.k==="태도";});},shut=function(){ /* 그래도 모자라면 자기평가를 빼고 체크한 태도로 바꿈 */
@@ -28693,7 +28727,7 @@ function tog(){
   q2.style.display="inline-flex";
 }
 setInterval(function(){try{tog();}catch(e){}},800);
-window._gC2New={endRows:endRows,endView:endView,odd:odd,doubt:doubt,scan:scan,papers:papers,factView:factView,gather:gather,assemble:assemble,sys:sys,tangle:tangle,polish:polish,pres:pres,tame:tame,picked:picked,link:link,only:only,grown:grown,basic:basic,rest:rest,hide:hide,user:user,okay:okay,tidy:tidy,sent:sent,made:made,fit:fit,split:split,named:named};
+window._gC2New={focus:focus,ready:ready,endRows:endRows,endView:endView,odd:odd,doubt:doubt,scan:scan,papers:papers,factView:factView,gather:gather,assemble:assemble,sys:sys,tangle:tangle,polish:polish,pres:pres,tame:tame,picked:picked,link:link,only:only,grown:grown,basic:basic,rest:rest,hide:hide,user:user,okay:okay,tidy:tidy,sent:sent,made:made,fit:fit,split:split,named:named};
 })();
 </script>
 <script>
