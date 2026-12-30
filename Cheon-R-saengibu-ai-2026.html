@@ -30068,5 +30068,81 @@ Object.keys(FN).forEach(function(fn){
 window._gSpread={parse:parse,clearTwins:clearTwins};
 })();
 </script>
+<script>
+/* ══ [피크리 수정 배지] (추가 모듈 · 기존 코드 수정 없음, 2026-12-30, claude-hq 40번)
+   - ☁️ 동기화의 '이 기기 이름'에 '피크리'(또는 pickle)가 들어간 기기에서 교과 세특 글이 바뀌면 그 학생에 editedBy:"피크리", editedAt(시각)을 남김 → 학생 자료 안에 있어서 동기화에 같이 실림
+   - 현황 이름 옆 '피크리 수정', 학생 목록은 칸이 좁아 '피크리' 배지. 🔒 최종 확정(또는 점검기 확정)하면 사라지고, 다른 기기에서 저장할 때 표시도 지움
+   - 다른 기기에서 다시 생성해 글이 거의 바뀌면 표시를 지우고, 몇 글자만 고치면 확정할 때까지 그대로 둠
+   - 표시가 없는 예전 학생 자료는 그대로. 교과만 (담임·동아리는 표시 안 함) ══ */
+(function(){
+"use strict";
+var WHO="피크리",ref=null,base={};
+function isPk(){try{return /피크리|pickle/i.test(localStorage.getItem("saengiboo_sync_device")||"");}catch(e){return false;}}
+function norm(x){return String(x==null?"":x).replace(/\*\*/g,"").replace(/\s+/g," ").trim();}
+function sents(t){return norm(t).split(/\.\s*/).filter(Boolean);}
+function mostlySame(a,b){var A=sents(a),B={},n=0;sents(b).forEach(function(x){B[x]=1;});A.forEach(function(x){if(B[x])n++;});return !!A.length&&n*2>=A.length;}
+function each(D,fn){Object.keys(D||{}).forEach(function(sub){var S=D[sub];if(!S||typeof S!=="object")return;
+  Object.keys(S).forEach(function(c){var L=S[c]&&S[c].list;if(Array.isArray(L))L.forEach(function(st,i){if(st&&typeof st==="object")fn(st,sub+"|"+c+"|"+i);});});});}
+function snap(D){var o={};each(D,function(st,k){if(st.result||st.name)o[k]={n:st.name||"",t:st.result||""};});return o;}
+/* 점검기(같은 브라우저)에서 확정한 글도 확정으로 봄 */
+var lkRaw=null,lkObj={};
+function chkLocks(){try{var r=localStorage.getItem("adum_checker_v1")||"";if(r!==lkRaw){lkRaw=r;lkObj=(r&&JSON.parse(r).lock)||{};}}catch(e){lkObj={};}return lkObj;}
+function fin(st,sub,cls,i){if(!st.result)return false;if(st.finalText!=null&&st.finalText===st.result)return true;
+  var c=st.chkLock;if(c&&norm(c.text)===norm(st.result))return true;
+  try{var L=chkLocks()["g|"+getGyogwaDataKey()+"|"+sub+"|"+cls],k=L&&L[i+1];return !!(k&&norm(k.text)===norm(st.result));}catch(e){return false;}}
+/* 바뀐 학생에 표시 남기기 · old = 저장 전 글 */
+function mark(st,k,old,pk){
+  var now=st.result||"",was=old?old.t:"",moved=!!(old&&old.n&&st.name&&old.n!==st.name); /* 학생 칸이 밀린 것은 수정이 아님 */
+  if(!moved&&norm(now)!==norm(was)){
+    if(pk&&now){st.editedBy=WHO;st.editedAt=Date.now();}
+    else if(st.editedBy&&(!now||(!pk&&!mostlySame(was,now)))){delete st.editedBy;delete st.editedAt;}
+  }
+  if(!pk&&st.editedBy){var p=k.split("|");if(fin(st,p[0],p[1],Number(p[2]))){delete st.editedBy;delete st.editedAt;}}
+}
+function fresh(){if(ref!==classData){ref=classData;base=snap(classData);}}
+function onSave(){
+  if(ref!==classData)return fresh(); /* 자료를 통째로 바꿔 연 것(학기 바꾸기·백업 불러오기)은 수정이 아님 */
+  var pk=isPk();each(classData,function(st,k){mark(st,k,base[k],pk);});base=snap(classData);
+}
+var _sv=saveClassData;
+saveClassData=function(){try{onSave();}catch(e){}return _sv.apply(this,arguments);};
+Object.keys(_sv).forEach(function(k){saveClassData[k]=_sv[k];});
+/* 🔎 점검기 결과 받기는 저장소에 바로 쓰므로, 받는 동안만 저장 글에 표시를 넣음 */
+var _ap=window._chkRecvApply;
+if(typeof _ap==="function")window._chkRecvApply=function(){
+  var P=Storage.prototype,o=P.setItem;
+  P.setItem=function(k,v){
+    if(this===window.localStorage&&/^saengiboo_v5_data_/.test(k))try{var B=snap(JSON.parse(localStorage.getItem(k)||"{}")),D=JSON.parse(v),pk=isPk();each(D,function(st,id){mark(st,id,B[id],pk);});v=JSON.stringify(D);}catch(e){}
+    return o.call(this,k,v);};
+  try{return _ap.apply(this,arguments);}finally{P.setItem=o;}
+};
+function show(st,cls,i){return !!(st&&st.editedBy===WHO&&st.result&&!fin(st,curName,cls,i));}
+function when(st){try{return st.editedAt?new Date(st.editedAt).toLocaleString():"";}catch(e){return "";}}
+function chip(st){var b=document.createElement("span");b.className="g-pk-mk";b.textContent="피크리 수정";b.title="피크리가 고친 글이에요"+(when(st)?" ("+when(st)+")":"")+". 읽고 🔒 최종 확정하면 사라져요";
+  b.style.cssText="font-size:10px;font-weight:700;color:#0F766E;background:#CCFBF1;border:1px solid #5EEAD4;border-radius:8px;padding:0 5px;flex-shrink:0;line-height:15px;white-space:nowrap;";return b;}
+var _rs=window.renderStudentList;
+if(typeof _rs==="function")window.renderStudentList=function(){
+  var r=_rs.apply(this,arguments);
+  try{fresh();var L=getClsData(activeClass).list,box=document.getElementById("col3-scroll");
+    if(box)Array.prototype.forEach.call(box.children,function(el){var m=/(?:switchStu|toggleCheck)\((\d+)\)/.exec(el.getAttribute("onclick")||"");if(!m)return;var i=Number(m[1]);
+      if(!show(L[i],activeClass,i)||el.querySelector(".g-pk-mk"))return;var c=chip(L[i]);c.textContent="피크리";c.style.padding="0 3px";c.style.letterSpacing="-.5px";c.style.marginLeft="-2px"; /* 칸이 좁아 이름이 가려지지 않게: 짧은 글자 + 완료 점 대신 */
+      Array.prototype.forEach.call(el.querySelectorAll("div"),function(d){if(d.style.width==="6px"&&d.style.height==="6px")d.style.display="none";});el.appendChild(c);});
+  }catch(e){}
+  return r;
+};
+var _rt=window.renderStatusTable;
+if(typeof _rt==="function")window.renderStatusTable=function(){
+  var r=_rt.apply(this,arguments);
+  try{var tb=document.getElementById("status-tbody");
+    if(tb)Array.prototype.forEach.call(tb.children,function(tr){if(tr.getAttribute("data-adum"))return;var m=/goToWrite\('([^']*)',\s*(\d+)\)/.exec(tr.innerHTML);if(!m)return;
+      var i=Number(m[2]),st=getClsData(m[1]).list[i],nm=tr.children[2];
+      if(nm&&show(st,m[1],i)&&!nm.querySelector(".g-pk-mk")){var c=chip(st);c.style.marginLeft="4px";c.style.display="inline-block";nm.appendChild(c);}});
+  }catch(e){}
+  return r;
+};
+try{fresh();renderStudentList();}catch(e){}
+window._gPk={isPk:isPk,show:show,mark:mark};
+})();
+</script>
 </body>
 </html>
