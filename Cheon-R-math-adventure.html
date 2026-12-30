@@ -1666,6 +1666,27 @@ function gtApply(t){
  GT.end=Date.now()+t.left;
  if(GT.g!==t.g||GT.over){GT.g=t.g;try{localStorage.setItem('bear_game',String(t.g))}catch(e){}GT.over=false;if(GT.ov){GT.ov.remove();GT.ov=null}gtNew()}}
 {const netApply0=netApply;netApply=function(r){netApply0(r);if(S.me)gtApply(r.game)}}
+/* ---------- 입장 잠금: 선생님이 시작하기 전에는 대기 화면 ---------- */
+const LK={ov:null};
+function lkApply(r){const on=!!r.closed&&!(r.game&&r.game.over&&GT.over);
+ if(on){if(!LK.ov){gtClose();netLeave();const o=document.createElement('div');o.id='lkov';
+   o.style.cssText='position:fixed;inset:0;z-index:66;background:#181438;word-break:keep-all;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center';
+   o.innerHTML='<div style="font-size:56px">🔒</div><h2 style="margin:8px 0;font-size:26px">지금은 문이 닫혀 있어요</h2><p style="margin:0;font-weight:700">선생님이 ▶ 시작을 누르면 바로 열려요. 이 화면 그대로 기다려 주세요.</p>';
+   document.body.appendChild(o);LK.ov=o}
+  S.busy=true;NETC.last=Date.now()+1800}   // 기다리는 동안은 서버를 천천히 확인해요
+ else if(LK.ov){LK.ov.remove();LK.ov=null;if(!GT.over){S.busy=false;if(S.me.zone==='exile')goExile()}}}
+{const netApplyLk=netApply;netApply=function(r){netApplyLk(r);if(S.me)lkApply(r)}}
+/* ---------- 멈춘 대결 풀기: 서버에서 이 대결이 사라졌는데 화면만 남으면 섬으로 돌아와요 ---------- */
+let duelLost=0;
+{const netApplyDl=netApply;netApply=function(r){netApplyDl(r);
+ if(!D||!D.online||D.phase==='end'||D.srv.st==='done'||(r.duel&&r.duel.did===D.did)){duelLost=0;return}
+ if(++duelLost<4)return;duelLost=0;const did=D.did;D.opp.cd=10;D=null;S.duelOpp=null;S.busy=false;$('duel').classList.add('off');$('vs').classList.remove('show');netLeave(did);toast('대결 연결이 끊겨서 섬으로 돌아왔어요',2800)}}
+/* ---------- 게임 중 이름 바꾸기: 왼쪽 위 내 이름표를 눌러요 ---------- */
+document.head.insertAdjacentHTML('beforeend','<style>#hud{cursor:pointer}#hNm::after{content:" ✏️";font-size:12px}</style>');
+$('hud').onclick=async()=>{const me=S.me;if(!me||S.busy||S.mode!=='play')return;S.joy.x=S.joy.y=0;S.keys={};
+ let nm=(prompt('새 이름을 적어 주세요 (6글자까지)',me.name)||'').replace(/^[=+\-@\s]+/,'').trim().slice(0,6);if(!nm||nm===me.name)return;
+ if(NETC.on){try{const r=await napi({a:'rename',id:NETC.id,name:nm},12000);if(!r.ok){toast(r.err==='알 수 없는 요청'?'아직 이름을 바꿀 수 없어요':(r.err||'바꾸지 못했어요'),2200);return}nm=r.name}catch(e){toast('연결이 늦어요. 다시 눌러 주세요',2200);return}}
+ me.name=nm;saveMe();refreshHUD();toast('이름을 '+nm+'(으)로 바꿨어요 ✏️',2200)};
 function closeEnc(){$('enc').classList.add('off');NETC.out=false;S.incoming=null;$('eGo').style.display='';$('eGo').textContent='대결!';$('eNo').textContent='피하기';}
 async function netChallenge(b){
  if(S.busy||NETC.out)return;S.busy=true;S.duelOpp=b;NETC.out=true;S.joy.x=S.joy.y=0;
@@ -2014,6 +2035,10 @@ function boardGame(t){const run=!!(t&&!t.over);$('bStop').style.display=run?'':'
  const s=run?Math.ceil(t.left/1000):0;$('bLeft').textContent=!t?'':t.over?'⏰ 끝!':'⏱ '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
  if(t&&t.over)$('bRank').innerHTML=(t.rank||[]).slice(0,10).map((p,i)=>`<li><span class="rn">${['🥇','🥈','🥉'][i]||i+1}</span><img src="${G.avatar(p.pi)}"><b>${esc(p.n)}</b><small>Lv.${p.lv+1} · ${p.w}승 ${p.l}패</small></li>`).join('')}
 {const boardApply0=boardApply;boardApply=function(r){boardApply0(r);boardGame(r.game)}}
+/* 입장 잠금 스위치 (처음엔 켜짐) */
+$('bLeft').insertAdjacentHTML('afterend','<label style="display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:800;cursor:pointer"><input type="checkbox" id="bLock" checked style="width:22px;height:22px;margin:0">🔒 시작했을 때만 입장</label>');
+$('bLock').onchange=async()=>{const want=$('bLock').checked;try{const r=await api({a:'adm',sub:'lock',pw:ST.pw,v:want?'1':'0'});if(!r.ok){$('bLock').checked=!want;alert(r.err||'바꾸지 못했어요')}else poll()}catch(e){$('bLock').checked=!want;setStat($('bSt'),'연결 실패, 다시 눌러 주세요','bad')}};
+{const boardApplyLk=boardApply;boardApply=function(r){boardApplyLk(r);$('bLock').parentNode.style.display=r.lock===undefined?'none':'inline-flex';if(r.lock!==undefined)$('bLock').checked=!!r.lock}}
 /* 자동 복귀: 이 브라우저에서 이미 연결해 둔 적이 있으면 바로 확인 */
 if(ST.gas&&ST.room)connect(true);
 };

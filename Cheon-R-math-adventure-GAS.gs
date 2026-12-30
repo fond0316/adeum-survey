@@ -36,6 +36,7 @@ function doGet(e) {
   var out;
   try { out = route(p); } catch (err) { out = { ok: false, err: String(err && err.message || err) }; }
   try { tmAdd_(p, out); } catch (err) { }
+  try { lkAdd_(p, out); } catch (err) { }
   var s = JSON.stringify(out), cb = p.callback;
   if (cb && /^[\w.$]+$/.test(cb))
     return ContentService.createTextOutput(cb + '(' + s + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
@@ -71,6 +72,7 @@ function route(p) {
       case 'cancel': out = cancel_(R, p, now); break;
       case 'ans': out = ans_(R, p, now, room); break;
       case 'leave': out = leave_(R, p); break;
+      case 'rename': out = rename_(R, p, now); break;
       case 'info': out = { ok: true, players: act_(R, now).map(function (x) { return { n: R.players[x].n, lv: R.players[x].lv, w: R.players[x].w, l: R.players[x].l }; }) }; break;
       default: return { ok: false, err: '알 수 없는 요청' };
     }
@@ -103,6 +105,39 @@ function tmAdd_(p, out) {
     tmPut_(room, t);
   }
   out.game = { g: t.g, over: 1, rank: t.rank };
+}
+
+/* ---------- 입장 잠금: ▶ 시작을 누른 동안만 놀 수 있어요 (칠판에서 끌 수 있어요) ---------- */
+function lkOn_(room) {
+  var c = CacheService.getScriptCache(), v = c.get('bearlk_' + room);
+  if (v === null) { v = PropertiesService.getScriptProperties().getProperty('bearlk_' + room) === '0' ? '0' : '1'; c.put('bearlk_' + room, v, 21600); }
+  return v === '1';
+}
+function lkSet_(room, v) {
+  v = String(v) === '0' ? '0' : '1';
+  PropertiesService.getScriptProperties().setProperty('bearlk_' + room, v);
+  CacheService.getScriptCache().put('bearlk_' + room, v, 21600);
+  return { ok: true, lock: v === '1' ? 1 : 0 };
+}
+function lkAdd_(p, out) {
+  if (!out || !out.ok || !(p.a === 'sync' || p.a === 'board')) return;
+  var room = String(p.room || '').replace(/[^0-9A-Za-z가-힣]/g, '').slice(0, 12), on = lkOn_(room), t = tmGet_(room);
+  if (p.a === 'board') out.lock = on ? 1 : 0;
+  if (on && !(t && t.end > Date.now())) out.closed = 1;
+}
+
+/* ---------- 게임 중 이름 바꾸기 ---------- */
+function rename_(R, p, now) {
+  var me = R.players[p.id];
+  if (!me) return { ok: false, err: '다시 입장해 주세요' };
+  var base = String(p.name || '').replace(/^[=+\-@\s]+/, '').slice(0, 6), name = base, c = 1, dup = true, k;
+  if (!base) return { ok: false, err: '이름을 적어 주세요' };
+  while (dup) {
+    dup = false;
+    for (k in R.players) if (k !== p.id && R.players[k].n === name && now - R.players[k].t < 60000) { dup = true; c++; name = base.slice(0, 5) + c; break; }
+  }
+  me.n = name;
+  return { ok: true, name: name };
 }
 
 /* ---------- 저장 ---------- */
@@ -198,16 +233,20 @@ function view_(R, d) {
   var a = R.players[d.a] || {}, b = R.players[d.b] || {};
   return { did: d.id, a: d.a, b: d.b, an: a.n || '', bn: b.n || '', seed: d.seed, round: d.round, sc: d.sc, st: d.st, last: d.last, winner: d.winner, ra: d.ra || {}, win: d.win || 2, cv: d.cv };
 }
+// 두 사람 중 한 명이 이미 다른 대결로 갔거나 나간 대결 (세 명이 엇갈려 신청하면 생겨요 → 남은 학생이 '생각 중'에서 멈춤)
+function orphan_(R, d) { var A = R.players[d.a], B = R.players[d.b]; return !A || !B || A.did !== d.id || B.did !== d.id; }
 // 시간이 지나 상태를 바꿔야 하는 대결인지 (신청 만료·연결 끊김·라운드 시간 초과)
 function dueDuel_(R, d, now) {
   if (d.st === 'wait') return now - d.t > INVITE_MS;
   if (d.st !== 'play') return false;
+  if (orphan_(R, d)) return true;
   var A = R.players[d.a], B = R.players[d.b];
   return !A || !B || now - A.t > 15000 || now - B.t > 15000 || late_(R, d, now);
 }
 function late_(R, d, now) { return now - (d.rt || d.t) > ((d.tm || 20) + 12) * 1000; }   // 제한시간 + 여유 12초 (해설 보는 시간·느린 인터넷)
 function checkDuel_(R, d, now, room) {
   if (d.st === 'wait' && now - d.t > INVITE_MS) d.st = 'cancel';
+  if (d.st === 'play' && orphan_(R, d)) { d.st = 'abort'; return; }
   if (d.st === 'play') {
     var A = R.players[d.a], B = R.players[d.b];
     if (!A || !B || now - A.t > 15000 || now - B.t > 15000) d.st = 'abort';
@@ -223,6 +262,7 @@ function challenge_(R, p, now) {
   if (me.did) return { ok: false, err: '이미 대결 중이에요' };
   var iv = R.inv[p.id];       // 서로 동시에 신청한 경우: 자동 수락
   if (iv && iv.from === p.to && now - iv.ts <= INVITE_MS) return accept_(R, p.id, iv, now);
+  if (iv && now - iv.ts <= INVITE_MS && R.duels[iv.did] && R.duels[iv.did].st === 'wait') return { ok: false, err: '먼저 받은 신청이 있어요' };
   if (to.did || now - to.t > ACTIVE_MS) return { ok: false, err: '상대는 지금 대결할 수 없어요' };
   var pv = R.inv[p.to];
   if (pv && now - pv.ts <= INVITE_MS && R.duels[pv.did] && R.duels[pv.did].st === 'wait') return { ok: false, err: '상대가 다른 신청을 받는 중이에요' };
@@ -236,6 +276,8 @@ function challenge_(R, p, now) {
 function accept_(R, meId, iv, now) {
   var d = R.duels[iv.did];
   if (!d) return { ok: false, err: '신청이 사라졌어요' };
+  var from = R.players[d.a];
+  if (d.st !== 'wait' || !from || from.did !== d.id) { delete R.inv[meId]; return { ok: false, err: '상대가 다른 대결을 시작했어요' }; }
   d.st = 'play'; d.t = now; d.rt = now; R.players[meId].did = d.id; delete R.inv[meId];
   return { ok: true, did: d.id };
 }
@@ -381,6 +423,7 @@ function adm_(R, p, now, room) {
   }
   if (sub === 'start') return tmStart_(R, room, now, p.min);
   if (sub === 'stop') return tmStop_(room, now);
+  if (sub === 'lock') return lkSet_(room, p.v);
   if (sub === 'clear') { var cv = R.cv, w = R.win; var n = fresh_(); n.cv = cv; n.win = w; n.tm = R.tm; n.n = R.n; n.dn = R.dn; for (var k in R) delete R[k]; for (var k2 in n) R[k2] = n[k2]; return { ok: true, cleared: 1 }; }
   return { ok: false, err: '알 수 없는 요청' };
 }
