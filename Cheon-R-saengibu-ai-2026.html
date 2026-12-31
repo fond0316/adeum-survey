@@ -25671,7 +25671,14 @@ function curRow(){
   if(!r){ r = ROWS[0]; SELN[CLS] = r.name; }
   return r;
 }
-function visible(){ return FILTER === "all" ? ROWS : ROWS.filter(function(r){ return r.st.c === FILTER; }); }
+function visible(){ return FILTER === "all" ? rowsL() : rowsL().filter(function(r){ return r.st.c === FILTER; }); }
+/* [합치기 전체 학급] (2027-01-01 · 아듬샘: "실제로 확인하는 건 전체 학급에서 볼 것 같거든") 반 고르는 칸의 '전체 학급'. 왼쪽 목록만 모든 반을 잇고(AROWS), CLS·ROWS는 지금 연 학생의 반 그대로라 저장·정리는 반을 골랐을 때와 똑같이 움직임 */
+var AK = "전체", ALL = false, ACLS = "", AROWS = null, SRC = null, _srcs = sources;
+try{ ALL = localStorage.getItem("adum_mg2_all") === "1"; }catch(e){}
+sources = function(subj){ return SRC ? (SRC[subj] = SRC[subj] || _srcs(subj)) : _srcs(subj); }; /* 모든 반을 읽는 동안 저장 자료는 한 번만 풀기 */
+function rowsL(){ return ALL && AROWS ? AROWS : ROWS; }
+function allRows(){ SRC = {}; try{ return mgClasses().reduce(function(o, c){ var L = c === CLS ? ROWS : buildRows(c); L.forEach(function(x){ x.cls = c; }); return o.concat(L); }, []); }finally{ SRC = null; } }
+function go(x){ if(ALL && x.cls) CLS = ACLS = x.cls; SELN[CLS] = x.name; }
 /* [합치기 성취도별 보기] (2027-01-01 · 아듬샘: "상이랑 최상 애들 것만 … 바뀐 애들은 위에 거 기준") 두 과목 등급 가운데 높은 쪽(r.top)으로 고름. 여러 개 같이 고를 수 있음 */
 var GO = ["최상", "상", "중", "하", "최하"], GF = [], _visAll = visible;
 function gOk(r){ return !GF.length || GF.indexOf(r.top) >= 0; }
@@ -25679,15 +25686,15 @@ visible = function(){ return _visAll().filter(gOk); };
 function gTag(r){ var a = r.g[0], b = r.g[1]; return '<span class="gt" data-g="' + r.top + '" title="공통수학1 ' + (a || "미정") + " · 공통수학2 " + (b || "미정") + '">' + (a && b && a !== b ? a + "→" + b : r.top) + "</span>"; }
 function gradeUi(root, r){
   var seg = root.querySelector(".list .seg3"); if(!seg) return;
-  var n = {}, on = ROWS.filter(gOk); ROWS.forEach(function(x){ n[x.top] = (n[x.top] || 0) + 1; });
+  var n = {}, on = rowsL().filter(gOk), V = visible(); rowsL().forEach(function(x){ n[x.top] = (n[x.top] || 0) + 1; });
   seg.insertAdjacentHTML("beforebegin", '<div class="gf" role="group" aria-label="성취도별 보기"><button data-a="g" data-v="" aria-pressed="' + !GF.length + '">전체</button>'
     + GO.concat("미정").filter(function(g){ return n[g] || g === "최상" || g === "상" || GF.indexOf(g) >= 0; }).map(function(g){ return '<button data-a="g" data-v="' + g + '" aria-pressed="' + (GF.indexOf(g) >= 0) + '">' + g + " " + (n[g] || 0) + "</button>"; }).join("") + "</div>");
   if(GF.length) [["all", "전체 "], ["over", "초과 "], ["low", "여유 "]].forEach(function(f){ var b = seg.querySelector('[data-v="' + f[0] + '"]'); if(b) b.textContent = f[1] + on.filter(function(x){ return f[0] === "all" || x.st.c === f[0]; }).length; });
-  root.querySelectorAll(".list .it").forEach(function(e){ var x = rowByName(e.getAttribute("data-n")), m = e.querySelector(".nm"); if(x && m) m.insertAdjacentHTML("afterend", gTag(x)); });
+  root.querySelectorAll(".list .it").forEach(function(e, i){ var x = V[i], m = e.querySelector(".nm"); if(x && m) m.insertAdjacentHTML("afterend", gTag(x)); });
   var w = root.querySelector(".det .who"); if(w) w.insertAdjacentHTML("afterend", '<span style="margin-bottom:5px">' + gTag(r) + "</span>");
 }
 /* 고른 성취도가 아닌 학생이 열려 있으면 보이는 첫 학생으로 (반을 바꿀 때도) */
-function gFirst(){ var r = curRow(), v = visible(); if(r && !gOk(r) && v.length) SELN[CLS] = v[0].name; }
+function gFirst(){ var r = curRow(), v = visible(); if(r && !gOk(r) && v.length) go(v[0]); }
 
 /* 명렬표를 보던 자리로 되돌리고, 고른 학생이 가려져 있으면 보일 만큼만 움직임 (이전·다음 학생 버튼) */
 var LKEEP = "";
@@ -25701,8 +25708,11 @@ function draw(){
   var root = $("mg2-root"); if(!root) return;
   var sel = $("mg-class");
   CLS = sel && sel.value || "";
+  if(CLS === AK) CLS = ACLS; else ALL = false;
   ROWS = CLS ? buildRows(CLS) : [];
-  var cnt = { over: 0, ok: 0, low: 0 }; ROWS.forEach(function(r){ cnt[r.st.c]++; });
+  AROWS = ALL ? allRows() : null;
+  if(AROWS && AROWS.length && !ROWS.length){ go(AROWS[0]); ROWS = AROWS.filter(function(x){ return x.cls === CLS; }); }
+  var cnt = { over: 0, ok: 0, low: 0 }; rowsL().forEach(function(r){ cnt[r.st.c]++; });
   var h = '<div class="mg2-notice"><span>여기서 고친 글은 <strong>작성 탭의 공통수학1·2 결과에 바로 저장</strong>돼요. 나이스 내려받기도 과목별로 고친 글이 나가요.</span>'
     + '<span class="mg2-count"><span style="color:var(--red)">초과<b class="num">' + cnt.over + '</b></span><span style="color:var(--green)">적정<b class="num">' + cnt.ok + '</b></span><span style="color:var(--amber)">여유<b class="num">' + cnt.low + '</b></span></span></div>';
   if(!ROWS.length){
@@ -25710,21 +25720,24 @@ function draw(){
     return;
   }
   gFirst();
+  if(ALL) ROWS = AROWS.filter(function(x){ return x.cls === CLS; });
+  srcInfo();
   var vis = visible(), r = curRow(), dup = ROWS.filter(function(x){ return hardIn(x.t[1]) && hardIn(x.t[2]); }).length;
   if(HALL) h += '<div class="mg2-notice"><span class="sbadge">고난도 겹침</span><strong>한 번에 정리하는 중… ' + HALL.i + " / " + HALL.n + '명</strong><button class="btn sm" data-a="hstop">' + (HALL.stop ? "이 학생까지만 하고 멈춰요" : "멈추기") + "</button></div>";
+  else if(ALL){ if(dup) h += '<div class="mg2-notice"><span>고난도 겹침을 한 번에 정리하는 단추는 위에서 반을 하나 고르면 나와요.</span></div>'; }
   else if(dup && !HBUSY) h += '<div class="mg2-notice"><span><span class="sbadge">고난도 겹침</span><strong>' + dup + '명 한 번에 정리</strong></span><button class="btn sm" data-a="hall" data-s="2">모두 공통수학1에만 남기기</button><button class="btn sm" data-a="hall" data-s="1">모두 공통수학2에만 남기기</button></div>';
-  h += '<div class="gB"><div class="list"><div class="lh"><div class="t">' + esc(CLS) + "반 · " + ROWS.length + '명</div><div class="seg3">'
-    + [["all", "전체 " + ROWS.length], ["over", "초과 " + cnt.over], ["low", "여유 " + cnt.low]].map(function(f){ return '<button data-a="f" data-v="' + f[0] + '" class="' + (FILTER === f[0] ? "on" : "") + '">' + f[1] + "</button>"; }).join("")
+  h += '<div class="gB"><div class="list"><div class="lh"><div class="t">' + (ALL ? "전체 학급" : esc(CLS) + "반") + " · " + rowsL().length + '명</div><div class="seg3">'
+    + [["all", "전체 " + rowsL().length], ["over", "초과 " + cnt.over], ["low", "여유 " + cnt.low]].map(function(f){ return '<button data-a="f" data-v="' + f[0] + '" class="' + (FILTER === f[0] ? "on" : "") + '">' + f[1] + "</button>"; }).join("")
     + "</div></div>";
   if(!vis.length) h += '<div class="lempty">해당하는 학생이 없어요.</div>';
   vis.forEach(function(x){
-    h += '<div class="it' + (x === r ? " sel" : "") + '" data-a="sel" data-n="' + esc(x.name) + '"><div class="r1"><span class="n num">' + x.num + '</span><span class="nm">' + esc(x.name) + '</span>' + (hardIn(x.t[1]) && hardIn(x.t[2]) ? '<span class="sbadge" style="margin:0">고난도 겹침</span>' : "") + '<span class="v num" style="color:' + (x.st.c === "over" ? "var(--red)" : "inherit") + '">' + fmt(x.tot) + "B</span></div>"
+    h += '<div class="it' + (x === r ? " sel" : "") + '" data-a="sel" data-n="' + esc(x.name) + (ALL ? '" data-c="' + esc(x.cls) : "") + '"><div class="r1"><span class="n num"' + (ALL ? ' style="width:auto;white-space:nowrap"' : "") + ">" + (ALL ? esc(x.cls) + "반 " : "") + x.num + '</span><span class="nm">' + esc(x.name) + '</span>' + (hardIn(x.t[1]) && hardIn(x.t[2]) ? '<span class="sbadge" style="margin:0">고난도 겹침</span>' : "") + '<span class="v num" style="color:' + (x.st.c === "over" ? "var(--red)" : "inherit") + '">' + fmt(x.tot) + "B</span></div>"
       + bar(x.b1, x.b2) + '<div class="r3"><span class="num">1: ' + x.b1 + "B · 2: " + x.b2 + 'B</span><span class="st ' + x.st.c + '">' + x.st.l + "</span></div></div>";
   });
   h += "</div>";
   var m = { 1: model(1, r), 2: model(2, r) }, selfB = 0, selfN = 0;
   [1, 2].forEach(function(n){ m[n].items.forEach(function(x){ if(!x.off && isSelf(x.t)){ selfB += nb(x.t); selfN++; } }); });
-  h += '<div class="det"><div class="top"><div class="who"><span>' + r.num + "번</span>" + esc(r.name) + '</div><span class="st ' + r.st.c + '" style="margin-bottom:5px">' + r.st.l + "</span>"
+  h += '<div class="det"><div class="top"><div class="who"><span>' + (ALL ? esc(CLS) + "반 " : "") + r.num + "번</span>" + esc(r.name) + '</div><span class="st ' + r.st.c + '" style="margin-bottom:5px">' + r.st.l + "</span>"
     + '<div class="big"><div class="v num' + (r.st.c === "over" ? " over" : "") + '">' + fmt(r.tot) + "<small>/ " + fmt(mgGoal()) + "B</small></div></div></div>"
     + bar(r.b1, r.b2)
     + '<div class="legend"><span class="key">공통수학1 ' + r.b1 + 'B</span><span class="key k2">공통수학2 ' + r.b2 + 'B</span><span style="margin-left:auto" class="saved">작성 탭에 저장됨 · 1 → ' + keyLabel(r.k[1]) + " · 2 → " + keyLabel(r.k[2]) + "</span></div>"
@@ -25754,7 +25767,7 @@ function draw(){
   });
   h += "</div></div></div>";
   var st = root.scrollTop;
-  var lk = CLS + "|" + FILTER, l0 = root.querySelector(".list"), lt = l0 && LKEEP === lk ? l0.scrollTop : 0; /* [명렬표 자리 유지] (2027-01-01 · 아듬샘: "누를 때마다 1번으로 돌아감") 반·필터가 그대로면 보던 자리에 둠 */
+  var lk = (ALL ? AK : CLS) + "|" + FILTER, l0 = root.querySelector(".list"), lt = l0 && LKEEP === lk ? l0.scrollTop : 0; /* [명렬표 자리 유지] (2027-01-01 · 아듬샘: "누를 때마다 1번으로 돌아감") 반·필터가 그대로면 보던 자리에 둠 */
   root.innerHTML = h;
   root.scrollTop = st;
   gradeUi(root, r);
@@ -25868,12 +25881,13 @@ function onClick(e){
   var t = e.target.closest ? e.target.closest("[data-a]") : null; if(!t || !$("mg2-root").contains(t)) return;
   var a = t.getAttribute("data-a"), r = curRow();
   if(a === "f"){ FILTER = t.getAttribute("data-v"); draw(); return; }
+  if(a === "sel" && ALL) CLS = ACLS = t.getAttribute("data-c");
   if(a === "sel"){ SELN[CLS] = t.getAttribute("data-n"); draw(); return; }
   if(a === "g"){ var g = t.getAttribute("data-v"), gi = GF.indexOf(g); if(!g) GF = []; else if(gi >= 0) GF.splice(gi, 1); else GF.push(g); LKEEP = ""; draw(); return; }
   if(a === "prev" || a === "next"){
-    var vis = visible(); if(vis.indexOf(r) < 0) vis = ROWS;
+    var vis = visible(); if(vis.indexOf(r) < 0) vis = rowsL();
     var i = vis.indexOf(r), L = vis.length; if(!L) return;
-    SELN[CLS] = vis[(i + (a === "next" ? 1 : L - 1)) % L].name; draw(); return;
+    go(vis[(i + (a === "next" ? 1 : L - 1)) % L]); draw(); return;
   }
   if(a === "hall"){ hardAll(+t.getAttribute("data-s")); return; }
   if(a === "hstop"){ if(HALL){ HALL.stop = true; draw(); } return; }
@@ -25900,10 +25914,10 @@ function onClick(e){
 function onDown(e){
   var t = e.target.closest && e.target.closest("[data-a]"), ta = document.activeElement, root = $("mg2-root"); if(!t || e.button || !ta || ta.tagName !== "TEXTAREA" || !root.contains(ta)) return;
   var a = t.getAttribute("data-a"), q = { sel: "data-n", prev: "", next: "", f: "data-v", g: "data-v" }[a]; if(q === undefined) return;
-  var v = q && t.getAttribute(q);
+  var v = q && t.getAttribute(q), vc = t.getAttribute("data-c");
   document.addEventListener("mouseup", function(u){
     if(t.isConnected || !root.contains(u.target)) return; /* 새로 그려지지 않았으면 원래 클릭이 그대로 먹음 */
-    setTimeout(function(){ Array.prototype.some.call(root.querySelectorAll('[data-a="' + a + '"]'), function(b){ if(q && b.getAttribute(q) !== v) return false; b.click(); return true; }); }, 0);
+    setTimeout(function(){ Array.prototype.some.call(root.querySelectorAll('[data-a="' + a + '"]'), function(b){ if(q && (b.getAttribute(q) !== v || b.getAttribute("data-c") !== vc)) return false; b.click(); return true; }); }, 0);
   }, { once: true, capture: true });
 }
 /* [합치기 ↑↓ 키] (2027-01-01 · 아듬샘: "키보드로 내려가게도 하고싶다") 보이는 학생끼리 앞뒤로. 글을 고치는 칸·반 고르는 칸·다른 창이 떠 있을 때는 그대로 둠 */
@@ -25916,7 +25930,7 @@ function onKey(e){
   e.preventDefault();
   var vis = visible(), i = vis.indexOf(curRow()), n = e.key === "ArrowDown" ? i + 1 : i < 0 ? vis.length - 1 : i - 1;
   if(n < 0 || n >= vis.length) return;
-  SELN[CLS] = vis[n].name; draw();
+  go(vis[n]); draw();
 }
 function onInput(e){
   var ta = e.target; if(!ta || ta.tagName !== "TEXTAREA") return;
@@ -25938,7 +25952,7 @@ function onChange(e){
 }
 function copyAll(n){
   var lines = [];
-  ROWS.forEach(function(r){ var t = clean(r.t[n]); if(t) lines.push(CLS + "\t" + r.num + "\t" + r.name + "\t" + t); });
+  rowsL().forEach(function(r){ var t = clean(r.t[n]); if(t) lines.push((r.cls || CLS) + "\t" + r.num + "\t" + r.name + "\t" + t); });
   if(!lines.length){ alert("복사할 학생이 없어요."); return; }
   mgCopyText(lines.join("\n"), "✅ " + SUBJ[n] + " " + lines.length + "명을 반/번호/이름/세특 순서로 복사했어요.");
 }
@@ -25961,7 +25975,7 @@ function init(){
   var c2 = document.createElement("button"); c2.id = "mg2-cp2"; c2.className = "mg2-tbbtn"; c2.textContent = "공통수학2 전체 복사"; c2.onclick = function(){ copyAll(2); };
   right.appendChild(c1); right.appendChild(c2);
   var sw = document.createElement("button"); sw.id = "mg2-switch"; sw.type = "button";
-  sw.onclick = function(){ OLD = !OLD; try{ localStorage.setItem(VKEY, OLD ? "1" : "0"); }catch(e){} applyMode(); if(OLD) _mg2OrigRender(); else draw(); };
+  sw.onclick = function(){ OLD = !OLD; try{ localStorage.setItem(VKEY, OLD ? "1" : "0"); }catch(e){} applyMode(); window.mgRender(); };
   info.parentNode.insertBefore(sw, info.nextSibling);
   var root = document.createElement("div"); root.id = "mg2-root";
   mv.appendChild(root);
@@ -25975,8 +25989,15 @@ function init(){
 }
 
 var _mg2OrigRender = window.mgRender;
+function srcInfo(){ var f = $("mg-source-info"), L = rowsL(), n = [1, 2].map(function(k){ return L.filter(function(x){ return clean(x.t[k]); }).length; }); if(!f) return; f.textContent = "공통수학1 " + n[0] + "명 · 공통수학2 " + n[1] + "명 불러옴"; f.style.background = n[0] && n[1] ? "#f0fdf4" : "#fffbeb"; f.style.color = n[0] && n[1] ? "#16a34a" : "#b45309"; } /* 이 화면이 실제로 읽은 글 수 */
 window.mgRender = function(){
+  /* '전체 학급'은 새 화면에만: 옛 화면 코드가 읽는 동안에는 빼 두고, 지금 연 반으로 바꿔 둠 */
+  var sel = $("mg-class"), op = sel && sel.querySelector('option[value="' + AK + '"]');
+  if(op){ ALL = sel.value === AK; try{ localStorage.setItem("adum_mg2_all", ALL ? "1" : "0"); }catch(e){} op.remove(); }
+  if(sel && ALL && (op || !OLD)){ sel.value = ACLS; if(!sel.value) sel.selectedIndex = 0; }
+  if(sel) ACLS = sel.value;
   var res = _mg2OrigRender.apply(this, arguments);
+  if(sel && !OLD && sel.options.length > 1){ sel.insertBefore(new Option("전체 학급", AK), sel.firstChild); sel.value = ALL ? AK : ACLS; }
   try{ if(init() && !OLD) draw(); }catch(e){ try{ console.error("[합치기 새 화면]", e); }catch(_){} }
   return res;
 };
@@ -32131,7 +32152,7 @@ try{if(window._daminInited)all();}catch(e){}
    - 글자에 색만 입히므로(CSS Highlight) 글·복사·저장에는 아무것도 섞이지 않음 ══ */
 (function(){
 "use strict";
-var LS="saengiboo_sync_prev_v1",PK=/피크리|pickle/i,KEY=/^(saengiboo_v5_data_|damin_v2_students|club_v1_data)/,S=null,open="",last="";
+var LS="saengiboo_sync_prev_v1",PK=/피크리|pickle/i,KEY=/^(saengiboo_v5_data_|damin_v2_students|club_v1_data)/,S=null,OP="saengiboo_sync_prev_open_v1",open=localStorage.getItem(OP)==="1",last=""; /* open = 고치기 전 글 보기: 모든 학생 함께 켜고 끔 */
 function $(id){return document.getElementById(id);}
 function E(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
 function norm(x){return String(x==null?"":x).replace(/\*\*/g,"").replace(/\s+/g," ").trim();}
@@ -32195,7 +32216,7 @@ var HL=!!(window.CSS&&CSS.highlights&&window.Highlight),st=document.createElemen
 st.textContent=(HL?"::highlight(pk-edit){background-color:#FDE68A;color:#1f2937;}":"")
   +".pkd{margin-top:8px;padding:9px 12px;border:1px solid #5EEAD4;border-radius:8px;background:#F0FDFA;font-size:12px;line-height:1.6;color:#115E59;word-break:keep-all;overflow-wrap:anywhere;}.pkd b{font-weight:700}.pkd mark{background:#FDE68A;color:#1f2937;padding:0 3px;border-radius:3px}"
   +".pkd button{min-height:32px;padding:0 10px;margin-left:6px;border:1px solid #5EEAD4;border-radius:7px;background:#fff;color:#0F766E;font:inherit;font-weight:700;cursor:pointer}.pkd .o{margin-top:7px;padding:9px 11px;border-radius:7px;background:#fff;color:#374151;line-height:1.8;white-space:pre-wrap}.pkd del{background:#FEE2E2;color:#991B1B}"
-  +".pkd.drop{border-style:dashed;cursor:pointer}.pkd.drop.on{background:#CCFBF1}";
+  +"#result-area:has(+.pkd),#d-result-area:has(+.pkd),#c-result-area:has(+.pkd){flex:1 0 auto!important}div:has(>.pkd){flex:1 0 auto!important}div:has(>div>.pkd){overflow-y:auto}.pkd{flex:none}.pkd.drop{border-style:dashed;cursor:pointer}.pkd.drop.on{background:#CCFBF1}";
 document.head.appendChild(st);
 function ranges(el,now,R){ /* 화면 글(별표 없음)에서의 자리로 바꿔 칠함 */
   var w=document.createTreeWalker(el,4),N=[],n,len=0;while(n=w.nextNode()){N.push({n:n,s:len});len+=n.data.length;}
@@ -32210,14 +32231,14 @@ function tick(){
   if(HL){var R=[];if(on&&!whole)u.a.forEach(function(id){var el=$(id);if(el&&el.getClientRects().length)R=R.concat(ranges(el,plain,D.now));});if(R.length)CSS.highlights.set("pk-edit",new Highlight(...R));else CSS.highlights.delete("pk-edit");}
   Object.keys(UI).forEach(function(k){var x=$("pkd-"+k);if(x&&(k!==app||!(on||ask)))x.remove();});
   if(!area||!(on||ask)){last="";return;}
-  var box=$("pkd-"+app),sig=c.id+"|"+hh(c.t)+"|"+on+"|"+(open===c.id)+"|"+(p?p.at:"");
+  var box=$("pkd-"+app),sig=c.id+"|"+hh(c.t)+"|"+on+"|"+open+"|"+(p?p.at:"");
   if(box&&last===sig)return;last=sig;
   if(!box){box=document.createElement("div");box.id="pkd-"+app;area.parentNode.insertBefore(box,area.nextSibling);}
   if(on){
     box.className="pkd";box.onclick=box.ondragover=box.ondragleave=box.ondrop=null;var lost=D.old.length-D.now.length;
     box.innerHTML=(whole?"<b>피크리가 글을 거의 새로 썼어요.</b> 형광펜 대신 고치기 전 글을 보여 드려요.":D.now.length?"<b><mark>형광펜</mark> = 피크리가 고친 곳 "+D.now.length+"군데</b>"+(lost>0?" · 지우기만 한 곳도 있어요":""):"<b>피크리가 "+D.old.length+"군데를 지우기만 했어요</b>")
-      +'<button type="button" aria-expanded="'+(open===c.id)+'">'+(open===c.id?"접기":"고치기 전 글 보기")+"</button>"+(open===c.id?'<div class="o">'+old(p.f.replace(/\*\*/g,""),whole?[]:D.old)+"</div>":"");
-    box.querySelector("button").onclick=function(e){e.stopPropagation();open=open===c.id?"":c.id;tick();};
+      +'<button type="button" aria-expanded="'+open+'" title="모든 학생에게 한 번에 켜지고 꺼져요">'+(open?"모두 접기":"고치기 전 글 모두 보기")+"</button>"+(open?'<div class="o">'+old(p.f.replace(/\*\*/g,""),whole?[]:D.old)+"</div>":"");
+    box.querySelector("button").onclick=function(e){e.stopPropagation();open=!open;try{localStorage.setItem(OP,open?"1":"0");}catch(x){}tick();};
   }else{
     box.className="pkd drop";box.innerHTML="<b>피크리가 고친 곳을 보려면</b> 고치기 전 백업 파일을 여기에 끌어다 놓거나 눌러서 골라 주세요.<br>다운로드 폴더의 ‘생기부AI_동기화전_자동백업_날짜.json’이에요. 한 번 넣으면 모든 학생에게 칠해져요. 자료는 바뀌지 않아요.";
     box.onclick=function(){var i=document.createElement("input");i.type="file";i.accept=".json,application/json";i.multiple=true;i.onchange=function(){files(i.files);};i.click();};
