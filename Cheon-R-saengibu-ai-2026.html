@@ -10119,7 +10119,7 @@ async function dDoRevise(instruction){
     if(data.error)throw new Error(data.error.message);
     trackApiCost(data.usage, getModel());
     var _nt=scFix(postProcess(data.choices[0].message.content||""));
-    if(window._dGate)_nt=window._dGate.fix(_nt,dActiveTab,"").t; /* [담임 마지막 문지기] */
+    if(window._dGate)_nt=window._dGate.fix(_nt,dActiveTab,"",true).t; /* [담임 마지막 문지기] */
     if(_rvOk(_rv,_nt)){dResult=_nt;dRenderResultPopup();} /* 교과처럼 ✓ 저장을 눌러야 저장 (2026-12-25) */
   }catch(e){alert("수정 오류: "+e.message);}
   if(!_rvEnd(_rv))return;
@@ -30610,7 +30610,7 @@ function stat(i){
   var L=[],mg=false;C.as(i,"",function(){mg=C.merged();L=cards();});var on=L.filter(function(o){return o.on;}),q=C.info(i);
   return {n:kinds(on),o:Math.max(0,q.chk-on.length),chk:q.chk,mg:mg,star:q.star,typed:q.typed};
 }
-window._dActLow=function(L){if(!C.V())return [];return P.once(function(){return L.filter(function(i){var s=stat(i);return !s.mg&&s.n<NEED;});});}; /* 생성 전 확인창에서 씀 */
+window._dActLow=function(L){if(!C.V())return [];return P.once(function(){return L.filter(function(i){if(C.locked(i))return false;var s=stat(i);return !s.mg&&s.n<NEED;});});}; /* 생성 전 확인창에서 씀 */
 /* ── 왼쪽 열 ── */
 function mount(){
   var L=$("d-stu-list"),W=$("d-bulk-wrap");if(!L||!W||!$("d-bulk-all"))return false;
@@ -30626,11 +30626,13 @@ function cell(el,i,v){
   var s=stat(i),d=document.createElement("div"),c=el.querySelector(".d-bulk-cnt"),t,g="",k;d.className="ckn";
   if(!String((dStudents[i]||{}).name||"").trim()){el.appendChild(d);return false;}
   if(c){c.textContent=[s.star?"⭐"+s.star:"",s.typed?"✎":""].filter(Boolean).join(" ");c.title=(s.star?"학생이 ⭐한 활동 "+s.star+"개 ":"")+(s.typed?"· 직접 쓴 내용 있음":"");if(!c.textContent)c.remove();}
+  if(C.locked(i)){d.title="확정한 글이라 건너뛰어요";d.innerHTML='<b class="c9">확정</b>';el.appendChild(d);return false;}
   if(s.mg){t="정리본";k="c2";}
   else if(!v){t=s.chk?"✓"+s.chk:"없음";k=s.chk?"c2":"c9";}
   else{t=s.n?"✓"+s.n:"없음";k=s.n>=NEED?"c2":!ran[tabKey()]?"c9":s.n?"c1":"c0";g=s.n<NEED?(NEED-s.n)+"개 더":"";}
   d.title=v&&!s.mg?"체크한 활동 "+s.n+"가지"+(s.o?" · 누가기록·설문 등 다른 자료 "+s.o+"개도 글에 들어가요":""):"글에 넣을 자료";
   d.innerHTML='<b class="'+k+'">'+t+"</b>"+(g?"<small>"+g+"</small>":s.o&&v&&!s.mg?"<small>외 "+s.o+"</small>":"");
+  d.style.cursor="pointer";d.title+=" · 누르면 이 학생 활동 카드로 가요";d.addEventListener("click",function(){setTimeout(function(){["d-ac-section","d-cs-section"].some(function(n){var x=$(n);if(!x||!x.offsetParent)return false;x.scrollIntoView({block:"start"});return true;});},80);});
   el.appendChild(d);return v&&!s.mg&&s.n<NEED;
 }
 function draw(){
@@ -30689,21 +30691,22 @@ function put(c,j){return String.fromCharCode(c.charCodeAt(0)-jong(c)+j);}
 /* ── ① 오타·띄어쓰기 ── */
 var TYPO=[[/깨달고/g,"깨닫고"],[/깨달는/g,"깨닫는"],[/깨달지/g,"깨닫지"],[/깨닳/g,"깨달"],[/됬/g,"됐"],[/몇일/g,"며칠"],[/금새/g,"금세"],[/역활/g,"역할"],[/일일히/g,"일일이"],[/틈틈히/g,"틈틈이"],[/꼼꼼이/g,"꼼꼼히"],[/깨끗히/g,"깨끗이"],[/곰곰히/g,"곰곰이"],
   [/솔직이/g,"솔직히"],[/꾸준이/g,"꾸준히"],[/들어남/g,"드러남"],[/들어냄/g,"드러냄"],[/할려(고|는)/g,"하려$1"],[/오랫만/g,"오랜만"],[/궁굼/g,"궁금"],[/짜집기/g,"짜깁기"],[/있슴/g,"있음"],[/없슴/g,"없음"],[/했슴/g,"했음"],
-  [/이였/g,"이었"],[/재미았/g,"재미있"],[/문제푸/g,"문제 푸"],[/활도([을를])/g,"활동을"],[/(판별|방정|부등) 식(?=[을이은의과에으,.\s])/g,"$1식"],[/(?<![가-힣])문지(?=[를가의])/g,"문제"],
+  [/([장원님생것점적명번름])이였/g,"$1이었"],[/재미았/g,"재미있"],[/문제푸/g,"문제 푸"],[/활도([을를])/g,"활동을"],[/(판별|방정|부등) 식(?=[을이은의과에으,.\s])/g,"$1식"],[/(?<![가-힣])문지(?=[를가의])/g,"문제"],
   [/됨고 (?=밝|이야기|말|언급)/g,"되었다고 "],[/함고 (?=밝|이야기|말|언급)/g,"하였다고 "],[/함에\s*(?=[,.])/g,"함"],[/뿐만아니라/g,"뿐만 아니라"],[/기위(해|한|하)/g,"기 위$1"],[/(할|될|볼)때(?=[\s,마])/g,"$1 때"]];
 function typo(t){
   TYPO.forEach(function(p){t=t.replace(p[0],p[1]);});
-  return t.replace(/([가-힣])수\s*(있|없)/g,function(m,a,b){return jong(a)===8&&!/[실필별술]/.test(a)?a+" 수 "+b:m;}).replace(/([가-힣*])\s+([,.])/g,"$1$2").replace(/ {2,}/g," ");
+  return t.replace(/([가-힣])수\s*(있|없)/g,function(m,a,b){return "할될볼알쓸갈줄풀을룰눌낼킬질칠릴일올길날힐늘살열들".indexOf(a)>=0?a+" 수 "+b:m;}).replace(/([가-힣*])\s+([,.])/g,"$1$2").replace(/ {2,}/g," ");
 }
 /* ── ② 과거형 → 현재형. 모양이 헷갈리는 말(들었·…)은 그대로 두고 알려만 줌 ── */
-var U={배:1,키:1,세:1,채:1,비:1,치:1,태:1,피:1,깨:1,외:1,싸:1,재:1,지:1,띄:1},IR={깨달:"깨닫",물:"묻",걸:"걷"};
+/* 확실한 말만 바꿈: 놀랐·자랐·걸었·실었·들었·나았·그었처럼 헷갈리는 말은 그대로 두고 점검 표시에 맡김 (2026-12-31 회귀 검사) */
+var U={배:1,키:1,세:1,채:1,비:1,치:1,태:1,피:1,깨:1,외:1,싸:1,재:1,지:1,띄:1,새:1,메:1,끼:1},IR={깨달:"깨닫",물:"묻"},RR={따:"따르",올:"오르",몰:"모르",골:"고르",달:"다르",빨:"빠르",발:"바르"};
 /* w: 받침 ㅆ으로 끝나는 낱말 앞부분 → {a:'-음/-ㅁ' 꼴, b:'-(으)며' 꼴, c:'-고' 앞 꼴} */
 function stem(w){
   var s=w.slice(-1),p=w.slice(0,-1),q=p.slice(-1),v;
   function vow(x){var z=x.slice(-1);return {a:x.slice(0,-1)+put(z,16),b:x,c:x};}
-  if(s==="했")return vow(p+"하");if(s==="됐")return vow(p+"되");if(s==="였")return q==="하"||q==="이"?vow(p):null;
+  if(s==="했")return vow(p+"하");if(s==="됐")return vow(p+"되");if(s==="였")return !q?null:q==="하"?vow(p):{a:p+"임",b:p+"이",c:p+"이"};
   if(s==="었"||s==="았"){
-    if(!q||jong(q)<0)return null;
+    if(!q||jong(q)<0||/[걸실그나부저]$/.test(p))return null;
     if(q==="지"&&s==="었")return {a:p+"음",b:p+"으",c:p.slice(0,-1)+"짓"};
     if(q==="이")return p.length>1?vow(p):null;
     if(q==="있"||q==="없"||q==="같"||jong(q)>0){
@@ -30713,13 +30716,16 @@ function stem(w){
     }
     return vow(p);
   }
-  if(s==="웠")return U[q]?vow(p+"우"):q&&jong(q)===0?{a:p+"움",b:p+"우",c:p.slice(0,-1)+put(q,17)}:null;
+  if(s==="웠")return U[q]?vow(p+"우"):/[려거로러까다벼리마쉬]$/.test(p)?{a:p+"움",b:p+"우",c:p.slice(0,-1)+put(q,17)}:null;
   if(s==="왔")return q==="도"?{a:p+"움",b:p+"우",c:p.slice(0,-1)+"돕"}:vow(p+"오");
-  if(s==="랐")return q&&jong(q)===8?vow(p.slice(0,-1)+put(q,0)+"르"):vow(p+"르");
-  v={갔:"가",텼:"티",폈:"피",섰:"서",켰:"키",꼈:"끼",렸:"리",졌:"지",쳤:"치",봤:"보",줬:"주",냈:"내",썼:"쓰",컸:"크",겼:"기",녔:"니",폈:"피",뤘:"루",눴:"누",꿨:"꾸",혔:"히",났:"나",뗐:"떼",췄:"추",혀:"혀"}[s];
+  if(s==="랐")return RR[q]?vow(p.slice(0,-1)+RR[q]):null;
+  if(s==="켰"&&!q)return null;
+  v={갔:"가",텼:"티",뒀:"두",섰:"서",켰:"키",꼈:"끼",렸:"리",졌:"지",쳤:"치",봤:"보",줬:"주",냈:"내",썼:"쓰",컸:"크",겼:"기",녔:"니",뤘:"루",눴:"누",꿨:"꾸",혔:"히",났:"나",뗐:"떼",췄:"추",혀:"혀"}[s];
   return v?vow(p+v):null;
 }
-function past(t){
+/* 학생 소감을 전하는 문장(~밝힘·이야기함) 안의 과거형은 그대로 */
+function past(t){return String(t).split(/(?<=\.)(?=\s)/).map(function(x){return /(밝힘|이야기함|말함|언급함|전함)\*{0,2}\.\s*$/.test(x)?x:past1(x);}).join("");}
+function past1(t){
   return t.replace(/([가-힣]*[가-힣])(음(?=\*{0,2}\.)|다(?=\*{0,2}\.)|으며(?=[\s,*])|고(?=[\s,*])|으나(?=[\s,*])|지만(?=[\s,*]))/g,function(m,w,e){
     if(jong(w.slice(-1))!==20||/[있겠]$/.test(w))return m;
     var r=stem(w);if(!r)return m;
@@ -30728,7 +30734,7 @@ function past(t){
 }
 /* ── ③ 조각문: 이름씨로 끊긴 끝을 이어 줌 ── */
 function frag(x){
-  var m=/^(.*?)([가-힣]+)(\*{0,2})\.$/.exec(x);if(!m)return x;var w=m[2],h=m[1]+w+m[3];
+  var m=/^(.*?)([가-힣]+)(\*{0,2})\.$/.exec(x);if(!m||/돋보이|(대한|위한|관한|통한)\s*\**$/.test(m[1]))return x;var w=m[2],h=m[1]+w+m[3];
   if(jong(w.slice(-1))===16&&!/(사람|마음|처음|다음|요즘|게임|모임|책임)$/.test(w))return x;
   if(/(모습|태도|자세|면모|점|장면)$/.test(w)&&/[는은한인된던]\s*\**$/.test(m[1]))return h+(/(모습|점)$/.test(w)?"이":/장면$/.test(w)?"이":"가")+" 돋보임.";
   if(/(참여|수행|노력|발표|실천|정리|제안|탐구|조사|작성|완성|기여|협력|소통|배려|준비|설명|공유|진행|도전)$/.test(w))return h+"함.";
@@ -30746,9 +30752,11 @@ function isName(w){return /^[가-힣]{3}$/.test(w)&&SUR.indexOf(w[0])>=0&&!NOT.t
 function names(t){
   var N=[],m;function add(w){if(N.indexOf(w)<0)N.push(w);}t=String(t||"");
   KNOWN.forEach(function(k){if(new RegExp("(?<![가-힣A-Za-z])"+k+J).test(t))add(k);});
-  [new RegExp("(?<![가-힣])([가-힣]{3}) (?:"+ROLE+")(?![가-힣]*(?:촌|단))","g"),new RegExp("(?:"+ROLE+") ([가-힣]{3})"+J,"g"),
-   /(?<![가-힣])([가-힣]{3})(?:을|를|처럼|이라는|라는)\s*(?:가장\s*|평소\s*)?(?:존경|본받|닮|롤모델|롤 모델|동경)/g,/(?:롤모델|롤 모델|존경하는|좋아하는|본받고 싶은)(?:\s*(?:인물|사람|위인))?(?:인|로|은|으로)?\s+([가-힣]{3})(?=(?:은|는|이|가|을|를|의|처럼|와|과|에게)(?![가-힣]))/g
-  ].forEach(function(re){while((m=re.exec(t))){if(isName(m[1]))add(m[1]);re.lastIndex=m.index+1;}});
+  return N;
+}
+/* 목록에 없는 이름은 짐작이라 바꾸지 않고 알려만 줌 */
+function guess(t){
+  var N=[],m;[new RegExp("(?<![가-힣])([가-힣]{3}) (?:선수|가수|배우|감독|아나운서|유튜버)(?=[은는이가을를의와과처,. ])","g"),/(?<![가-힣])([가-힣]{3})(?:을|를|처럼)\s*(?:존경|본받|롤 ?모델|동경)/g].forEach(function(re){while((m=re.exec(t)))if(isName(m[1])&&!/[식관함장원사심성력감]$/.test(m[1])&&N.indexOf(m[1])<0)N.push(m[1]);});
   return N;
 }
 var JO={은:"은",는:"은",이:"이",가:"이",을:"을",를:"을",와:"과",과:"과",로:"로",으로:"로",이나:"이나",라는:"이라는",이라는:"이라는"};
@@ -30763,26 +30771,27 @@ function person(x,N){
 /* ── ⑤ 학교 이름 ── */
 var UNI="서울|연세|고려|성균관|한양|중앙|경희|이화여|서강|홍익|건국|동국|부산|경북|전남|전북|충남|충북|강원|인하|아주|숙명여|국민|세종|단국|카이스트|포항공";
 function school(x){
-  return x.replace(/(?<![가-힣])(?:우리 학교|본교|학교) (축제|행사|체육대회|운동회)/g,"$1").replace(/(?<![가-힣])(?!일반|특성화|과학고|외국어|자율형|마이스터|영재|여자|남자|공업|상업|예술|체육|인근|지역|졸업)[가-힣]{2,8}(?:고등학교|중학교|초등학교)(?=[가-힣]{0,3}(?:\s|\.|,))/g,"교내")
+  return x.replace(/(?<![가-힣])(?:우리 학교|본교|학교) (축제|행사|체육대회|운동회)/g,"$1").replace(/(?<![가-힣])(?!일반|특성화|과학|외국어|자율|마이스터|영재|여자|남자|공업|상업|예술|체육|인근|지역|졸업|혁신|대안|사립|공립|국립|국제|통합|시골|도시|농촌|해외|기숙|온라인|방송통신)[가-힣]{2,8}(?:고등학교|중학교|초등학교)(?=[가-힣]{0,3}(?:\s|\.|,))/g,"교내")
     .replace(/교내(?:를|을) /g,"학교를 ").replace(new RegExp("(?<![가-힣])(?:"+UNI+")(?:대학교|대)(?=(?:를|의|에서|에|와|는|가|로|도)?(?:\\s|,|\\.))","g"),"대학교");
 }
 /* ── ⑥ 날짜 ── */
 var DAY="(?:(?:19|20)\\d\\d년\\s*)?\\d{1,2}월\\s*\\d{1,2}일(?:\\s*\\([월화수목금토일]\\))?",NUM="(?:19|20)\\d\\d\\s?[.\\-/]\\s?\\d{1,2}\\s?[.\\-/]\\s?\\d{1,2}\\.?";
-function date(x){
+function date(t){return split(t).map(function(x){return /만세|전쟁|항쟁|추모|혁명|참사|기념|광복|독립/.test(x)?x:date1(x);}).join(" ");} /* 역사 날짜는 그대로 */
+function date1(x){
   var keep=[];x=x.replace(/\([^)]*\d[^)]*[-~∼–][^)]*\)/g,function(m){keep.push(m);return "\u0001"+(keep.length-1)+"\u0002";});
-  x=x.replace(new RegExp("(?:"+DAY+"|"+NUM+")(?:부터|에서|\\s*[~∼-])\\s*(?:"+DAY+"|"+NUM+"|\\d{1,2}일)(?:까지)?\\s*(?:동안|간)?\\s*","g"),"").replace(new RegExp("\\((?:"+DAY+"|"+NUM+")\\)","g"),"").replace(new RegExp("(?:"+DAY+"|"+NUM+")(?:에는|에|부터|까지|의|,)?\\s*","g"),"");
+  x=x.replace(new RegExp("(?:"+DAY+"|"+NUM+")(?:부터|에서|\\s*[~∼-])\\s*(?:"+DAY+"|"+NUM+"|\\d{1,2}일)(?:까지)?(?:의)?\\s*(?:동안|간)?\\s*","g"),"").replace(new RegExp("\\((?:"+DAY+"|"+NUM+")\\)","g"),"").replace(new RegExp("(?:"+DAY+"|"+NUM+")(?:에는|에|부터|까지|의|,)?\\s*","g"),"");
   return x.replace(/\u0001(\d+)\u0002/g,function(m,i){return keep[i];});
 }
 var BAN=/K[\s-]?MOOC|케이무크|(?:자격증|자격시험)(?:을|를|에|\s)?[^.]*(?:취득|합격|응시|획득)/i;
 /* 글 하나를 고침. log = 무엇을 했는지, cut = 문장을 뺐는지 */
-function fix(text,tab,src){
+function fix(text,tab,src,keep){
   var R={t:text,log:[],cut:false};if(window._dGateOff||!text)return R;
   try{
     var N=names(text);names(src).forEach(function(n){if(N.indexOf(n)<0)N.push(n);});
     function step(l,f){var v=f(R.t);if(v!==R.t){R.log.push(l);R.t=v;}}
     step("오타·띄어쓰기",typo);step("과거형",past);step("인물 이름",function(t){return split(t).map(function(x){return person(x,N);}).join(" ");});
     step("학교 이름",school);step("날짜",date);
-    var a=split(R.t),b=a.filter(function(x){return !BAN.test(x);});if(b.length<a.length&&b.length>1){R.t=b.join(" ");R.cut=true;R.log.push("K-MOOC·자격증 문장 뺌");}
+    var a=split(R.t),b=a.filter(function(x){return keep||!BAN.test(x)||/사례|제도|조사|탐구/.test(x);});if(b.length<a.length&&b.length>1){R.t=b.join(" ");R.cut=true;R.log.push("K-MOOC·자격증 문장 뺌");}
     step("조각문",function(t){return split(t).map(frag).join(" ");});
     R.t=R.t.replace(/ {2,}/g," ").trim();
     if(R.log.length)console.log("[담임 문지기] "+tab+" · "+R.log.join(", "));
@@ -30850,8 +30859,9 @@ function rep(tab){
 window._dRep=rep;
 window._dRepBox=function(){
   try{
-    var R=rep(dActiveTab);if(!R.length)return "";var E=function(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});};
-    return '<details style="flex-shrink:0;border:1px solid #fde68a;background:#fffbeb;border-radius:9px;padding:0 12px;font-size:12px;line-height:1.6;color:#374151;word-break:keep-all;"><summary style="min-height:40px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:#92400e;">⚠ 반에서 겹친 말 '+R.length+"개 보기</summary>"
+    var R=rep(dActiveTab),W=[];dStudents.slice(0,dCount).forEach(function(s,i){guess(String((s&&s.results&&s.results[dActiveTab])||"").replace(/\*\*/g,"")).forEach(function(n){W.push({i:i,n:n});});});if(!R.length&&!W.length)return "";var E=function(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});};
+    return '<details style="flex-shrink:0;border:1px solid #fde68a;background:#fffbeb;border-radius:9px;padding:0 12px;font-size:12px;line-height:1.6;color:#374151;word-break:keep-all;"><summary style="min-height:40px;display:flex;align-items:center;cursor:pointer;font-weight:700;color:#92400e;">⚠ '+[R.length?"반에서 겹친 말 "+R.length+"개":"",W.length?"이름 확인 "+W.length+"건":""].filter(Boolean).join(" · ")+" 보기</summary>"
+      +W.slice(0,12).map(function(w){return '<div style="padding:7px 0;border-top:1px solid #fde68a;">'+(w.i+1)+"번 "+E(dStudents[w.i].name||"")+" 글의 <b>"+E(w.n)+"</b> — 실제 인물 이름이면 '존경하는 인물'로 바꿔 주세요</div>";}).join("")
       +R.slice(0,12).map(function(r){return '<div style="padding:7px 0;border-top:1px solid #fde68a;">'+E(r.t)+'<div style="font-size:11px;color:#6b7280;">'+(r.g?"같은 등급 문구 · ":"")+E(r.who.map(function(i){return (i+1)+"번 "+(dStudents[i].name||"");}).join(", "))+(r.g?" — 등급 칸의 🎲로 바꾼 뒤 다시 만들어 주세요":"")+"</div></div>";}).join("")+"</details>";
   }catch(e){return "";}
 };
