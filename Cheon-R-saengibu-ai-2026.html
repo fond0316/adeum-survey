@@ -25662,6 +25662,14 @@ function curRow(){
 }
 function visible(){ return FILTER === "all" ? ROWS : ROWS.filter(function(r){ return r.st.c === FILTER; }); }
 
+/* 명렬표를 보던 자리로 되돌리고, 고른 학생이 가려져 있으면 보일 만큼만 움직임 (이전·다음 학생 버튼) */
+var LKEEP = "";
+function keepList(l, top){
+  if(!l) return; l.scrollTop = top;
+  var it = l.querySelector(".it.sel"), hd = l.querySelector(".lh"); if(!it) return;
+  var L = l.getBoundingClientRect(), R = it.getBoundingClientRect(), up = L.top + (hd ? hd.offsetHeight : 0);
+  if(R.top < up) l.scrollTop -= up - R.top; else if(R.bottom > L.bottom) l.scrollTop += R.bottom - L.bottom;
+}
 function draw(){
   var root = $("mg2-root"); if(!root) return;
   var sel = $("mg-class");
@@ -25718,8 +25726,10 @@ function draw(){
   });
   h += "</div></div></div>";
   var st = root.scrollTop;
+  var lk = CLS + "|" + FILTER, l0 = root.querySelector(".list"), lt = l0 && LKEEP === lk ? l0.scrollTop : 0; /* [명렬표 자리 유지] (2027-01-01 · 아듬샘: "누를 때마다 1번으로 돌아감") 반·필터가 그대로면 보던 자리에 둠 */
   root.innerHTML = h;
   root.scrollTop = st;
+  keepList(root.querySelector(".list"), lt); LKEEP = lk;
 }
 
 /* ── [고난도 발표 겹침 정리] (2026-12-29 · 아듬샘: "둘다 들어있으면 하나만남기고 한쪽은 빼고 다른활동을 넣어야") ──
@@ -31704,6 +31714,173 @@ window._dXl={open:open,_read:read,_match:match};
 /* 불러오기 창에도 버튼 */
 var sv=document.getElementById("ac-saved-info");
 if(sv&&!document.getElementById("px-open")){var b=document.createElement("button");b.type="button";b.id="px-open";b.textContent="교사자료 엑셀 올리기 (액티비티체크에도 같이 저장)";b.onclick=open;sv.parentNode.insertBefore(b,sv);b.style.marginBottom="10px";}
+})();
+</script>
+<style id="d-pc-style">
+/* [담임 희망진로 엑셀 넣기] (2027-01-01) — 창 모양은 '교사자료 엑셀 올리기'(#px)와 같음 */
+#d-pc-drop{display:block;width:100%;min-height:44px;margin-top:8px;padding:8px 10px;border:1.5px dashed #c4b5fd;border-radius:9px;background:#f5f3ff;color:#6d28d9;font-size:calc(12.5px * var(--gbf,1));font-weight:700;font-family:inherit;line-height:1.5;cursor:pointer;word-break:keep-all;}
+.pc-on #d-pc-drop{border-style:solid;border-color:#6d28d9;background:#ede9fe;}#d-pc-drop:focus-visible{outline:3px solid #c4b5fd;outline-offset:1px;}
+#px .pr{display:grid;grid-template-columns:44px 104px minmax(0,1fr) minmax(0,1.2fr);gap:4px 10px;align-items:center;padding:6px 0;border-top:1px solid #f3f4f6;}#px .pr label.k{min-height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;}#px .pr label.k input{width:20px;height:20px;accent-color:#6d28d9;}#px .pr b{color:#111;}#px .pr.h{border:0;font-size:12px;font-weight:700;color:#6b7280;padding:0;}#px .pr .w{grid-column:3/-1;font-size:12px;}#px .pr.off input[type=text]{opacity:.5;}
+@media(max-width:640px){#px .pr{grid-template-columns:44px minmax(0,1fr);}#px .pr>*{grid-column:2;}#px .pr>.k,#px .pr>.nm{grid-row:1;}#px .pr>.k{grid-column:1;}#px .pr.h{display:none;}}
+</style>
+<script>
+/* ══ [담임 희망진로 엑셀 넣기] (추가 모듈, 2027-01-01 · 아듬샘: "희망 진로 쪽에 엑셀 드래그로 넣을 수 있게")
+   - 희망진로 칸에 엑셀(학번·이름·진로)을 끌어다 놓으면 학생별로 미리 보여 주고, [넣기]를 누르면 자율·진로·행발 희망진로 칸과 기본정보에 같이 넣음
+   - 진로가 빈 학생·다른 반·번호와 이름이 안 맞는 줄은 건드리지 않음. 엑셀은 이 브라우저 안에서만 읽음
+   - 엑셀로 넣은 값(info.careerFin)은 액티비티체크를 다시 불러와도 바뀌지 않음 ══ */
+(function(){
+"use strict";
+var X=null,from=null,TABS=["자율","진로","행발"],late={};
+function $(q){return document.querySelector(q);}
+function st(v){return v==null?"":String(v).replace(/\s+/g," ").trim();}
+function nz(t){return st(t).replace(/[\s·.\-,'"()\[\]]/g,"");}
+function E(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function cls(){var m=/(\d)\D+(\d{1,2})/.exec(dClassName||"");return m?m[1]+m[2].padStart(2,"0"):"";}
+function sid(v){var t=st(v).replace(/\.0$/,"");if(/^[1-3]\d{4}$/.test(t))return t;var m=t.match(/^(\d)\D+(\d{1,2})\D+(\d{1,2})\D*$/);return m?m[1]+m[2].padStart(2,"0")+m[3].padStart(2,"0"):"";}
+function busy(){return dLoading||(window._dBulk&&window._dBulk.running());}
+function fin(s){var f=s&&s.info;return f&&f.careerFin&&f.careerFin===st(f.career)?f.careerFin:"";}
+/* ── 진로 열 고르기: '진로분야(생기부기재용)'·'희망진로'는 맞고, '책 선정이유 + 진로와 연결된 내용' 같은 설명 열은 아님 ── */
+function score(h){
+  h=h.replace(/\s/g,"");if(!h||/이유|사유|동기|내용|활동|독서|도서|소감|느낀|계획|시각|일시/.test(h))return 0;
+  var s=0;if(/진로|장래희망|희망(직업|분야|학과|전공)/.test(h))s=2;if(s&&/기재|최종/.test(h))s+=2;if(s&&/희망|분야/.test(h))s+=1;return s;
+}
+function sheet(R,o){
+  R=R.map(function(r){return (r||[]).map(st);});var W=R.reduce(function(m,r){return Math.max(m,r.length);},0),hr=-1,i,k;
+  for(i=0;i<Math.min(20,R.length)&&hr<0;i++)if(R[i].some(function(c){return /^(학번|번호|이름|성명|학생명|학생이름)$/.test(c.replace(/\s/g,""));}))hr=i;
+  var H=(hr<0?[]:R[hr]).map(function(c){return c.replace(/\s/g,"");}),B=R.slice(hr+1),find=function(re){return H.findIndex(function(c){return re.test(c);});};
+  var names={};dStudents.slice(0,dCount).forEach(function(s,i){var n=nz(s&&s.name);if(n)(names[n]=names[n]||[]).push(i);});
+  var sc=find(/학번/),nc=find(/^(이름|성명|학생명|학생이름)$/),gc=find(/^학년$/),bc=find(/^반$/),mc=find(/^번호$/),b=0;
+  if(sc<0)for(k=0;k<W;k++){var v=B.filter(function(r){return sid(r[k]);}).length;if(v&&v>=B.filter(function(r){return r[k];}).length*.6){sc=k;break;}}
+  if(nc<0)for(k=0;k<W;k++){var q=B.filter(function(r){return names[nz(r[k])];}).length;if(q>b){b=q;nc=k;}}
+  if(nc<0)nc=find(/이름|성명|^학생$/);if(sc<0&&nc<0)return;
+  var used=[sc,nc,gc,bc,mc],C=[];for(k=0;k<W;k++)if(used.indexOf(k)<0&&B.some(function(r){return r[k];}))C.push({k:k,h:(hr<0?"":R[hr][k])||"",s:score(H[k]||"")});
+  C.sort(function(p,q){return q.s-p.s||p.k-q.k;});if(!C.length||(!C[0].s&&C.length>1))return; /* 진로 열을 못 알아보면 추측하지 않음 (글 열이 하나뿐이면 그 열) */
+  var c=C[0],my=cls();o.ok=1;o.h=c.h||"제목 없는 칸";if(nc<0)o.noName=1;
+  B.forEach(function(r){
+    var nm=nc>=0?nz(r[nc]):"",id=sc>=0?sid(r[sc]):"",val=r[c.k]||"",show=nc>=0?r[nc]:"",i=-1;
+    if(!id&&gc>=0&&bc>=0&&mc>=0)id=sid(r[gc]+"-"+r[bc]+"-"+r[mc]);if(!id&&!nm)return;
+    if(my&&(id?id.slice(0,3)!==my:(bc>=0&&/\d/.test(r[bc])&&Number(r[bc].replace(/^.*?(\d+)\D*$/,"$1"))!==Number(my.slice(1)))||(gc>=0&&/\d/.test(r[gc])&&r[gc].replace(/\D/g,"")!==my[0]))){o.other++;return;}
+    if(id||(mc>=0&&/\d/.test(r[mc]))){var no=id?Number(id.slice(3)):Number(r[mc].replace(/\D/g,""));i=no-1;var s=dStudents[i];if(!s||!s.name||i>=dCount||(nm&&nz(s.name)!==nm)){if(val)o.bad.push(no+"번 "+show);return;}}
+    else{var L=names[nm];if(!L||L.length>1){if(val)o.bad.push(show+(L?" (같은 이름 2명)":""));return;}i=L[0];o.byName=1;}
+    if(!val){if(!o.v[i])o.none[i]=dStudents[i].name;return;}
+    if(o.v[i]&&o.v[i]!==val)o.two.push(dStudents[i].name);o.v[i]=val;delete o.none[i];
+  });
+}
+async function read(fs){
+  var o={v:{},none:{},bad:[],two:[],other:0,h:"",err:[],byName:0,files:[]};
+  for(var a=0;a<fs.length;a++){var f=fs[a];o.ok=0;
+    if(!/\.(xlsx|xlsm|xls|csv)$/i.test(f.name)){o.err.push(f.name+": 엑셀 파일(.xlsx, .xls, .csv)만 읽을 수 있어요.");continue;}
+    try{if(typeof XLSX==="undefined")throw new Error("엑셀 읽는 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.");
+      var buf=await f.arrayBuffer(),wb;if(/\.csv$/i.test(f.name)){var t=new TextDecoder("utf-8").decode(buf);if(t.indexOf("\ufffd")>=0)t=new TextDecoder("euc-kr").decode(buf);wb=XLSX.read(t,{type:"string"});}else wb=XLSX.read(buf,{type:"array"});
+      wb.SheetNames.forEach(function(n){sheet(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:false,defval:""}),o);});
+      if(o.ok)o.files.push(f.name);else o.err.push(f.name+": 진로 칸을 찾지 못했어요. 첫 줄에 학번, 이름, 희망진로 제목이 있는지 확인해 주세요.");
+    }catch(e){o.err.push(f.name+": "+(/password|encrypt/i.test(e.message)?"비밀번호가 걸린 엑셀이에요. 비밀번호를 풀고 다시 저장한 뒤 넣어 주세요.":"읽지 못했어요. "+e.message));}
+  }
+  return o;
+}
+/* ── 지금 값: 기본정보 + 자율·진로·행발 칸에 쓴 값 ── */
+function own(s,t){var o=s.inp&&s.inp[t];return o&&(!o.n||o.n===st(s.name))?o:null;}
+function nows(s){var a=[];[st(s.info&&s.info.career)].concat(TABS.map(function(t){return st((own(s,t)||{}).ca);})).forEach(function(v){if(v&&a.indexOf(v)<0)a.push(v);});return a;}
+function full(s,v){return st(s.info&&s.info.career)===v&&TABS.every(function(t){return st((own(s,t)||{}).ca)===v;});}
+function long(v){return v.length>30||/(다|요|음|함|됨)[.!]?$/.test(v)&&v.length>12;}
+function build(o){
+  var L=Object.keys(o.v).map(function(i){i=Number(i);var s=dStudents[i];return {i:i,n:s.name,v:o.v[i],now:nows(s),same:full(s,o.v[i]),on:true};});
+  L.forEach(function(r){r.lg=long(r.v);});X.o=o;X.same=L.filter(function(r){return r.same;});X.L=L.filter(function(r){return !r.same;}).sort(function(a,b){return b.lg-a.lg||a.i-b.i;});
+}
+function apply(){
+  if(!X||!X.L||X.done)return;if(busy()){X.msg="글을 만드는 중이에요. 끝난 뒤에 넣어 주세요.";X.er=1;draw();return;}
+  var n=0,miss=[];
+  X.L.forEach(function(r){
+    var v=st(r.v);if(!r.on||!v)return;var s=dStudents[r.i];if(!s||s.name!==r.n){miss.push(r.n);return;} /* 창을 연 사이 명렬표가 바뀜 */
+    var f=s.info=s.info||{},nm=st(s.name),old=st(f.career);if(old&&old!==v)f.careerPrev=old;f.career=v;f.careerFin=v;
+    s.inp=s.inp||{};
+    TABS.forEach(function(t){
+      var o=s.inp[t],k=t+"|"+nm;
+      if(o&&o.n&&o.n!==nm){(s.inpOld=s.inpOld||{})[t+"|"+o.n]=o;o=null;} /* 그 번호의 앞 학생 입력은 따로 보관 (직접 입력할 때와 같음) */
+      if(!o)o=(s.inpOld&&s.inpOld[k])||{};if(s.inpOld)delete s.inpOld[k];
+      mark(r.i+"|"+k,o.ca,v);o.ca=v;o.n=nm;s.inp[t]=o;
+    });
+    n++;
+  });
+  try{dSaveStudents();}catch(e){X.er=1;X.msg="저장하지 못했어요. "+e.message;draw();return;}
+  var sv="";try{sv=localStorage.getItem(getDaminDataKey())||"";}catch(e){}
+  if(n&&sv.indexOf('"careerFin"')<0){X.er=1;X.msg="이 브라우저의 저장 공간이 모자라서 저장하지 못했어요. 설정의 '저장 공간'을 정리한 뒤 다시 [넣기]를 눌러 주세요.";draw();return;}
+  try{fix();dRenderStuList();dRenderInputCol();if(dActiveSubTab==="기본정보")dRenderInfoTab();}catch(e){}
+  X.done=1;X.er=0;X.msg=n+"명 희망진로를 넣었어요. 자율·진로·행발 세 곳에 모두 들어갔어요."+(miss.length?"\n그 사이 명렬표가 바뀌어서 넣지 않았어요: "+miss.join(", "):"");draw();
+}
+/* 일괄 모드가 따로 기억하던 옛 값이 다시 나오지 않게 함. 넣은 뒤 직접 고치면 그 글이 우선 */
+function lk(){var s=dStudents[dSelStu];return dSelStu+"|"+dActiveTab+"|"+st(s&&s.name);}
+function fix(){var p=late[lk()],s=dStudents[dSelStu];if(p&&s&&s.info&&s.info.careerFin===p.v&&p.old.indexOf(st(dCareer))>=0)dCareer=p.v;}
+function mark(k,old,v){var p=late[k]=late[k]||{old:[]};p.old.push(st(old));p.v=v;}
+var _r=window.dResetForm;window.dResetForm=function(){var r=_r.apply(this,arguments);try{fix();}catch(e){}return r;};
+/* 엑셀로 넣은 학생은 진로 값이 하나: 희망진로 칸이나 기본정보 어디서 고쳐도 네 곳이 같이 바뀜 (AI에 두 값이 같이 가지 않게) */
+function one(i,v,skip){
+  var s=dStudents[i],f=s&&s.info;if(!f||f.careerFin==null)return false;v=st(v);f.career=v;f.careerFin=v;
+  TABS.forEach(function(t){if(t===skip)return;var o=own(s,t);if(!o)return;mark(i+"|"+t+"|"+st(s.name),o.ca,v);if(v)o.ca=v;else delete o.ca;});return true;
+}
+document.addEventListener("input",function(e){if(!e.target||e.target.id!=="d-career-input")return;delete late[lk()];if(one(dSelStu,e.target.value,dActiveTab))dRenderAcCareerHint();},true);
+var _s=window.dSaveInfo;window.dSaveInfo=function(k,v){
+  if(k==="career"&&one(dSelStu,v)){dCareer=st(v);var c=document.getElementById("d-career-input");if(c)c.value=dCareer;v=st(v);}
+  return _s.call(this,k,v);
+};
+/* 액티비티체크를 다시 불러와도 엑셀로 넣은 최종 값은 그대로 */
+var _a=window.acApplyCareers;window.acApplyCareers=function(d){
+  try{var c=Object.assign({},(d&&d.careers)||{}),z=0;dStudents.forEach(function(s,i){if(fin(s)){var k=csKey(i+1,s.name);if(c[k]){delete c[k];z++;}}});if(z)d=Object.assign({},d,{careers:c});}catch(e){}
+  return _a.call(this,d);
+};
+var _h=window.dRenderAcCareerHint;window.dRenderAcCareerHint=function(){
+  var r=_h.apply(this,arguments);try{seat();var el=document.getElementById("d-career-ac-hint"),v=fin(dStudents[dSelStu]);if(!v)return r;var ac=acCareerOf(dSelStu);
+    el.innerHTML='<div style="color:#6b5fa0;">엑셀로 넣은 최종 진로: <b>'+E(v)+"</b></div>"+(ac&&ac!==v?'<div style="color:#6b7280;">액티비티체크에 학생이 쓴 진로는 “'+E(ac)+"”예요. 글에는 최종 진로를 써요.</div>":"");el.style.display="block";}catch(e){}
+  return r;
+};
+/* ── 창 ── */
+function cnt(){return X.L.filter(function(r){return r.on&&st(r.v);}).length;}
+function draw(){
+  var m=$("#px");if(!m||!X)return;var o=X.o,h="";
+  if(o&&!X.done){
+    o.err.forEach(function(t){h+='<div class="ms er">'+E(t)+"</div>";});
+    if(o.files.length)h+='<div class="cd"><h3>'+E(o.files.join(", "))+'</h3><div class="s">‘'+E(o.h)+"’ 칸을 읽었어요.</div>"+(o.byName?'<p class="y">학번이 없는 줄은 이름만 보고 맞췄어요. 다른 반에 같은 이름이 있는지 확인해 주세요.</p>':"")
+      +(o.noName?'<p class="x">엑셀에서 이름 칸을 찾지 못해서 번호로만 맞췄어요. 우리 반 올해 명단이 맞는지 꼭 확인해 주세요.</p>':"")
+      +(X.L.length?'<div style="margin-top:10px"><div class="pr h"><span></span><span>학생</span><span>지금 값</span><span>넣을 진로 (고칠 수 있어요)</span></div>'+X.L.map(function(r,k){return '<div class="pr'+(r.on?"":" off")+'"><label class="k"><input type="checkbox" data-k="'+k+'" aria-label="'+E(r.n)+' 넣기"'+(r.on?" checked":"")+'></label><b class="nm">'+(r.i+1)+"번 "+E(r.n)+'</b><span class="m">'+(E(r.now.join(" / "))||"비어 있음")+'</span><input type="text" data-v="'+k+'" aria-label="'+E(r.n)+' 진로" value="'+E(r.v)+'">'+(r.lg?'<span class="w y">문장으로 길게 썼어요. 진로만 남기고 줄여 주세요.</span>':"")+"</div>";}).join("")+"</div>":"")
+      +'<ul class="st">'+(X.same.length?'<li><span class="m">이미 같은 값이 들어 있는 학생 '+X.same.length+"명</span></li>":"")
+      +(Object.keys(o.none).length?'<li><span class="y">진로가 비어 있어서 그대로 두는 학생 '+Object.keys(o.none).length+"명</span> "+E(Object.keys(o.none).map(function(i){return o.none[i];}).join(", "))+"</li>":"")
+      +(o.two.length?'<li><span class="y">엑셀에 두 번 나와서 아래쪽 값을 쓴 학생</span> '+E(o.two.join(", "))+"</li>":"")
+      +(o.bad.length?'<li><span class="x">번호와 이름이 명렬표와 달라서 뺐어요</span> '+E(o.bad.join(", "))+"</li>":"")
+      +(o.other?'<li><span class="m">다른 반 학생 '+o.other+"명은 읽지 않았어요.</span></li>":"")+"</ul></div>";
+  }
+  m.innerHTML='<div class="bx" role="dialog" aria-modal="true" aria-label="희망진로 엑셀 넣기"><div class="tp"><h2>희망진로 엑셀 넣기</h2><p>확인하고 [넣기]를 누르면 자율·진로·행발 희망진로 칸에 한 번에 들어가요.</p></div><div class="bd">'
+    +(X.msg?'<div class="ms'+(X.er?" er":"")+'" role="status" style="margin-top:0">'+E(X.msg)+"</div>":"")+h+'</div><div class="ft"><button type="button" class="b2" data-a="x">'+(X.done?"닫기":"취소")+"</button>"+(X.done||!X.L||!X.L.length?"":'<button type="button" class="b1" data-a="ok"></button>')+"</div></div>";
+  btn();var f=m.querySelector('[data-a="ok"]')||m.querySelector('[data-a="x"]');f.focus({preventScroll:true});
+}
+function btn(){var b=$('#px [data-a="ok"]');if(!b)return;var n=cnt();b.textContent=n?n+"명 넣기":"넣을 학생이 없어요";b.disabled=!n;}
+function shut(){var m=$("#px");if(m)m.remove();X=null;document.removeEventListener("keydown",key,true);if(from&&from.isConnected)from.focus({preventScroll:true});from=null;}
+function key(e){var m=$("#px");if(!m||!X)return;if(e.key==="Escape"){e.stopPropagation();shut();}
+  else if(e.key==="Tab"){var f=Array.prototype.filter.call(m.querySelectorAll("button,input"),function(x){return !x.disabled;}),a=document.activeElement;if(!m.contains(a)||(e.shiftKey&&a===f[0])){e.preventDefault();f[e.shiftKey?f.length-1:0].focus();}else if(!e.shiftKey&&a===f[f.length-1]){e.preventDefault();f[0].focus();}}}
+async function take(fs){
+  fs=Array.prototype.slice.call(fs||[]);if(!fs.length||$("#px"))return;
+  if(busy()){alert("글을 만드는 중이에요. 끝난 뒤에 넣어 주세요.");return;}
+  if(!dStudents.slice(0,dCount).some(function(s){return s&&st(s.name);})){alert("담임 화면에서 학생 이름을 먼저 넣어 주세요.");return;}
+  from=$("#d-pc-drop");var me=X={msg:"엑셀을 읽는 중이에요…"},m=document.createElement("div");m.id="px";
+  m.addEventListener("click",function(e){var b=e.target.closest("[data-a]");if(!b||b.disabled)return;if(b.getAttribute("data-a")==="ok")apply();else shut();});
+  m.addEventListener("input",function(e){var k=e.target.getAttribute("data-v");if(k!=null){X.L[k].v=e.target.value;btn();}});
+  m.addEventListener("change",function(e){var k=e.target.getAttribute("data-k");if(k!=null){X.L[k].on=e.target.checked;e.target.closest(".pr").classList.toggle("off",!e.target.checked);btn();}});
+  ["dragover","drop"].forEach(function(n){m.addEventListener(n,function(e){e.preventDefault();e.stopPropagation();});});
+  document.body.appendChild(m);document.addEventListener("keydown",key,true);draw();
+  var o=await read(fs);if(X!==me)return;X.msg="";build(o);draw();
+}
+/* ── 희망진로 칸: 칸 전체가 끌어다 놓는 자리, 누르면 파일 고르기 ── */
+function seat(){
+  var i=document.getElementById("d-career-input"),c=i&&i.parentNode;if(!c||document.getElementById("d-pc-drop"))return;
+  var b=document.createElement("button"),f=document.createElement("input");b.type="button";b.id="d-pc-drop";b.textContent="반 전체 희망진로 엑셀을 여기로 끌어다 놓기 (눌러서 고르기)";
+  f.type="file";f.multiple=true;f.accept=".xlsx,.xlsm,.xls,.csv";f.id="d-pc-file";f.style.display="none";
+  b.onclick=function(){f.click();};f.onchange=function(){var l=Array.prototype.slice.call(f.files);f.value="";take(l);};
+  c.insertBefore(b,document.getElementById("d-career-ac-hint"));c.appendChild(f);
+  function isF(e){return e.dataTransfer&&Array.prototype.indexOf.call(e.dataTransfer.types||[],"Files")>=0;}
+  ["dragenter","dragover"].forEach(function(n){c.addEventListener(n,function(e){if(!isF(e))return;e.preventDefault();e.stopPropagation();c.classList.add("pc-on");});});
+  c.addEventListener("dragleave",function(e){if(!c.contains(e.relatedTarget))c.classList.remove("pc-on");});
+  c.addEventListener("drop",function(e){c.classList.remove("pc-on");if(!isF(e))return;e.preventDefault();e.stopPropagation();take(e.dataTransfer.files);});
+}
+try{seat();if(window._daminInited)dRenderAcCareerHint();}catch(e){}
 })();
 </script>
 </body>
