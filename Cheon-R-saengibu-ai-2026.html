@@ -27234,6 +27234,7 @@ function ask(){
       +'<label style="display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer;"><input type="radio" name="d-bulk-have" value="0" checked style="accent-color:#f59e0b;"> 건너뛰기 (지금 글 그대로)</label>'
       +'<label style="display:flex;align-items:center;gap:7px;min-height:32px;cursor:pointer;"><input type="radio" name="d-bulk-have" value="1" style="accent-color:#f59e0b;"> 다시 만들기 (지금 글은 생성 이력에 남아요)</label></div>':"")
     +line("⚠ 체크한 자료가 없는 학생",g.none,"— 건너뛰어요")
+    +line("활동이 2가지가 안 되는 학생",window._dActLow?window._dActLow(g.go.concat(g.have)):[],"— 그대로 만들어요. '자료 자동 체크'로 채울 수 있어요")
     +line("🔒 확정된 학생",g.fin,"— 건너뛰어요")
     +line("전출·작성 제외",g.out,"— 건너뛰어요")
     +'</div><div style="display:flex;gap:8px;padding:12px 20px 18px;border-top:1px solid #f3f4f6;"><button type="button" data-a="x" style="'+btn+'border:1px solid #e5e7eb;background:#fff;color:#6b7280;">취소</button><button type="button" data-a="go" style="'+btn+'flex:2;border:none;background:#f59e0b;color:#fff;"></button></div></div>';
@@ -30479,6 +30480,7 @@ function mount(){
   }
   $("d-bulk-auto").style.display=s.style.display;
 }
+window._dPick={score:score,body:body,once:once,mark:mark,redraw:redraw,warn:warn,esc:esc}; /* [담임 자료 자동 체크: ⭐ 먼저, 모두 2가지 이상]에서 씀 */
 mount();["dRenderStuList","dSwitchTab"].forEach(function(n){var o=window[n];if(typeof o==="function")window[n]=function(){var r=o.apply(this,arguments);try{mount();}catch(e){}return r;};});
 })();
 </script>
@@ -30489,6 +30491,168 @@ mount();["dRenderStuList","dSwitchTab"].forEach(function(n){var o=window[n];if(t
 var _t=window.acEntryText;if(typeof _t!=="function")return;
 window.acEntryText=function(){return _t.apply(this,arguments).replace(/(^|\n)보고서: done$/,"$1보고서: 작성함").replace(/(^|\n)보고서: todo$/,"$1보고서: 아직 안 씀");};
 try{if(window._daminInited)dRenderAcSection();}catch(e){}
+})();
+</script>
+<script>
+/* ══ [담임 자료 자동 체크: ⭐ 먼저, 모두 2가지 이상] (추가 모듈, 2026-12-31 · 아듬샘: "별이 하나인 애들은 … 랜덤으로 하나 더 체크 … 반영할 게 두 가지 이상 되게")
+   - 버튼 하나: ⭐ 활동을 먼저 체크하고, 서로 다른 활동이 2가지가 안 되면 길고 구체적인 글로 채움 (비슷하게 좋은 글끼리는 랜덤, AI 안 씀)
+   - 세는 것: 활동 자체점검·학급자율활동. 같은 활동의 소감·부서 문구·회차는 1가지로 봄. 누가기록·설문은 원래대로 글에 들어가지만 2가지에는 안 셈
+   - ⭐와 직접 한 체크는 '다른 걸로'·'되돌리기'로 지워지지 않음. 확정한 학생·정리본('이 글로 사용') 학생은 안 건드림
+   - 화면: 왼쪽 흰 칸 = 글 만들 학생(네모), 오른쪽 보라 칸 = 넣을 자료 수. 옛 버튼(전체선택·해제·⭐ 전원·🎲)은 숨기고 여기로 합침 ══ */
+(function(){
+"use strict";
+var C=window._dChk,P=window._dPick;if(!C||!P)return;
+var NEED=2,esc=P.esc;
+function $(id){return document.getElementById(id);}
+function ttl(n){return String(n||"").replace(/^✨\s*/,"").replace(/\s*\(💬 학생 소감\)\s*$/,"").replace(/\s*\(\d+회차\)\s*$/,"").replace(/^[^·]{1,6} · /,"").replace(/\s+/g,"");}
+function len(o){return o.b.replace(/\s/g,"").length;}
+function id(o){return o.kind+o.key;}
+/* 지금 학생의 카드 전부 (점수 0도 포함) + 체크 여부 */
+function cards(){
+  var a=acItemsForCurrent().map(function(x){return {kind:"ac",x:x,on:C.ck(acChecked,x.key)};});
+  if(!C.merged())csItemsForCurrent().forEach(function(x){a.push({kind:"cs",x:x,on:C.ck(csChecked,x.key)});});
+  return a.map(function(o){return {kind:o.kind,key:o.x.key,t:C.bare(o.x.name),k:ttl(o.x.name),b:P.body(o.x.text),s:P.score(o.x),star:!!o.x.star,on:o.on};});
+}
+function kinds(L){var u={};L.forEach(function(o){if(o.s>0)u[o.k]=1;});return Object.keys(u).length;}
+/* 이미 있는 것(have)과 활동도 내용도 겹치지 않는 후보 */
+function rest(L,have){
+  var g=have.map(function(o){return acBigrams(o.b);});
+  return L.filter(function(o){return o.s>0&&len(o)>=10&&!have.some(function(h){return id(h)===id(o)||(h.s>0&&h.k===o.k);})&&!g.some(function(h){return acSim(h,acBigrams(o.b))>=.45;});}).sort(function(p,q){return q.s-p.s;});
+}
+/* 모자란 만큼 고르기: 40자 이상을 먼저, 없으면 짧은 글. skip = '다른 걸로'에서 방금 것은 뒤로 미룸 */
+function fill(L,have,skip){
+  var add=[],H=have.slice();
+  while(kinds(H)<NEED){
+    var R=rest(L,H),N=skip?R.filter(function(o){return skip.indexOf(id(o))<0;}):R;if(N.length)R=N;
+    var G=R.filter(function(o){return len(o)>=40;});if(G.length)R=G;if(!R.length)break;
+    R=R.filter(function(o){return o.s>=R[0].s*.75;});var p=R[Math.floor(Math.random()*R.length)];add.push(p);H.push(p);
+  }
+  return add;
+}
+var run=null,ran={},from=null;
+function tabKey(){return dClassName+"|"+dActiveTab;}
+function same(){return run&&run.tab===dActiveTab&&run.cls===dClassName;}
+function go(mode,T){
+  run={mode:mode,T:T,tab:dActiveTab,cls:dClassName,R:[],low:[],ok:0,lock:0,mg:0};
+  P.once(function(){T.forEach(function(i){
+    if(C.locked(i)){run.lock++;return;}
+    var L=[],mg=false;C.as(i,"",function(){mg=C.merged();L=cards();});
+    if(mg){run.mg++;return;}
+    var keep=L.filter(function(o){return o.on;}),star=mode==="none"?[]:L.filter(function(o){return o.star&&!o.on;}),has=L.some(function(o){return o.star;});
+    var H=keep.concat(star),add=mode==="star"||(mode==="none"&&has)?[]:fill(L,H),n=kinds(H.concat(add));
+    if(star.length)P.mark(i,star,true);if(add.length)P.mark(i,add,true);
+    var r={i:i,n:C.name(i),L:L,keep:keep,star:star,add:add};
+    if(star.length||add.length)run.R.push(r);
+    if(n>=NEED)run.ok++;else run.low.push({n:r.n,c:n,r:r});
+  });});
+  ran[tabKey()]=1;
+}
+/* 이번에 새로 넣은 체크만 지움 */
+function undo(){if(run)run.R.forEach(function(r){var L=r.star.concat(r.add);if(L.length)P.mark(r.i,L,false);});}
+function start(){
+  if(C.busy()||!C.on()||!C.V())return;
+  var all=C.ids(),T=C.sel().filter(function(i){return all.indexOf(i)>=0;}),pick=!T.length;if(pick)T=all;
+  if(!T.length){alert("학생 이름을 먼저 넣어 주세요.");return;}
+  T.sort(function(a,b){return a-b;});go("fill",T);run.pick=pick;if(pick)$("d-bulk-all").click();
+  P.redraw();show();
+}
+/* ── 결과 창 ── */
+function shut(){var m=$("ck-dlg");if(m)m.remove();document.removeEventListener("keydown",key,true);if(from&&from.isConnected)from.focus();from=null;}
+function key(e){var m=$("ck-dlg");if(!m)return;if(e.key==="Escape"){e.stopPropagation();shut();}
+  else if(e.key==="Tab"){var f=m.querySelectorAll("button"),a=document.activeElement;if(!m.contains(a)||(e.shiftKey&&a===f[0])){e.preventDefault();f[e.shiftKey?f.length-1:0].focus();}else if(!e.shiftKey&&a===f[f.length-1]){e.preventDefault();f[0].focus();}}}
+var TAG={"⭐":"background:#fffbeb;color:#92400e;border:1px solid #fcd34d","채움":"background:#f5f3ff;color:#6d28d9;border:1px solid #c4b5fd","직접":"background:#fff;color:#4b5563;border:1px solid #d1d5db"};
+var MODES=[["fill","⭐ + 2가지까지 채우기"],["star","⭐만"],["none","⭐ 없는 학생만"]];
+function item(t,o){var n=len(o);return '<div class="it"><span class="tg" style="'+TAG[t]+'">'+t+'</span><b>'+esc(o.t)+'</b> <span class="ln" style="color:'+(n<40?"#b45309":"#6b7280")+'">'+n+"자"+(n<40?" · 글이 짧아요":"")+'</span><div class="tx">'+esc(o.b.length>90?o.b.slice(0,90)+"…":o.b)+"</div></div>";}
+function row(r){
+  var H=r.keep.concat(r.star),more=r.add.length&&rest(r.L,H).length>r.add.length;
+  return '<b class="nm">'+esc(r.n)+'</b><div class="ct">'+H.map(function(o){return item(o.star?"⭐":"직접",o);}).join("")+r.add.map(function(o){return item("채움",o);}).join("")+"</div>"
+    +(more?'<button type="button" class="sw" data-n="'+run.R.indexOf(r)+'" aria-label="'+esc(r.n)+' 채운 자료를 다른 걸로">다른 걸로</button>':'<span class="sw0"></span>');
+}
+function show(){
+  var old=$("ck-dlg"),m=old||document.createElement("div"),w=P.warn(),n=run.R.length,sk=[];
+  if(!old){from=document.activeElement;m.id="ck-dlg";}
+  if(run.lock)sk.push("확정한 "+run.lock+"명");if(run.mg)sk.push("정리본을 쓰는 "+run.mg+"명");
+  m.innerHTML='<div class="bx0" role="dialog" aria-modal="true" aria-label="자료 자동 체크 결과"><div class="top"><div class="h">'+esc(C.tab())+" · "+(n?n+"명 자료를 체크했어요":"새로 체크한 학생이 없어요")+'</div>'
+    +'<div class="d">지금 '+run.ok+"명이 2가지 이상이에요. ⭐와 직접 한 체크는 그대로 뒀어요."+(sk.length?" "+sk.join(", ")+"은 건너뛰었어요.":"")+'</div>'
+    +'<div class="sg" role="group" aria-label="체크 방식">'+MODES.map(function(x){return '<button type="button" data-m="'+x[0]+'" aria-pressed="'+(x[0]===run.mode)+'">'+x[1]+"</button>";}).join("")+"</div>"
+    +(w?'<div role="alert" class="wn">'+w+"</div>":"")+'</div><div class="bd">'
+    +(run.low.length?'<div class="wn"><b>아직 2가지가 안 되는 학생 '+run.low.length+"명</b><br>"+esc(run.low.map(function(x){return x.n+" "+x.c+"가지";}).join(", "))+(run.mode==="fill"?"<br>더 쓸 만한 글이 없어서 못 채웠어요. 이름을 눌러 직접 적거나 체크해 주세요.":"")+"</div>":"")
+    +run.R.map(function(r,k){return '<div class="rw" data-r="'+k+'">'+row(r)+"</div>";}).join("")+'</div><div class="ft">'
+    +(n?'<button type="button" data-k="undo" class="b2">모두 되돌리기</button>':"")+'<button type="button" data-k="ok" class="b1">확인</button></div></div>';
+  if(!old){
+    m.addEventListener("click",function(e){
+      if(e.target===m){shut();return;}
+      var b=e.target.closest("button");if(!b)return;var k=b.getAttribute("data-k"),c=b.getAttribute("data-n"),md=b.getAttribute("data-m");
+      if(k==="ok"||!same()){shut();return;}
+      if(k==="undo"){undo();if(run.pick)$("d-bulk-none").click();var t=run.R.length;P.redraw();shut();if(typeof showToast==="function")showToast("↩️ "+t+"명 체크를 되돌렸어요");return;}
+      if(md){if(md===run.mode)return;undo();var pk=run.pick;go(md,run.T);run.pick=pk;P.redraw();show();m.querySelector('[data-m="'+md+'"]').focus();return;}
+      if(c!=null){var r=run.R[c],A=fill(r.L,r.keep.concat(r.star),r.add.map(id));if(A.length<r.add.length)return;P.mark(r.i,r.add,false);P.mark(r.i,A,true);r.add=A;m.querySelector('[data-r="'+c+'"]').innerHTML=row(r);P.redraw();var x=m.querySelector('[data-n="'+c+'"]');if(x)x.focus();}
+    });
+    document.body.appendChild(m);document.addEventListener("keydown",key,true);
+  }
+  m.querySelector("[data-k=ok]").focus();
+}
+/* 학생마다 활동 가짓수. o = 누가기록·설문 등 다른 자료 수 */
+function stat(i){
+  var L=[],mg=false;C.as(i,"",function(){mg=C.merged();L=cards();});var on=L.filter(function(o){return o.on;}),q=C.info(i);
+  return {n:kinds(on),o:Math.max(0,q.chk-on.length),chk:q.chk,mg:mg,star:q.star,typed:q.typed};
+}
+window._dActLow=function(L){if(!C.V())return [];return P.once(function(){return L.filter(function(i){var s=stat(i);return !s.mg&&s.n<NEED;});});}; /* 생성 전 확인창에서 씀 */
+/* ── 왼쪽 열 ── */
+function mount(){
+  var L=$("d-stu-list"),W=$("d-bulk-wrap");if(!L||!W||!$("d-bulk-all"))return false;
+  if($("ck-head"))return true;
+  var h=document.createElement("div");h.id="ck-head";
+  h.innerHTML='<div class="bx"><button type="button" id="ck-go"><b>자료 자동 체크</b><small></small></button></div><div class="cols"><div class="l"><div class="hd">글 만들 학생</div><label class="all"><input type="checkbox" id="ck-all">전체 <b id="ck-n"></b></label></div><div class="r"><div class="hd">넣을 자료</div><b id="ck-low"></b></div></div>';
+  L.parentNode.insertBefore(h,L);$("ck-go").onclick=start;
+  $("ck-all").onchange=function(){$(this.checked?"d-bulk-all":"d-bulk-none").click();};
+  var z=$("dRosterDropZone");if(z)z.parentNode.classList.add("ck-up");
+  return true;
+}
+function cell(el,i,v){
+  var s=stat(i),d=document.createElement("div"),c=el.querySelector(".d-bulk-cnt"),t,g="",k;d.className="ckn";
+  if(!String((dStudents[i]||{}).name||"").trim()){el.appendChild(d);return false;}
+  if(c){c.textContent=[s.star?"⭐"+s.star:"",s.typed?"✎":""].filter(Boolean).join(" ");c.title=(s.star?"학생이 ⭐한 활동 "+s.star+"개 ":"")+(s.typed?"· 직접 쓴 내용 있음":"");if(!c.textContent)c.remove();}
+  if(s.mg){t="정리본";k="c2";}
+  else if(!v){t=s.chk?"✓"+s.chk:"없음";k=s.chk?"c2":"c9";}
+  else{t=s.n?"✓"+s.n:"없음";k=s.n>=NEED?"c2":!ran[tabKey()]?"c9":s.n?"c1":"c0";g=s.n<NEED?(NEED-s.n)+"개 더":"";}
+  d.title=v&&!s.mg?"체크한 활동 "+s.n+"가지"+(s.o?" · 누가기록·설문 등 다른 자료 "+s.o+"개도 글에 들어가요":""):"글에 넣을 자료";
+  d.innerHTML='<b class="'+k+'">'+t+"</b>"+(g?"<small>"+g+"</small>":s.o&&v&&!s.mg?"<small>외 "+s.o+"</small>":"");
+  el.appendChild(d);return v&&!s.mg&&s.n<NEED;
+}
+function draw(){
+  if(!mount())return;var on=document.body.classList.contains("d-bulk-on"),v=C.V();
+  document.body.classList.toggle("ck-named",C.ids().length>0);if(!on)return;
+  P.once(function(){Array.prototype.forEach.call($("d-stu-list").children,function(el){var m=/dSwitchStu\((\d+)\)/.exec(el.getAttribute("onclick")||"");if(m&&!el.querySelector(".ckn"))cell(el,Number(m[1]),v);});});
+  var A=C.ids(),S=C.sel(),n=S.length,a=$("ck-all"),low=window._dActLow(A).length;
+  a.checked=n>0&&n>=A.length;a.indeterminate=n>0&&n<A.length;$("ck-n").textContent=n+"명";
+  $("ck-go").parentNode.style.display=v?"":"none";$("ck-go").querySelector("small").textContent=n&&n<A.length?"고른 "+n+"명 · 2가지 이상":"⭐ 먼저, 모두 2가지 이상";
+  $("ck-low").textContent=v?(low?"부족 "+low+"명":"모두 됨"):"";$("ck-low").className=low?(ran[tabKey()]?"c1":"c9"):"c2";
+}
+var st=document.createElement("style"),N="*var(--gbf,1))";
+st.textContent="#d-bulk-star,#d-bulk-auto,#d-bulk-help,#d-bulk-controls,#ck-head{display:none!important;}body.d-bulk-on #ck-head{display:block!important;}body.d-bulk-on.ck-named .ck-up{display:none!important;}"
+ +"#ck-head{background:#fff;word-break:keep-all;}#ck-head *,#ck-dlg *{box-sizing:border-box;font-family:inherit;}#ck-head .bx{background:#f5f3ff;padding:8px 8px 9px;}"
+ +"#ck-head #ck-go{display:block;width:100%;border:0;border-radius:9px;background:#6d28d9!important;color:#fff!important;padding:calc(8px"+N+" 6px!important;min-height:calc(44px"+N+";text-align:center;line-height:1.35;cursor:pointer;}"
+ +"#ck-go b{display:block;font-size:calc(14px"+N+";}#ck-go small{display:block;font-size:calc(11.5px"+N+";font-weight:500;}"
+ +"#ck-head .cols{display:grid;grid-template-columns:1fr calc(62px"+N+";border-bottom:1px solid #e5e7eb;}#ck-head .l{padding:7px 4px 7px 10px;}#ck-head .r{padding:7px 2px;background:#f5f3ff;text-align:center;font-size:calc(12px"+N+";line-height:1.9;}"
+ +"#ck-head .hd{font-size:calc(12.5px"+N+";font-weight:700;color:#374151;line-height:1.35;}#ck-head .r .hd{color:#6d28d9;}#ck-head .all{display:flex;align-items:center;gap:7px;margin-top:3px;cursor:pointer;font-size:calc(12px"+N+";color:#374151;white-space:nowrap;}#ck-n{color:#92400e;}"
+ +"#ck-head input,.d-bulk-on #d-stu-list .d-bulk-chk input{width:16px!important;height:16px!important;accent-color:#f59e0b;margin:0;flex:none;}"
+ +".d-bulk-on #d-stu-list>div{position:relative;min-height:calc(44px"+N+";padding-right:calc(62px"+N+"!important;}.d-bulk-on #d-stu-list .d-bulk-cnt{font-size:calc(11px"+N+"!important;color:#6b7280!important;}"
+ +".ckn{position:absolute;right:0;top:0;bottom:0;width:calc(62px"+N+";background:#f5f3ff;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25;}.ckn b{font-size:calc(14.5px"+N+";}.ckn small{font-size:calc(11px"+N+";color:#6b7280;}"
+ +".ckn .c2,#ck-head .c2{color:#16a34a;}.ckn .c1,#ck-head .c1{color:#b45309;}.ckn .c0{color:#dc2626;}.ckn .c9,#ck-head .c9{color:#6b7280;}"
+ +"#ck-go:focus-visible,#ck-dlg button:focus-visible{outline:3px solid #c4b5fd;outline-offset:2px;}"
+ +"#ck-dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:7900;display:flex;align-items:center;justify-content:center;padding:16px;word-break:keep-all;overflow-wrap:anywhere;}#ck-dlg .bx0{background:#fff;border-radius:16px;width:100%;max-width:680px;max-height:92vh;display:flex;flex-direction:column;}"
+ +"#ck-dlg .top{padding:18px 20px 13px;border-bottom:1px solid #f3f4f6;}#ck-dlg .h{font-size:18px;font-weight:700;color:#111;line-height:1.4;}#ck-dlg .d{font-size:13px;color:#4b5563;line-height:1.6;margin-top:3px;}"
+ +"#ck-dlg .sg{display:flex;gap:3px;background:#f3f4f6;border-radius:10px;padding:3px;margin-top:11px;}#ck-dlg .sg button{flex:1 1 auto;min-height:44px;border:0;border-radius:8px;background:none;color:#4b5563;font-weight:600;font-size:12.5px;padding:0 6px;cursor:pointer;word-break:keep-all;}#ck-dlg .sg [aria-pressed=true]{background:#fff;color:#6d28d9;font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.14);}"
+ +"#ck-dlg .bd{padding:0 20px 14px;overflow-y:auto;flex:1;}#ck-dlg .wn{margin-top:12px;padding:11px 13px;border-radius:9px;background:#fef2f2;font-size:13px;line-height:1.6;color:#4b5563;}#ck-dlg .wn b{color:#b91c1c;}"
+ +"#ck-dlg .rw{display:grid;grid-template-columns:62px 1fr auto;gap:10px;padding:12px 0;border-bottom:1px solid #f3f4f6;align-items:start;}#ck-dlg .nm{font-size:14px;color:#111;line-height:1.5;}#ck-dlg .it+.it{margin-top:8px;}#ck-dlg .it b{font-size:13.5px;font-weight:600;color:#111;}#ck-dlg .ln{font-size:12px;}#ck-dlg .tx{font-size:13px;color:#4b5563;line-height:1.55;margin-top:2px;}#ck-dlg .tg{font-size:11px;font-weight:700;border-radius:5px;padding:1px 6px;margin-right:6px;white-space:nowrap;}"
+ +"#ck-dlg .sw{min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #c4b5fd;background:#fff;color:#6d28d9;font-size:12.5px;font-weight:700;cursor:pointer;}#ck-dlg .ft{display:flex;gap:8px;padding:12px 20px 16px;border-top:1px solid #f3f4f6;}#ck-dlg .b1,#ck-dlg .b2{min-height:44px;padding:0 16px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid #d1d5db;background:#fff;color:#374151;}#ck-dlg .b1{margin-left:auto;border:0;background:#6d28d9;color:#fff;}"
+ +"@media(max-width:700px){#ck-dlg .rw{grid-template-columns:1fr auto;gap:6px 10px;}#ck-dlg .nm{align-self:center;}#ck-dlg .ct{grid-column:1/-1;grid-row:2;}#ck-dlg .sw,#ck-dlg .sw0{grid-column:2;grid-row:1;}#ck-head .all{min-height:44px;margin:0;}#ck-head .l{padding:4px 4px 0 10px;}.d-bulk-on #d-stu-list>div{min-height:48px;}.d-bulk-on #d-stu-list .d-bulk-chk{min-width:44px;}.d-bulk-on #d-stu-list .d-bulk-chk+span{display:none!important;}}";
+document.head.appendChild(st);
+["dRenderStuList","dSwitchTab"].forEach(function(n){var o=window[n];if(typeof o==="function")window[n]=function(){var r=o.apply(this,arguments);try{draw();}catch(e){}return r;};});
+/* 토글은 목록을 먼저 그리고 나서 켜짐 표시를 바꾸므로 한 번 더 */
+document.addEventListener("click",function(e){if(e.target.closest&&e.target.closest("#d-bulk-toggle"))try{dRenderStuList();}catch(x){}});
+try{draw();}catch(e){}
 })();
 </script>
 </body>
