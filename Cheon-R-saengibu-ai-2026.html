@@ -22347,10 +22347,12 @@ body #col4-body #bulk-result-col{width:auto!important;flex:4 1 0!important;min-w
       var obj={};
       if(d.data){var parsed=JSON.parse(d.data);obj=(parsed&&parsed.keys)||{};}
       if(hasLocalData()&&!autoDl)backupFile(); // 자동 받기는 이 기기에 새 수정이 없을 때만이라 백업 파일 생략
+      try{if(window._pkDiff)window._pkDiff.before(obj,d.device);}catch(e){} // [피크리가 고친 곳 형광펜] 받기 전 글과 견줌
       applying=true;
       syncKeys().forEach(function(k){if(!(k in obj))r(k);});
       Object.keys(obj).forEach(function(k){if(isSyncKey(k)&&obj[k]!=null)s(k,obj[k]);});
       applying=false;
+      try{if(window._pkDiff)window._pkDiff.after();}catch(e){} // 받은 자료를 다 넣은 뒤에 저장 (저장 공간을 먼저 차지하지 않게)
       s(SK.rev,String(d.rev));r(SK.dirty);s(SK.last,hhmm());conflict=null;
       sessionStorage.setItem('saengiboo_sync_toast','☁️ '+(d.device||'다른 기기')+'에서 저장한 자료를 불러왔어요 ('+(d.updatedAt||'')+')');
       setTimeout(function(){location.reload();},400);
@@ -24332,6 +24334,7 @@ window._gYeOpen=function(){
     if(!gotBackup){alert("백업을 먼저 받아야 지울 수 있어요.");return;}
     P.del.forEach(function(k){try{localStorage.removeItem(k);}catch(e){}});
     ["saengiboo_sync_input_trash_v1","saengiboo_sync_dinput_trash_v1"].forEach(function(k){try{localStorage.removeItem(k);}catch(e){}}); /* 사라진 입력 보관함도 같이 비움 (2026-12-31) */
+    try{localStorage.removeItem("saengiboo_sync_prev_v1");}catch(e){} /* 형광펜용 고치기 전 글도 같이 비움 */
     var bad=P.del.filter(function(k){return localStorage.getItem(k)!==null;}).length; /* 옛 창으로 잠긴 창이면 안 지워짐 → 실제로 확인 */
     if(bad===P.del.length){alert("❌ 이 창에서는 지울 수 없어요 (옛 창으로 잠겼거나 저장이 막혔어요). 다른 창을 닫고 새로 열어 다시 해 주세요.");return;}
     after("✅ 연말 정리를 했어요. 학생 자료 "+(P.del.length-bad)+"묶음을 지웠어요."+(bad?" ("+bad+"개는 못 지움)":"")+"\n\n되돌리려면 ⚙️ 설정 → 💾 저장 공간 → 📂 정리 백업 파일로 되돌리기");
@@ -25454,6 +25457,13 @@ all();setInterval(all,1500);
 #mg2-root .seg3 button{flex:1;border:none;background:#fff;font-size:11.5px;padding:6px 0;color:var(--sub);border-right:1px solid var(--line)}
 #mg2-root .seg3 button:last-child{border-right:none}
 #mg2-root .seg3 button.on{background:var(--pbg);color:var(--pd);font-weight:700}
+#mg2-root .gf{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+#mg2-root .gf button{min-height:32px;padding:0 9px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#4b5563;font-size:12px;font-weight:600}
+#mg2-root .gf button[aria-pressed=true]{background:var(--p);border-color:var(--p);color:#fff;font-weight:700}
+#mg2-root .gt{display:inline-block;font-size:11px;font-weight:700;line-height:18px;padding:0 6px;border-radius:4px;white-space:nowrap;background:#f3f4f6;color:#4b5563}
+#mg2-root .gt[data-g="최상"]{background:#ede9fe;color:#5b21b6}
+#mg2-root .gt[data-g="상"]{background:#e0f2fe;color:#075985}
+@media (max-width:900px){#mg2-root .gf{flex-wrap:nowrap;overflow-x:auto}#mg2-root .gf button{min-height:44px;padding:0 13px;flex:none}#mg2-root .list{max-height:420px}}
 #mg2-root .it{padding:12px 14px;border-bottom:1px solid #f1f0f5;cursor:pointer}
 #mg2-root .it:last-child{border-bottom:none}
 #mg2-root .it:hover{background:#faf9fd}
@@ -25577,6 +25587,7 @@ function buildRows(cls){
   });
   rows = rows.filter(function(r){ return clean(r.t[1]) || clean(r.t[2]); });
   rows.forEach(function(r){ r.b1 = nb(r.t[1]); r.b2 = nb(r.t[2]); r.tot = r.b1 + r.b2; r.st = stat(r.tot); });
+  rows.forEach(function(r){ r.g = [a, b].map(function(q){ var s = q.list.filter(function(x){ return x && String(x.name || "").trim() === r.name; })[0], g = s && s.input && s.input.learningGrade; return GO.indexOf(g) >= 0 ? g : ""; }); r.top = GO.filter(function(g){ return r.g.indexOf(g) >= 0; })[0] || "미정"; });
   return rows;
 }
 
@@ -25661,6 +25672,22 @@ function curRow(){
   return r;
 }
 function visible(){ return FILTER === "all" ? ROWS : ROWS.filter(function(r){ return r.st.c === FILTER; }); }
+/* [합치기 성취도별 보기] (2027-01-01 · 아듬샘: "상이랑 최상 애들 것만 … 바뀐 애들은 위에 거 기준") 두 과목 등급 가운데 높은 쪽(r.top)으로 고름. 여러 개 같이 고를 수 있음 */
+var GO = ["최상", "상", "중", "하", "최하"], GF = [], _visAll = visible;
+function gOk(r){ return !GF.length || GF.indexOf(r.top) >= 0; }
+visible = function(){ return _visAll().filter(gOk); };
+function gTag(r){ var a = r.g[0], b = r.g[1]; return '<span class="gt" data-g="' + r.top + '" title="공통수학1 ' + (a || "미정") + " · 공통수학2 " + (b || "미정") + '">' + (a && b && a !== b ? a + "→" + b : r.top) + "</span>"; }
+function gradeUi(root, r){
+  var seg = root.querySelector(".list .seg3"); if(!seg) return;
+  var n = {}, on = ROWS.filter(gOk); ROWS.forEach(function(x){ n[x.top] = (n[x.top] || 0) + 1; });
+  seg.insertAdjacentHTML("beforebegin", '<div class="gf" role="group" aria-label="성취도별 보기"><button data-a="g" data-v="" aria-pressed="' + !GF.length + '">전체</button>'
+    + GO.concat("미정").filter(function(g){ return n[g] || g === "최상" || g === "상" || GF.indexOf(g) >= 0; }).map(function(g){ return '<button data-a="g" data-v="' + g + '" aria-pressed="' + (GF.indexOf(g) >= 0) + '">' + g + " " + (n[g] || 0) + "</button>"; }).join("") + "</div>");
+  if(GF.length) [["all", "전체 "], ["over", "초과 "], ["low", "여유 "]].forEach(function(f){ var b = seg.querySelector('[data-v="' + f[0] + '"]'); if(b) b.textContent = f[1] + on.filter(function(x){ return f[0] === "all" || x.st.c === f[0]; }).length; });
+  root.querySelectorAll(".list .it").forEach(function(e){ var x = rowByName(e.getAttribute("data-n")), m = e.querySelector(".nm"); if(x && m) m.insertAdjacentHTML("afterend", gTag(x)); });
+  var w = root.querySelector(".det .who"); if(w) w.insertAdjacentHTML("afterend", '<span style="margin-bottom:5px">' + gTag(r) + "</span>");
+}
+/* 고른 성취도가 아닌 학생이 열려 있으면 보이는 첫 학생으로 (반을 바꿀 때도) */
+function gFirst(){ var r = curRow(), v = visible(); if(r && !gOk(r) && v.length) SELN[CLS] = v[0].name; }
 
 /* 명렬표를 보던 자리로 되돌리고, 고른 학생이 가려져 있으면 보일 만큼만 움직임 (이전·다음 학생 버튼) */
 var LKEEP = "";
@@ -25682,6 +25709,7 @@ function draw(){
     root.innerHTML = h + '<div class="empty">' + (CLS ? "이 반에 공통수학1·2 결과가 아직 없어요. 작성 탭에서 먼저 생성해 주세요." : "공통수학1·2 반이 아직 없어요.") + "</div>";
     return;
   }
+  gFirst();
   var vis = visible(), r = curRow(), dup = ROWS.filter(function(x){ return hardIn(x.t[1]) && hardIn(x.t[2]); }).length;
   if(HALL) h += '<div class="mg2-notice"><span class="sbadge">고난도 겹침</span><strong>한 번에 정리하는 중… ' + HALL.i + " / " + HALL.n + '명</strong><button class="btn sm" data-a="hstop">' + (HALL.stop ? "이 학생까지만 하고 멈춰요" : "멈추기") + "</button></div>";
   else if(dup && !HBUSY) h += '<div class="mg2-notice"><span><span class="sbadge">고난도 겹침</span><strong>' + dup + '명 한 번에 정리</strong></span><button class="btn sm" data-a="hall" data-s="2">모두 공통수학1에만 남기기</button><button class="btn sm" data-a="hall" data-s="1">모두 공통수학2에만 남기기</button></div>';
@@ -25729,6 +25757,7 @@ function draw(){
   var lk = CLS + "|" + FILTER, l0 = root.querySelector(".list"), lt = l0 && LKEEP === lk ? l0.scrollTop : 0; /* [명렬표 자리 유지] (2027-01-01 · 아듬샘: "누를 때마다 1번으로 돌아감") 반·필터가 그대로면 보던 자리에 둠 */
   root.innerHTML = h;
   root.scrollTop = st;
+  gradeUi(root, r);
   keepList(root.querySelector(".list"), lt); LKEEP = lk;
 }
 
@@ -25840,6 +25869,7 @@ function onClick(e){
   var a = t.getAttribute("data-a"), r = curRow();
   if(a === "f"){ FILTER = t.getAttribute("data-v"); draw(); return; }
   if(a === "sel"){ SELN[CLS] = t.getAttribute("data-n"); draw(); return; }
+  if(a === "g"){ var g = t.getAttribute("data-v"), gi = GF.indexOf(g); if(!g) GF = []; else if(gi >= 0) GF.splice(gi, 1); else GF.push(g); LKEEP = ""; draw(); return; }
   if(a === "prev" || a === "next"){
     var vis = visible(); if(vis.indexOf(r) < 0) vis = ROWS;
     var i = vis.indexOf(r), L = vis.length; if(!L) return;
@@ -25865,6 +25895,28 @@ function onClick(e){
   if(a === "hd"){ hardSwap(+t.getAttribute("data-s"), r); return; }
   if(a === "fold"){ var ek = mkey(+t.getAttribute("data-s"), r); EDIT[ek] = !EDIT[ek]; draw(); return; }
   if(a === "cp"){ var n2 = +t.getAttribute("data-s"); mgCopyText(clean(r.t[n2]), "✅ " + r.name + " " + SUBJ[n2] + " 복사했어요."); return; }
+}
+/* [고친 뒤 한 번에 넘어가기] (2027-01-01 · 아듬샘 "네 제안대로") 직접 고치기 칸에서 바로 다른 학생을 누르면, 저장하면서 화면이 새로 그려져 그 클릭이 사라졌음 → 저장이 끝난 뒤 누르려던 단추를 대신 눌러 줌 */
+function onDown(e){
+  var t = e.target.closest && e.target.closest("[data-a]"), ta = document.activeElement, root = $("mg2-root"); if(!t || e.button || !ta || ta.tagName !== "TEXTAREA" || !root.contains(ta)) return;
+  var a = t.getAttribute("data-a"), q = { sel: "data-n", prev: "", next: "", f: "data-v", g: "data-v" }[a]; if(q === undefined) return;
+  var v = q && t.getAttribute(q);
+  document.addEventListener("mouseup", function(u){
+    if(t.isConnected || !root.contains(u.target)) return; /* 새로 그려지지 않았으면 원래 클릭이 그대로 먹음 */
+    setTimeout(function(){ Array.prototype.some.call(root.querySelectorAll('[data-a="' + a + '"]'), function(b){ if(q && b.getAttribute(q) !== v) return false; b.click(); return true; }); }, 0);
+  }, { once: true, capture: true });
+}
+/* [합치기 ↑↓ 키] (2027-01-01 · 아듬샘: "키보드로 내려가게도 하고싶다") 보이는 학생끼리 앞뒤로. 글을 고치는 칸·반 고르는 칸·다른 창이 떠 있을 때는 그대로 둠 */
+function onKey(e){
+  if((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || OLD) return;
+  var root = $("mg2-root"), mv = $("merge-view"), l = root && root.querySelector(".list"), t = e.target; if(!l || !l.getClientRects().length) return;
+  if(t !== document.body && !mv.contains(t)) return;
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) return;
+  var q = l.getBoundingClientRect(), top = document.elementFromPoint(q.left + q.width / 2, Math.min(Math.max(q.top, 0) + 20, innerHeight - 1)); if(top && !mv.contains(top)) return;
+  e.preventDefault();
+  var vis = visible(), i = vis.indexOf(curRow()), n = e.key === "ArrowDown" ? i + 1 : i < 0 ? vis.length - 1 : i - 1;
+  if(n < 0 || n >= vis.length) return;
+  SELN[CLS] = vis[n].name; draw();
 }
 function onInput(e){
   var ta = e.target; if(!ta || ta.tagName !== "TEXTAREA") return;
@@ -25916,6 +25968,8 @@ function init(){
   root.addEventListener("click", onClick);
   root.addEventListener("input", onInput);
   root.addEventListener("change", onChange);
+  document.addEventListener("keydown", onKey);
+  root.addEventListener("mousedown", onDown, true);
   applyMode();
   return true;
 }
@@ -26761,6 +26815,7 @@ function handle(file){
 }
 function starAll(){
   try{var n=0;acItemsForCurrent().forEach(function(it){if(it.star){acChecked[it.key]=true;n++;}});
+    if(window._dGiv)window._dGiv.star(); /* 교사 문구가 켜진 활동은 학생 글을 또 넣지 않음 */
     if(!n){alert("이 학생·탭에는 ⭐ 표시 항목이 없어요.");return;}dRenderAcSection();paint();}catch(e){}
 }
 function paint(){
@@ -30564,6 +30619,7 @@ function go(mode,T){
     var L=[],mg=false;C.as(i,"",function(){mg=C.merged();L=cards();});
     if(mg){run.mg++;return;}
     var keep=L.filter(function(o){return o.on;}),star=mode==="none"?[]:L.filter(function(o){return o.star&&!o.on;}),has=L.some(function(o){return o.star;});
+    if(window._dGiv)window._dGiv.drop(L,star); /* 교사 문구가 켜진 활동은 학생 글을 또 넣지 않음 */
     var H=keep.concat(star),add=mode==="star"||(mode==="none"&&has)?[]:fill(L,H),n=kinds(H.concat(add));
     if(star.length)P.mark(i,star,true);if(add.length)P.mark(i,add,true);
     var r={i:i,n:C.name(i),L:L,keep:keep,star:star,add:add};
@@ -31419,6 +31475,7 @@ function load(i,first){
   ["자율","진로"].forEach(function(tab){
     var L=[],mg=false,lk=lockAt(i,tab);
     H.at(i,tab,"",function(){mg=C.merged();L=acItemsForCurrent().map(function(x){return {x:x,on:C.ck(acChecked,x.key)};});if(!mg)csItemsForCurrent().forEach(function(x){if(P.score(x)>0)kinds[nk(x.name)]=1;});});
+    if(first&&window._dGiv)p=window._dGiv.seen(i,tab,p);
     if(first&&!lk){
       var N=L.filter(function(o){return (o.x.giv||(o.x.swap&&!o.x.thin))&&!((p.seen||{})[o.x.key]);});
       if(N.length){H.mark(i,tab,N.map(function(o){return o.x.key;}),true);p=H.of(i,true);p.seen=p.seen||{};N.forEach(function(o){p.seen[o.x.key]=1;o.on=true;});}
@@ -31529,6 +31586,7 @@ function strip(){
   if(!C.on()||!C.ids().length){b.style.display="none";return;}
   var m=H.memo(dSelStu,dActiveTab),ms=m&&H.miss(dSelStu,dActiveTab);b.style.display="block";
   b.innerHTML='<button type="button">행발에 쓸 활동과 교사자료 고르기</button>'+(m?'<div class="mm"><b>'+(dActiveTab==="행발"?"행발":dActiveTab)+" 글에 맨 먼저 넣을 장면</b><br>"+E(m.t)+(ms?'<br><span class="no">지금 글에는 아직 없어요. 다시 만들면 들어가요.</span>':"")+"</div>":"");
+  if(dActiveTab!=="행발"){var bt=b.querySelector("button");if(bt)bt.remove();if(!m)b.style.display="none";} /* 고르기 버튼은 행발에만 (2027-01-01 · 아듬샘: "행발에만 두면 되는 건데"). 자율·진로에는 덧붙인 장면이 있을 때 그 안내만 */
 }
 ["dRenderInputCol","dRenderAcSection"].forEach(function(n){var o=window[n];if(typeof o==="function")window[n]=function(){var r=o.apply(this,arguments);try{strip();}catch(e){}return r;};});
 try{if(window._daminInited)strip();}catch(e){}
@@ -31659,6 +31717,7 @@ async function send(){
     }}
     X.fin=1;X.msg=done+"명 글을 액티비티체크와 생기부어플에 같이 넣었어요."+(skip.length?"\n액티비티체크에서 '명단에서 뺀 학생'이라 넣지 않았어요: "+skip.join(", "):"")+(full?"":"\n⚠️ 이 브라우저의 저장 공간이 모자라 생기부어플에는 다 저장되지 않았어요. 설정의 '저장 공간'을 정리한 뒤 액티비티체크에서 불러와 주세요.");X.er=full?0:1;
   }catch(e){X.er=1;X.msg=(done?done+"명까지 넣고 멈췄어요. ":"")+e.message+"\n다시 비교하면 이미 들어간 학생은 빼고 이어서 넣을 수 있어요.";X.ready=false;}
+  if(done&&window._upFile)window._upFile("px",L.map(function(a){return a.f;}).filter(function(f,i,A){return A.indexOf(f)===i;}).join(", "),done);
   busy=false;try{acRenderSaved();dRenderAcSection();}catch(e){}draw();
 }
 /* ── 창 ── */
@@ -31806,6 +31865,7 @@ function apply(){
   var sv="";try{sv=localStorage.getItem(getDaminDataKey())||"";}catch(e){}
   if(n&&sv.indexOf('"careerFin"')<0){X.er=1;X.msg="이 브라우저의 저장 공간이 모자라서 저장하지 못했어요. 설정의 '저장 공간'을 정리한 뒤 다시 [넣기]를 눌러 주세요.";draw();return;}
   try{fix();dRenderStuList();dRenderInputCol();if(dActiveSubTab==="기본정보")dRenderInfoTab();}catch(e){}
+  if(window._upFile)window._upFile("career",X.o.files.join(", "),n);
   X.done=1;X.er=0;X.msg=n+"명 희망진로를 넣었어요. 자율·진로·행발 세 곳에 모두 들어갔어요."+(miss.length?"\n그 사이 명렬표가 바뀌어서 넣지 않았어요: "+miss.join(", "):"");draw();
 }
 /* 일괄 모드가 따로 기억하던 옛 값이 다시 나오지 않게 함. 넣은 뒤 직접 고치면 그 글이 우선 */
@@ -31881,6 +31941,307 @@ function seat(){
   c.addEventListener("drop",function(e){c.classList.remove("pc-on");if(!isF(e))return;e.preventDefault();e.stopPropagation();take(e.dataTransfer.files);});
 }
 try{seat();if(window._daminInited)dRenderAcCareerHint();}catch(e){}
+})();
+</script>
+<style id="up-file-style">
+.upf{margin:6px 0 0;padding:0 2px;font-size:calc(11.5px * var(--gbf,1));line-height:1.55;color:#15803d;font-weight:600;word-break:keep-all;overflow-wrap:anywhere;font-family:inherit;}
+.upf b{font-weight:700;color:#14532d;}.upf small{display:block;font-size:.93em;font-weight:500;color:#6b7280;}
+</style>
+<script>
+/* ══ [엑셀 넣는 칸마다 반영된 파일 표시] (추가 모듈, 2027-01-01 · 아듬샘: "엑셀 넣는 것들은 전부 다 반영된 파일이 뭔지 보여줘야 돼")
+   - 올리기가 끝나서 '○명 반영' 안내가 나올 때만 파일 이름·인원·시각을 적어 둠 (취소·오류면 안 적음)
+   - 교과는 과목·반·활동별, 1인1역은 학기별, 동아리는 동아리별로 따로. [반 전체 초기화]로 자료가 비면 표시도 지움
+   - 저장: saengiboo_upfiles_v1 (학생 자료와 함께 동기화·백업됨) ══ */
+(function(){
+"use strict";
+var LS="saengiboo_upfiles_v1",raw=null,S={},tok=0,hw="";
+function $(i){return document.getElementById(i);}
+function E(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");}
+function load(){var r=null;try{r=localStorage.getItem(LS);}catch(e){}if(r!==raw){raw=r;try{S=JSON.parse(r||"{}")||{};}catch(e){S={};}}return S;}
+function store(){try{lsSafeSet(LS,JSON.stringify(S));}catch(e){}}
+/* ── 어느 칸의 기록인지 ── */
+function gk(type,cls){return ["g",getGyogwaDataKey(),curName,cls||activeClass,type].join("|");}
+function rk(){return ["g",getGyogwaDataKey(),curName,"roster"].join("|");}
+function dk(t){return ["d",getDaminDataKey(),t].join("|");}
+function ck(t){var c=cClubs[cSelClub]||{};return ["c",getClubDataKey(),c.id||c.name||cSelClub,t].join("|");}
+function put(k,name,n){load();var o=S[k],p=o?[o.f].concat(o.p||[]).filter(function(x){return x!==name;}).slice(0,3):[];S[k]={f:name,n:n,at:Date.now(),p:p};store();}
+window._upFile=function(t,name,n){if(!name||!n)return;put(dk(t),name,n);show();};
+/* ── 끝났다는 안내에서 인원 읽기 ── */
+function count(m){var r=/(\d+)명 반영|\(총 (\d+)명\)|반영 완료! (\d+)명|(\d+)명 업로드 완료|(\d+)명에게 반영|올렸어요 \((\d+)명\)/.exec(m);return r?Number(r.slice(1).filter(Boolean)[0]):0;}
+/* 올리는 동안의 안내창을 엿들음: 내용은 그대로 띄우고 기록만 */
+function watch(name,done){
+  var me=++tok,o=window.alert;
+  function mine(m){
+    var t=String(m==null?"":m);
+    try{if(me===tok){if(done(t)){tok++;show();}else if(/오류|못했|없습니다|없어요|찾을 수/.test(t))tok++;}}catch(e){}
+    if(me!==tok&&window.alert===mine)window.alert=o;
+    return o.apply(window,arguments);
+  }
+  window.alert=mine;
+}
+function names(ev){var f=ev&&ev.target&&ev.target.files;return f?Array.prototype.map.call(f,function(x){return x.name;}).join(", "):"";}
+function wrap(fn,key){var o=window[fn];if(typeof o!=="function")return;
+  window[fn]=function(){var ev=arguments[arguments.length-1],n=names(ev);if(n)try{var k=key.apply(null,arguments);watch(n,function(t){var c=count(t);if(c)put(k,n,c);return !!c;});}catch(e){}return o.apply(this,arguments);};}
+function wrapAct(fn,type){var o=window[fn];if(typeof o!=="function")return;
+  window[fn]=function(ev){var n=names(ev);if(n)try{var k=gk(type),subj=curName,dk0=getGyogwaDataKey();watch(n,function(t){
+      if(/반마다 나눠 넣었어요/.test(t)){var hit=0;t.replace(/^· (\S+): (\d+)명/gm,function(_,c,q){if(Number(q)){put(["g",dk0,subj,c,type].join("|"),n,Number(q));hit++;}});return !!hit;}
+      var c=count(t);if(c){put(k,n,c);inBulk(n,c);}return !!c;});}catch(e){}return o.apply(this,arguments);};}
+[["uploadStarterExcel","starter"],["uploadProblemExcel","problem"],["uploadReportExcel","reading"],["uploadFollowupExcel","followup"]].forEach(function(x){wrapAct(x[0],x[1]);});
+wrap("uploadCustomExcel",function(id){return gk("c:"+id);});
+(function(){var o=window.uploadRoster;if(typeof o!=="function")return;window.uploadRoster=function(ev){var n=names(ev);if(n)try{var k=rk(),y=getGyogwaDataKey();watch(n,function(t){
+  var m=/반영 완료! (.+?) · .*\(총 (\d+)명\)/.exec(t),c=count(t);
+  if(m){var A=m[1].split(", ");A.forEach(function(x){put(["g",y,x,"roster"].join("|"),n,Math.round(m[2]/A.length));});return true;}
+  if(c)put(k,n,c);return !!c;});}catch(e){}return o.apply(this,arguments);};})(); /* 출석부처럼 여러 과목이면 과목마다 */
+wrap("dUploadRoster",function(){return dk("roster");});
+wrap("dUploadOneRoleExcel",function(){return dk("role"+(dOneRoleSem===2?2:1));});
+wrap("cUploadRoster",function(){return ck("roster");});
+wrap("cUploadBatchExcel",function(){return ck("batch");});
+/* 활동지 한번에: 고른 파일을 기억했다가 [반영]할 때 적음 */
+["cHwPickXls","cHwPick"].forEach(function(fn){var o=window[fn];if(typeof o!=="function")return;window[fn]=function(i){var n=i&&i.files&&i.files[0]&&i.files[0].name;if(n)hw=n;return o.apply(this,arguments);};});
+var _ap=window.cHwApply;if(typeof _ap==="function")window.cHwApply=function(){if(hw)try{var k=ck("hw"),n=hw;watch(n,function(t){var c=count(t);if(c)put(k,n,c);return !!c;});}catch(e){}return _ap.apply(this,arguments);};
+/* 정리본 엑셀: 올리는 함수가 모듈 안에 있어서 파일을 고르거나 놓는 순간에 */
+document.addEventListener("change",function(e){if(e.target&&e.target.id==="g-acimp-file"&&names(e))imp(names(e));},true);
+document.addEventListener("drop",function(e){var z=$("g-acimp-zone");if(z&&z.contains(e.target)&&e.dataTransfer&&e.dataTransfer.files.length)imp(e.dataTransfer.files[0].name);},true);
+function imp(n){var k=dk("imp|"+dClassName);watch(n,function(t){var c=count(t);if(c)put(k,n,c);return !!c;});}
+/* 수업활동 파일 한 번에: 파일마다 성공한 것만 모아서 (추가발표 명단은 넣은 것으로 봄) */
+var bulk=null,_bk=window._gBulkApply;if(typeof _bk==="function")window._gBulkApply=function(){
+  var B=null;try{B=bulk={k:["g",getGyogwaDataKey(),curName,"bulk"].join("|"),f:[],n:0};document.querySelectorAll("#g-bulk-list label").forEach(function(l){var c=l.querySelector("input"),s=l.querySelector("span[title]");if(c&&c.checked&&s&&/추가발표/.test(l.textContent.replace(s.textContent,"")))B.f.push(s.title);});}catch(e){}
+  var r=_bk.apply(this,arguments),z=0,t=setInterval(function(){if(window._gBulkBusy&&++z<2000)return;clearInterval(t);if(bulk===B)bulk=null;if(B&&B.f.length){put(B.k,B.f.join(", "),B.n);safe();}},300);
+  return r;};
+function inBulk(n,c){if(bulk&&c){if(bulk.f.indexOf(n)<0)bulk.f.push(n);bulk.n+=c;}}
+/* ── 자료가 비었는지 ── */
+function acts(f){var L=(getClsData(activeClass)||{}).list||[];return L.some(function(s){return ((s&&s.input&&s.input.classActs&&s.input.classActs.acts)||[]).some(f);});}
+function txt(v){return !!String(v||"").trim();}
+/* ── 표시할 칸: [기록 이름, 표시를 붙일 자리, 자료가 있나] ── */
+function row(id){var z=$(id);return z&&z.parentNode;}
+function zones(){
+  var o=[];
+  if(shown("app-gyogwa")){
+    [["starterDropZone","starter"],["problemDropZone","problem"],["reportDropZone","reading"]].forEach(function(x){o.push([gk(x[1]),row(x[0]),function(){return acts(function(a){return a&&a.type===x[1]&&txt(a.content);});}]);});
+    o.push([gk("followup"),row("followupDropZone"),function(){return acts(function(a){return a&&a.type==="reading"&&a.followup;});}]);
+    document.querySelectorAll('input[id^="customFile_"]').forEach(function(i){var id=i.id.slice(11);o.push([gk("c:"+id),i.parentNode.parentNode,function(){return acts(function(a){return a&&a.id===id&&txt(a.content);});}]);});
+    o.push([rk(),prev("rosterFile"),null]);o.push([["g",getGyogwaDataKey(),curName,"bulk"].join("|"),$("g-bulk-drop"),null]);
+  }
+  if(shown("app-damin")){
+    var L=dStudents||[],r=dOneRoleSem===2?"oneRole2":"oneRole";
+    o.push([dk("roster"),prev("d-roster-file"),null]);
+    o.push([dk("role"+(dOneRoleSem===2?2:1)),$("d-onerole-drop-zone"),function(){return L.some(function(s){return s&&txt(s[r]);});}]);
+    o.push([dk("career"),$("d-pc-drop"),function(){return L.some(function(s){return s&&s.info&&txt(s.info.careerFin);});}]);
+    o.push([dk("imp|"+dClassName),$("g-acimp-zone"),null]);
+  }
+  if($("px-open"))o.push([dk("px"),$("px-open"),null]);
+  if(shown("app-club")){
+    var C=(cClubs[cSelClub]||{}).students||[],b=$("cBatchDropZone"),h=$("c-hw-btn");
+    o.push([ck("roster"),prev("c-roster-file"),null]);
+    o.push([ck("batch"),b&&b.parentNode,function(){return C.some(function(s){return s&&(txt(s.role)||txt(s.episode));});}]);
+    o.push([ck("hw"),h&&h.parentNode,function(){return C.some(function(s){return s&&(s.files||[]).some(function(f){return f&&f.hw;});});}]);
+  }
+  return o;
+}
+function shown(id){var a=$(id);return !!(a&&a.getClientRects().length);}
+function prev(id){var i=$(id);return i&&i.previousElementSibling&&!i.previousElementSibling.classList.contains("upf")?i.previousElementSibling:i&&i.previousElementSibling&&i.previousElementSibling.previousElementSibling;}
+function when(t){var d=new Date(t);return (d.getMonth()+1)+"월 "+d.getDate()+"일 "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+function show(){
+  load();var cut=false;
+  zones().forEach(function(z){
+    var at=z[1];if(!at||!at.parentNode)return;var r=S[z[0]],l=at.nextElementSibling;if(l&&!l.classList.contains("upf"))l=null;
+    if(r&&z[2]&&!z[2]()){delete S[z[0]];cut=true;r=null;}
+    if(!r){if(l)l.remove();return;}
+    var h="반영된 파일: <b>"+E(r.f)+"</b><small>"+(r.n?(/\|px$/.test(z[0])?"글 "+r.n+"개 · ":r.n+"명 · "):"")+when(r.at)+(r.p&&r.p.length?" · 그 전에 넣은 파일: "+E(r.p.join(", ")):"")+"</small>";
+    if(!l){l=document.createElement("div");l.className="upf";at.parentNode.insertBefore(l,at.nextSibling);}
+    if(l._h!==h){l._h=h;l.innerHTML=h;}
+  });
+  if(cut)store();
+}
+function safe(){try{show();}catch(e){}}
+["renderActivities","dRenderInputCol","cRenderMain"].forEach(function(n){var o=window[n];if(typeof o==="function")window[n]=function(){var r=o.apply(this,arguments);safe();return r;};});
+setInterval(safe,900);safe();
+})();
+</script>
+<script>
+/* ══ [담임: 교사 문구가 있으면 교사 문구를 먼저 체크] (추가 모듈, 2027-01-01 · 아듬샘: "교사 제공 문구가 있는 항목들은 자동으로 체크 … 학생이 쓴 거랑 교사가 쓴 거랑 … 교사 제공 문구를 우선으로")
+   - 자율·진로: 부서 샘 글 카드를 처음 한 번 체크해 두고, 같은 활동을 학생이 쓴 카드(회차·소감 포함)의 체크는 뺌. 행발은 원래 모두 체크라 겹치는 학생 카드만 뺌
+   - 같은 활동 = 활동 번호가 같거나 이름이 같은 것. 삼삼오오와 3355는 같은 활동
+   - 카드마다 한 번만 함(이 기기에만 기록, 체크와 같이 동기화 안 됨) → 그 뒤 아듬샘이 직접 바꾼 체크, 고르는 창에서 '제외'한 글은 그대로 둠. 확정한 글·'이 글로 사용' 정리본은 안 건드림
+   - ⭐ 자동 체크도 교사 문구가 켜져 있으면 같은 활동의 학생 글은 건너뜀 ══ */
+(function(){
+"use strict";
+var C=window._dChk,P=window._dPick,H=window._dHang;if(!C||!P||!H)return;
+var TABS=["자율","진로","행발"],sig="",busy=false,LS="damim_giv_first_v1",mem=null;
+function gm(){if(!mem){try{mem=JSON.parse(localStorage.getItem(LS)||"null")||{};}catch(e){mem={};}}return mem;}
+function gk(i,tab){return [getDaminDataKey(),dClassName,i+1,String(dStudents[i].name).trim(),tab].join("|");}
+function gsave(){try{localStorage.setItem(LS,JSON.stringify(gm()));}catch(e){}}
+function nk(n){return H.title(n).replace(/\s+/g,"");}
+function sem(n){return n.replace(/[\[(]?[12]학기[\])]?/g,"");}
+function giv(k){return /^acg_/.test(k);}
+/* g(교사 카드)와 같은 활동을 학생이 쓴 카드인지. key·name만 봄 */
+function twin(g,x){
+  if(giv(x.key)||/^ach_/.test(x.key))return false;
+  var id=g.key.slice(4),m=/^ac(?:v_(.*)|_(.*)_\d+)$/.exec(x.key);if(m&&(m[1]||m[2])===id)return true;
+  var a=nk(g.name),b=nk(x.name);return !!a&&(a===b||a===sem(b)||(H.SAM.test(a)&&H.SAM.test(b)));
+}
+function raw(i,tab){var s=dStudents[i];return !s||!s.name?[]:((acLoad().givs||{})[csKey(i+1,s.name)]||[]).filter(function(e){return acDestOf(e)===tab&&String(e.giv||"").trim();}).map(function(e){return "acg_"+e.iid;});}
+/* i번 학생의 저장된 체크를 맞춤. 바뀐 것을 {항목:{카드:켬}}으로 돌려줌 */
+function run(i){
+  var out={},ch=false,t=dActiveTab,s=dSelStu,b=busy;busy=true;
+  try{TABS.forEach(function(tab){
+    var N=raw(i,tab);if(!N.length)return;var id=gk(i,tab),gf=gm()[id]||[];N=N.filter(function(k){return gf.indexOf(k)<0;});if(!N.length)return;
+    dActiveTab=tab;dSelStu=-1;if(C.locked(i))return;
+    var M={},mg=false,seen=H.of(i).seen||{};
+    C.as(i,"",function(){mg=C.merged();if(mg)return;var L=acItemsForCurrent(),S=csItemsForCurrent(),any=L.some(function(x){return C.ck(acChecked,x.key);});
+      if(!any)seen={}; /* 다른 기기에서 받아 이 기기엔 체크가 하나도 없으면 '제외'한 것으로 보지 않음 */
+      L.forEach(function(g){if(!g.giv||N.indexOf(g.key)<0)return;var on=C.ck(acChecked,g.key);
+        if(!on&&C.V()&&!seen[g.key])M[g.key]=on=true;
+        if(!on)return;
+        L.forEach(function(x){if(twin(g,x)&&C.ck(acChecked,x.key))M[x.key]=false;});S.forEach(function(x){if(twin(g,x)&&C.ck(csChecked,x.key))M[x.key]=false;});});});
+    if(mg)return;
+    ["ac","cs"].forEach(function(kd){var K=Object.keys(M).filter(function(k){return (/^cs_/.test(k)?"cs":"ac")===kd;});if(K.length)C.as(i,kd,function(){K.forEach(function(k){(kd==="ac"?acChecked:csChecked)[k]=M[k];});});});
+    if(Object.keys(M).length)out[tab]=M;gm()[id]=gf.concat(N);ch=true;
+  });}finally{dActiveTab=t;dSelStu=s;busy=b;}
+  if(ch)gsave();return out;
+}
+function live(o){var M=o[dActiveTab];if(M)for(var k in M)(/^cs_/.test(k)?csChecked:acChecked)[k]=M[k];return !!M;} /* 지금 보는 학생이면 화면 체크도 */
+function one(){return busy||!dStudents[dSelStu]?{}:run(dSelStu);}
+function all(){
+  if(busy||C.busy()||!C.on())return;var k=[getDaminDataKey(),dClassName,dStudents.slice(0,dCount).map(function(s){return s&&s.name;}).join()].join("|");if(k===sig)return;sig=k;
+  var re=false;P.once(function(){C.ids().forEach(function(i){var o=run(i);if(i===dSelStu)re=live(o);});});
+  if(re){dRenderAcSection();try{dRenderCsSection();}catch(e){}}
+}
+function before(n,fn){var o=window[n];if(typeof o==="function")window[n]=function(){try{fn();}catch(e){}return o.apply(this,arguments);};}
+before("dResetForm",one);                                       /* 학생·항목을 바꿀 때: 저장해 둔 체크를 되살리기 직전 */
+before("dRenderAcSection",function(){live(one());});
+before("dRenderStuList",all);
+before("acSave",function(){sig="";});before("daminInit",function(){sig="";mem=null;});
+window._dGiv={
+  /* 고르는 창이 이미 체크해 준 글을 다시 켜지 않게 */
+  seen:function(i,tab,p){var a=dStudents[i]&&dStudents[i].name?gm()[gk(i,tab)]:null;if(!a)return p;var s=Object.assign({},p.seen);a.forEach(function(k){s[k]=1;});return Object.assign({},p,{seen:s});},
+  /* 켜진 교사 카드와 같은 활동이면 ⭐ 자동 체크·채우기 후보에서 뺌 */
+  drop:function(L,star){var G=L.filter(function(o){return giv(o.key)&&o.on;}).map(function(o){return {key:o.key,name:o.t};});if(!G.length)return;
+    L.forEach(function(o){if(o.on||!G.some(function(g){return twin(g,{key:o.key,name:o.t});}))return;o.s=0;var k=star.indexOf(o);if(k>=0)star.splice(k,1);});},
+  star:function(){var L=acItemsForCurrent(),G=L.filter(function(x){return x.giv&&acChecked[x.key]===true;});L.forEach(function(x){if(x.star&&G.some(function(g){return twin(g,x);}))acChecked[x.key]=false;});}
+};
+try{if(window._daminInited)all();}catch(e){}
+})();
+</script>
+<script>
+/* ══ [피크리가 고친 곳 형광펜] (추가 모듈, 2027-01-01 · 아듬샘: "피크리가 어디 수정했는지는 안보이네 … 그부분을 형광펜같은거 칠해주면")
+   - ☁️ 시트에서 받는 순간, 받기 전 글과 달라진 학생만 '고치기 전 글'을 이 기기에 남김(saengiboo_sync_prev_v1 · 동기화·백업에 안 실림) → 생성 결과와 수정 창에서 바뀐 낱말에 형광펜
+   - 피크리 기기에서 온 글(또는 '피크리 수정' 표시가 있는 글)만. 확정하거나 글이 다시 바뀌면 사라짐. 확정 전에 여러 번 받으면 맨 처음 글과 비교
+   - 이 기능 전에 받은 글은 '생기부AI_동기화전_자동백업' 파일을 끌어다 넣으면 비교
+   - 글자에 색만 입히므로(CSS Highlight) 글·복사·저장에는 아무것도 섞이지 않음 ══ */
+(function(){
+"use strict";
+var LS="saengiboo_sync_prev_v1",PK=/피크리|pickle/i,KEY=/^(saengiboo_v5_data_|damin_v2_students|club_v1_data)/,S=null,open="",last="";
+function $(id){return document.getElementById(id);}
+function E(t){return String(t==null?"":t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+function norm(x){return String(x==null?"":x).replace(/\*\*/g,"").replace(/\s+/g," ").trim();}
+function get(){if(!S){try{S=JSON.parse(localStorage.getItem(LS)||"null")||{};}catch(e){S={};}}return S;}
+function store(){try{localStorage.setItem(LS,JSON.stringify(S||{}));return true;}catch(e){return false;}}
+/* 저장 자료 하나 → {자리:{n:이름,t:글,e:피크리 수정 표시}} */
+function flat(k,raw){
+  var o={},D;try{D=JSON.parse(raw||"null");}catch(e){}if(!D)return o;
+  function add(id,s,t){if(s&&typeof t==="string")o[k+"|"+id]={n:String(s.name||"").trim(),t:t,e:s.editedBy||""};}
+  if(/^saengiboo/.test(k))Object.keys(D).forEach(function(sub){var C=D[sub];if(C&&typeof C==="object")Object.keys(C).forEach(function(c){var L=C[c]&&C[c].list;if(Array.isArray(L))L.forEach(function(s,i){add(sub+"|"+c+"|"+i,s,s&&s.result);});});});
+  else if(/^damin/.test(k))(Array.isArray(D)?D:[]).forEach(function(s,i){var R=s&&s.results;if(R)Object.keys(R).forEach(function(t){add(i+"|"+t,s,R[t]);});});
+  else (Array.isArray(D)?D:D.clubs||[]).forEach(function(c,j){((c&&c.students)||[]).forEach(function(s,i){add((c.id||c.name||j)+"|"+i,s,s&&s.result);});});
+  return o;
+}
+/* A = 고치기 전 자료, B = 지금 자료 ({저장 이름:글자열}). ok = 이 글이 피크리 것인지 */
+function compare(A,B,who,ok,force){
+  var n=0;S=null;get();
+  Object.keys(B).forEach(function(k){if(!KEY.test(k)||B[k]==null||!A[k]||(A[k]===B[k]&&!force))return;var a=flat(k,A[k]),b=flat(k,B[k]);
+    Object.keys(b).forEach(function(id){var x=a[id],y=b[id],p=S[id];if(!x||!y.n||x.n!==y.n)return;
+      if(norm(x.t)===norm(y.t))return;
+      if(!norm(y.t)||!norm(x.t)||!ok(y)){if(!force)delete S[id];return;}
+      var f=!force&&p&&p.n===y.n&&norm(p.t)===norm(x.t)?p.f:x.t; /* 아직 확정 안 한 글을 또 받음 → 맨 처음 글과 비교 */
+      if(norm(f)===norm(y.t)){delete S[id];return;}
+      S[id]={n:y.n,f:f,t:y.t,w:who,at:Date.now()};n++;});});
+  if(!force){if(!S.__b){got("");S.__b=lg.map(function(x){return x.at;});}return n;}
+  if(n)S.__f=1;return store()?n:-1;
+}
+/* ── 낱말 비교: 앞뒤 같은 부분을 떼고 가운데만 견줌 ── */
+function toks(t){var a=[],r=/\S+/g,m;while(m=r.exec(t))a.push({w:m[0].replace(/\*\*/g,""),s:m.index,e:m.index+m[0].length});return a;}
+function diff(old,now){
+  var a=toks(old),b=toks(now),i=0,x=a.length,y=b.length,A=[],B=[],same=0;
+  while(i<x&&i<y&&a[i].w===b[i].w)i++;while(x>i&&y>i&&a[x-1].w===b[y-1].w){x--;y--;}same=i+a.length-x;
+  var n=x-i,m=y-i,L=[];for(var p=0;p<=n;p++)L.push(new Array(m+1).fill(0));
+  for(p=n-1;p>=0;p--)for(var q=m-1;q>=0;q--)L[p][q]=a[i+p].w===b[i+q].w?L[p+1][q+1]+1:Math.max(L[p+1][q],L[p][q+1]);
+  p=q=0;var gap=0;
+  function end(l){if(l.length)l[l.length-1].z=1;}
+  while(p<n||q<m){
+    if(p<n&&q<m&&a[i+p].w===b[i+q].w){p++;q++;same++;end(A);end(B);}
+    else if(q<m&&(p>=n||L[p][q+1]>=L[p+1][q])){push(B,b[i+q]);q++;}
+    else{push(A,a[i+p]);p++;}
+  }
+  function push(l,t){var z=l[l.length-1];if(z&&!z.z)z.e=t.e;else l.push({s:t.s,e:t.e});}
+  return {old:A,now:B,same:same/Math.max(1,Math.max(a.length,b.length))};
+}
+/* ── 지금 보는 학생 ── */
+var UI={g:{app:"app-gyogwa",p:"",a:["result-area","rp-content"]},d:{app:"app-damin",p:"d-",a:["d-result-area","d-rp-content"]},c:{app:"app-club",p:"c-",a:["c-result-area","c-rp-content"]}};
+function cur(app){
+  try{var s,t,id,f,c;
+    if(app==="g"){s=getClsData(activeClass).list[selStu];t=s.result;f=s.finalText;c=s.chkLock;id=[getGyogwaDataKey(),curName,activeClass,selStu];}
+    else if(app==="d"){s=dStudents[dSelStu];t=s.results&&s.results[dActiveTab];f=s.finalT&&s.finalT[dActiveTab];c=s.chkLock&&s.chkLock[dActiveTab];id=[getDaminDataKey(),dSelStu,dActiveTab];}
+    else{var C=cClubs[cSelClub];s=C.students[cSelStu];t=s.result;f=s.finalText;c=s.chkLock;id=[getClubDataKey(),C.id||C.name||cSelClub,cSelStu];}
+    return {id:id.join("|"),s:s,t:t,fin:!!(t&&((f!=null&&f===t)||(c&&norm(c.text)===norm(t))))};
+  }catch(e){return null;}
+}
+/* '불러온 표시' 기록에서 피크리에게 받은 글인지 */
+function hh(t){t=String(t==null?"":t).replace(/\r\n?/g,"\n").trim();if(!t)return "";var h=5381;for(var i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36)+"."+t.length;}
+var lr=null,lg=[];
+function got(t){var r=localStorage.getItem("saengiboo_sync_loadlog_v1")||"[]";if(r!==lr){lr=r;try{lg=JSON.parse(r).filter(function(x){return PK.test(x.how);});}catch(e){lg=[];}}var k=hh(t);var B=get().__b;return !!k&&lg.some(function(x){return x.h&&x.h[k]&&(!B||B.indexOf(x.at)>=0);});}
+/* ── 그리기 ── */
+var HL=!!(window.CSS&&CSS.highlights&&window.Highlight),st=document.createElement("style");
+st.textContent=(HL?"::highlight(pk-edit){background-color:#FDE68A;color:#1f2937;}":"")
+  +".pkd{margin-top:8px;padding:9px 12px;border:1px solid #5EEAD4;border-radius:8px;background:#F0FDFA;font-size:12px;line-height:1.6;color:#115E59;word-break:keep-all;overflow-wrap:anywhere;}.pkd b{font-weight:700}.pkd mark{background:#FDE68A;color:#1f2937;padding:0 3px;border-radius:3px}"
+  +".pkd button{min-height:32px;padding:0 10px;margin-left:6px;border:1px solid #5EEAD4;border-radius:7px;background:#fff;color:#0F766E;font:inherit;font-weight:700;cursor:pointer}.pkd .o{margin-top:7px;padding:9px 11px;border-radius:7px;background:#fff;color:#374151;line-height:1.8;white-space:pre-wrap}.pkd del{background:#FEE2E2;color:#991B1B}"
+  +".pkd.drop{border-style:dashed;cursor:pointer}.pkd.drop.on{background:#CCFBF1}";
+document.head.appendChild(st);
+function ranges(el,now,R){ /* 화면 글(별표 없음)에서의 자리로 바꿔 칠함 */
+  var w=document.createTreeWalker(el,4),N=[],n,len=0;while(n=w.nextNode()){N.push({n:n,s:len});len+=n.data.length;}
+  if(el.textContent!==now)return [];
+  function at(p,end){for(var i=N.length-1;i>=0;i--)if(end?N[i].s<p:N[i].s<=p)return [N[i].n,p-N[i].s];return null;}
+  return R.map(function(r){var a=at(r.s),b=at(r.e,1),g=document.createRange();if(!a||!b)return null;g.setStart(a[0],a[1]);g.setEnd(b[0],b[1]);return g;}).filter(Boolean);
+}
+function tick(){
+  var app=Object.keys(UI).filter(function(k){var b=$(UI[k].app);return b&&b.classList.contains("active");})[0];
+  var c=app&&cur(app),u=UI[app],p=c&&get()[c.id],on=!!(p&&c.t&&!c.fin&&p.n===String(c.s.name||"").trim()&&norm(p.t)===norm(c.t)),ask=!!(c&&c.t&&!c.fin&&!p&&(c.s.editedBy==="피크리"||(!get().__f&&got(c.t)))); /* __b = 이 기능 전에 받은 기록들, __f = 백업 파일을 넣음 */
+  var area=u&&$(u.a[0]),plain=on?String(c.t).replace(/\*\*(.+?)\*\*/g,"$1"):"",D=on?diff(p.f.replace(/\*\*/g,""),plain):null,whole=on&&D.same<.3;
+  if(HL){var R=[];if(on&&!whole)u.a.forEach(function(id){var el=$(id);if(el&&el.getClientRects().length)R=R.concat(ranges(el,plain,D.now));});if(R.length)CSS.highlights.set("pk-edit",new Highlight(...R));else CSS.highlights.delete("pk-edit");}
+  Object.keys(UI).forEach(function(k){var x=$("pkd-"+k);if(x&&(k!==app||!(on||ask)))x.remove();});
+  if(!area||!(on||ask)){last="";return;}
+  var box=$("pkd-"+app),sig=c.id+"|"+hh(c.t)+"|"+on+"|"+(open===c.id)+"|"+(p?p.at:"");
+  if(box&&last===sig)return;last=sig;
+  if(!box){box=document.createElement("div");box.id="pkd-"+app;area.parentNode.insertBefore(box,area.nextSibling);}
+  if(on){
+    box.className="pkd";box.onclick=box.ondragover=box.ondragleave=box.ondrop=null;var lost=D.old.length-D.now.length;
+    box.innerHTML=(whole?"<b>피크리가 글을 거의 새로 썼어요.</b> 형광펜 대신 고치기 전 글을 보여 드려요.":D.now.length?"<b><mark>형광펜</mark> = 피크리가 고친 곳 "+D.now.length+"군데</b>"+(lost>0?" · 지우기만 한 곳도 있어요":""):"<b>피크리가 "+D.old.length+"군데를 지우기만 했어요</b>")
+      +'<button type="button" aria-expanded="'+(open===c.id)+'">'+(open===c.id?"접기":"고치기 전 글 보기")+"</button>"+(open===c.id?'<div class="o">'+old(p.f.replace(/\*\*/g,""),whole?[]:D.old)+"</div>":"");
+    box.querySelector("button").onclick=function(e){e.stopPropagation();open=open===c.id?"":c.id;tick();};
+  }else{
+    box.className="pkd drop";box.innerHTML="<b>피크리가 고친 곳을 보려면</b> 고치기 전 백업 파일을 여기에 끌어다 놓거나 눌러서 골라 주세요.<br>다운로드 폴더의 ‘생기부AI_동기화전_자동백업_날짜.json’이에요. 한 번 넣으면 모든 학생에게 칠해져요. 자료는 바뀌지 않아요.";
+    box.onclick=function(){var i=document.createElement("input");i.type="file";i.accept=".json,application/json";i.multiple=true;i.onchange=function(){files(i.files);};i.click();};
+    box.ondragover=function(e){e.preventDefault();e.stopPropagation();box.classList.add("on");};box.ondragleave=function(){box.classList.remove("on");};
+    box.ondrop=function(e){e.preventDefault();e.stopPropagation();box.classList.remove("on");files(e.dataTransfer.files);};
+  }
+}
+function old(t,R){var h="",i=0;R.forEach(function(r){h+=E(t.slice(i,r.s))+"<del>"+E(t.slice(r.s,r.e))+"</del>";i=r.e;});return h+E(t.slice(i));}
+/* 백업 파일 여러 개면 파일 날짜가 늦은 것부터 넣어, 가장 먼저 받아 둔(고치기 전) 글이 남게 */
+async function files(F){
+  var n=0,bad=[],full=false,A=Array.prototype.slice.call(F||[]).sort(function(a,b){return b.lastModified-a.lastModified;});if(!A.length)return;
+  for(var i=0;i<A.length;i++){
+    try{var o=JSON.parse(await A[i].text());if(!o||!o.keys)throw 0;var B={};Object.keys(o.keys).forEach(function(k){if(KEY.test(k))B[k]=localStorage.getItem(k);});
+      var r=compare(o.keys,B,"피크리",function(y){return y.e==="피크리"||got(y.t);},true);if(r<0)full=true;else n+=r;}catch(e){bad.push(A[i].name);}
+  }
+  last="";tick();
+  var on=Object.keys(get()).filter(function(k){return !/^__/.test(k);}).length;
+  alert(full?"⚠️ 이 브라우저의 저장 공간이 모자라 형광펜 자료를 저장하지 못했어요.":n?"🖍️ 피크리가 고친 글 "+(A.length>1?on:n)+"개를 찾았어요. 학생을 누르면 바뀐 곳에 형광펜이 보여요.":bad.length===A.length?"생기부 AI 백업 파일이 아니에요: "+bad.join(", "):"이 파일의 글이 지금 글과 같아서 바뀐 곳을 찾지 못했어요. 피크리 글을 받기 전에 저장된 백업 파일을 골라 주세요.");
+}
+window._pkDiff={
+  /* 시트 자료로 바꾸기 직전에 동기화가 부름. obj = 받은 자료 */
+  before:function(obj,dev){var A={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(KEY.test(k))A[k]=localStorage.getItem(k);}var pk=PK.test(dev||"");return compare(A,obj,dev,function(y){return pk||y.e==="피크리";});},
+  after:function(){store();},tick:tick,diff:diff};
+setInterval(function(){try{tick();}catch(e){}},600);
 })();
 </script>
 </body>
