@@ -25586,6 +25586,7 @@ function buildRows(cls){
     else { r = { num: i + 1, name: nm, t: { 1: "", 2: s.result || "" }, k: { 1: a.key, 2: b.key } }; rows.push(r); by[nm] = r; }
   });
   rows = rows.filter(function(r){ return clean(r.t[1]) || clean(r.t[2]); });
+  rows.forEach(function(r){ r.fin = [a, b].map(function(q){ var s = q.list.filter(function(x){ return x && String(x.name || "").trim() === r.name; })[0], c = s && s.chkLock; return !!(s && s.result && ((s.finalText != null && s.finalText === s.result) || (c && clean(c.text) === clean(s.result)))); }); }); /* 확정한 글인지 (형광펜에서 씀) */
   rows.forEach(function(r){ r.b1 = nb(r.t[1]); r.b2 = nb(r.t[2]); r.tot = r.b1 + r.b2; r.st = stat(r.tot); });
   rows.forEach(function(r){ r.g = [a, b].map(function(q){ var s = q.list.filter(function(x){ return x && String(x.name || "").trim() === r.name; })[0], g = s && s.input && s.input.learningGrade; return GO.indexOf(g) >= 0 ? g : ""; }); r.top = GO.filter(function(g){ return r.g.indexOf(g) >= 0; })[0] || "미정"; });
   return rows;
@@ -25769,6 +25770,7 @@ function draw(){
   var st = root.scrollTop;
   var lk = (ALL ? AK : CLS) + "|" + FILTER, l0 = root.querySelector(".list"), lt = l0 && LKEEP === lk ? l0.scrollTop : 0; /* [명렬표 자리 유지] (2027-01-01 · 아듬샘: "누를 때마다 1번으로 돌아감") 반·필터가 그대로면 보던 자리에 둠 */
   root.innerHTML = h;
+  try{ if(window._pkDiff) window._pkDiff.tick(); }catch(e){}
   root.scrollTop = st;
   gradeUi(root, r);
   keepList(root.querySelector(".list"), lt); LKEEP = lk;
@@ -26001,7 +26003,7 @@ window.mgRender = function(){
   try{ if(init() && !OLD) draw(); }catch(e){ try{ console.error("[합치기 새 화면]", e); }catch(_){} }
   return res;
 };
-window._mg2 = { draw: draw, split: split, isSelf: isSelf, isHard: isHard, pick: pick };
+window._mg2 = { cur: function(){ return OLD || !ROWS.length ? null : { cls: CLS, r: curRow() }; }, draw: draw, split: split, isSelf: isSelf, isHard: isHard, pick: pick };
 })();
 </script>
 <style id="gg-name-wrap">
@@ -32228,7 +32230,8 @@ function tick(){
   var app=Object.keys(UI).filter(function(k){var b=$(UI[k].app);return b&&b.classList.contains("active");})[0];
   var c=app&&cur(app),u=UI[app],p=c&&get()[c.id],on=!!(p&&c.t&&!c.fin&&p.n===String(c.s.name||"").trim()&&norm(p.t)===norm(c.t)),ask=!!(c&&c.t&&!c.fin&&!p&&(c.s.editedBy==="피크리"||(!get().__f&&got(c.t)))); /* __b = 이 기능 전에 받은 기록들, __f = 백업 파일을 넣음 */
   var area=u&&$(u.a[0]),plain=on?String(c.t).replace(/\*\*(.+?)\*\*/g,"$1"):"",D=on?diff(p.f.replace(/\*\*/g,""),plain):null,whole=on&&D.same<.3;
-  if(HL){var R=[];if(on&&!whole)u.a.forEach(function(id){var el=$(id);if(el&&el.getClientRects().length)R=R.concat(ranges(el,plain,D.now));});if(R.length)CSS.highlights.set("pk-edit",new Highlight(...R));else CSS.highlights.delete("pk-edit");}
+  if(!HL)merge();
+  if(HL){var R=[];if(on&&!whole)u.a.forEach(function(id){var el=$(id);if(el&&el.getClientRects().length)R=R.concat(ranges(el,plain,D.now));});R=R.concat(merge());if(R.length)CSS.highlights.set("pk-edit",new Highlight(...R));else CSS.highlights.delete("pk-edit");}
   Object.keys(UI).forEach(function(k){var x=$("pkd-"+k);if(x&&(k!==app||!(on||ask)))x.remove();});
   if(!area||!(on||ask)){last="";return;}
   var box=$("pkd-"+app),sig=c.id+"|"+hh(c.t)+"|"+on+"|"+open+"|"+(p?p.at:"");
@@ -32245,6 +32248,25 @@ function tick(){
     box.ondragover=function(e){e.preventDefault();e.stopPropagation();box.classList.add("on");};box.ondragleave=function(){box.classList.remove("on");};
     box.ondrop=function(e){e.preventDefault();e.stopPropagation();box.classList.remove("on");files(e.dataTransfer.files);};
   }
+}
+/* ── 합치기 화면 (2027-01-01 · 아듬샘: "합치기 쪽에도 그 형광펜 칠할 수 있나") 문장마다 견주므로 다른 문장을 빼거나 고쳐도 남은 문장의 형광펜은 그대로 ── */
+var mc={};
+function merge(){
+  var root=$("mg2-root"),R=[],m=root&&root.getClientRects().length&&window._mg2&&window._mg2.cur&&window._mg2.cur();if(!m||!m.r)return R;
+  ["공통수학1","공통수학2"].forEach(function(sub,j){
+    var col=root.querySelector(".col.c"+(j+1)),pre=[m.r.k[j+1],sub,m.cls,""].join("|"),G=get(),K=col&&!m.r.fin[j]?Object.keys(G).filter(function(k){return k.indexOf(pre)===0&&G[k].n===m.r.name;}):[],box=col&&col.querySelector(".pkd"),p=K.length===1?G[K[0]]:null;
+    if(!p){if(box)box.remove();return;}
+    var ck=K[0]+"|"+p.at,P=norm(p.t),F=norm(p.f),D=mc[ck]||(mc[ck]=diff(F,P)),whole=D.same<.3,n=0,hit=0,from=0;
+    col.querySelectorAll(".sn:not(.off) .tx").forEach(function(el){
+      var b=el.querySelector(".sbadge"),o=b?b.textContent.length:0,t=el.textContent,x=norm(t.slice(o)),at=P.indexOf(x,from);if(at<0)at=P.indexOf(x);if(!x||at<0)return;hit++;from=at+x.length;
+      var Q=D.now.filter(function(r){return r.s<at+x.length&&r.e>at;}).map(function(r){return {s:Math.max(r.s,at)-at+o,e:Math.min(r.e,at+x.length)-at+o};});n+=Q.length;if(HL&&!whole)R=R.concat(ranges(el,t.slice(0,o)+x,Q));});
+    if(!hit){if(box)box.remove();return;}
+    var h=(whole?"<b>피크리가 글을 거의 새로 썼어요.</b>":n?"<b><mark>형광펜</mark> = 피크리가 고친 곳 "+n+"군데</b>":D.old.length&&!D.now.length?"<b>피크리가 "+D.old.length+"군데를 지우기만 했어요</b>":"<b>남은 문장에는 피크리가 고친 곳이 없어요</b>")
+      +'<button type="button" aria-expanded="'+open+'" title="모든 학생에게 한 번에 켜지고 꺼져요">'+(open?"모두 접기":"고치기 전 글 모두 보기")+"</button>"+(open?'<div class="o">'+old(F,whole?[]:D.old)+"</div>":"");
+    if(!box){box=document.createElement("div");box.className="pkd";col.insertBefore(box,col.querySelector(".colfoot"));}
+    if(box._h!==h){box._h=h;box.innerHTML=h;box.querySelector("button").onclick=function(e){e.stopPropagation();open=!open;try{localStorage.setItem(OP,open?"1":"0");}catch(x){}tick();};}
+  });
+  return R;
 }
 function old(t,R){var h="",i=0;R.forEach(function(r){h+=E(t.slice(i,r.s))+"<del>"+E(t.slice(r.s,r.e))+"</del>";i=r.e;});return h+E(t.slice(i));}
 /* 백업 파일 여러 개면 파일 날짜가 늦은 것부터 넣어, 가장 먼저 받아 둔(고치기 전) 글이 남게 */
