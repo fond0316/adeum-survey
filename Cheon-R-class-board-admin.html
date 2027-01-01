@@ -1206,6 +1206,7 @@ input[type=date]{min-width:0;max-width:100%}
         <div class="step"><div class="st">🖥️ 교실 화면 모드 (전자칠판)</div><ol>
           <li>칠판에서 <b>학생용 링크</b> 열기 → 맨 아래 <b>🖥️ 교실 화면 모드</b> → 담임 비번 또는 회장 코드</li>
           <li>모든 호출이 크게 뜨고, 오늘 호출은 맨 위 한 줄에 남아요. 30초마다 새로고침돼요.</li>
+          <li>호출한 학생 이름은 비밀번호를 입력한 화면에서만 보여요. 학생 기기에는 자기 호출만 보여요. 담임 비번이나 회장 코드를 바꾸면 칠판에서 <b>🔑 줄</b>을 눌러 한 번 더 입력해요.</li>
           <li><b>처음 한 번 화면을 터치</b>해야 알림음이 나요.</li>
           <li>칠판에서 공지를 쓰려면 위쪽 <b>✏️ 관리</b> → 비번. 다 쓰면 <b>🖥️ 교실 화면 모드</b>로 돌아와요. 5분 동안 조작이 없으면 자동으로 돌아와요.</li></ol></div>
       </div></details>
@@ -1823,6 +1824,7 @@ let pre = null;   // { p: 미리 불러오는 중인 공지 데이터, t: 시작
 function startPrefetch(){ const p = jsonp({ action:'adminLoad', pw:PW }); p.catch(()=>{}); pre = { p, t:Date.now() }; }
 async function afterLogin(r){
   loginInfo = r; installId = r.installId || '';
+  if (r.boardKey) lsSet('sn_board_key_v1', { g:GAS, k:r.boardKey });   // 🔑 학생 화면 미리보기에서 호출 이름을 볼 수 있게
   if (r.mustChange){ $('npw1').value=''; $('npw2').value=''; msg('npwMsg','',true); return show('scrPw'); }
   if (!REGISTRY_URL || !installId){ isOwner = !REGISTRY_URL; startPrefetch(); return enterMain(); }
   startPrefetch();   // 공지 불러오기를 등록부 확인과 동시에 시작
@@ -3242,7 +3244,7 @@ function renderHelp(){
 }
 
 /* ===== 🔔 GAS 코드 버전 확인 ===== */
-const NEED_GAS = 12;       // 이 화면이 필요로 하는 GAS 코드 버전 (GAS를 고칠 때 같이 올려요)
+const NEED_GAS = 13;       // 이 화면이 필요로 하는 GAS 코드 버전 (GAS를 고칠 때 같이 올려요)
 let gasVer = null;
 const gasOld = () => gasVer !== null && gasVer < NEED_GAS;
 const gasBelow = v => gasVer !== null && gasVer < v;   // 사진·기간 공지는 GAS 버전 2부터 되니까, 그 기능의 확인은 버전 2 기준으로 (새 버전이 나와도 막히지 않게)
@@ -3252,7 +3254,7 @@ function renderGasBanner(){
   if ($('gasVerNow')) $('gasVerNow').textContent = gasVer === null ? '확인 중…' : old ? `버전 ${gasVer || '(옛 버전)'} → 최신 버전 ${NEED_GAS}로 업데이트가 필요해요` : `버전 ${gasVer} · 최신이에요 ✅`;
   if (!old) return;
   if (role === 'admin'){
-    $('gasBannerText').textContent = '새 기능(📝 신청 받기, 📮 쪽지, 📌 담임 업무, 💰 담임 가계부, 나이스 급식·학사일정, 검색·기간 공지·사진 올리기)을 쓰려면 내 구글 시트의 코드를 바꿔야 해요. 기존 공지·명단은 그대로예요. (3분이면 끝나요)';
+    $('gasBannerText').textContent = '새 기능(📝 신청 받기, 📮 쪽지, 📌 담임 업무, 💰 담임 가계부, 나이스 급식·학사일정, 검색·기간 공지·사진 올리기, 🔑 호출 이름 가리기)을 쓰려면 내 구글 시트의 코드를 바꿔야 해요. 기존 공지·명단은 그대로예요. (3분이면 끝나요)';
     $('gasBannerBtns').classList.remove('hide');
   } else {
     $('gasBannerText').textContent = '담임선생님이 코드를 업데이트해야 기간 공지·사진 올리기를 쓸 수 있어요. 담임선생님께 알려 주세요.';

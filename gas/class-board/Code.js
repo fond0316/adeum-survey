@@ -5,7 +5,7 @@
  */
 
 /** GAS 코드 버전 — 코드를 고칠 때마다 1씩 올려요. 관리 화면이 이 번호로 업데이트가 필요한지 알려줘요. */
-var GAS_VER = 12;
+var GAS_VER = 13;
 
 var TZ = 'Asia/Seoul';
 var SHEETS = {
@@ -223,8 +223,17 @@ function installId_() {
 function login_(p) {
   var role = auth_(p.pw);
   if (!role) return { ok: true, role: '' };
-  return { ok: true, role: role, gasVer: GAS_VER, installId: installId_(), className: getSetting_('학급명'),
+  return { ok: true, role: role, gasVer: GAS_VER, installId: installId_(), className: getSetting_('학급명'), boardKey: boardKey_(),
     mustChange: role === 'admin' && String(p.pw) === DEFAULT_PW };
+}
+/** 🔑 교실 화면 열쇠 (v13) — 비밀번호·회장 코드로 로그인한 기기에만 줘요. 이 열쇠가 있는 화면에만 호출 학생 이름을 내려줘요.
+ *  비밀번호나 회장 코드를 바꾸면 새로 만들어져서, 예전 기기는 다시 입력해야 해요. */
+function boardKey_() {
+  return getSetting_('교실화면열쇠') || lock_(function () {
+    var v = getSetting_('교실화면열쇠');
+    if (!v) { v = Utilities.getUuid(); setSetting_('교실화면열쇠', v); }
+    return v;
+  });
 }
 function year_() { return getSetting_('학년도') || Utilities.formatDate(new Date(), TZ, 'yyyy'); }
 function auth_(pw) {
@@ -451,15 +460,42 @@ function search_(p) {
   var norm = function (s) { return String(s || '').toLowerCase().replace(/\s+/g, ''); };
   var words = q.split(/\s+/).map(norm).filter(function (w) { return w; });
   if (!words.length) return { ok: true, q: q, results: [], more: false };
-  var tm = targetMap_(), am = attMap_();
+  var am = attMap_();
   var hits = rows_('notices').filter(function (r) {
     if (!r[0] || r[1] === '호출') return false;
     var text = norm(r[3] + ' ' + r[4]);
     return words.every(function (w) { return text.indexOf(w) >= 0; });
   }).sort(function (a, b) { return dateStr_(b[2]) < dateStr_(a[2]) ? -1 : dateStr_(b[2]) > dateStr_(a[2]) ? 1 : 0; });
-  return { ok: true, q: q, results: hits.slice(0, 50).map(function (r) { return noticeObj_(r, tm, am); }), more: hits.length > 50 };
+  return { ok: true, q: q, results: hits.slice(0, 50).map(function (r) { return noticeObj_(r, {}, am); }), more: hits.length > 50 };
 }
-function load_(p) {
+/** 학생 화면용으로 거르기 (v13) — 다른 학생의 학번·이름은 빼고 '내 것'만 (이름도 안 보내요: 학번만 알면 이름을 알 수 있게 되니까)
+ *  - 교실 화면 열쇠(bk)가 맞으면 전체를 그대로 줘요 (full: true)
+ *  - 다른 학생만 부른 호출은 아예 빼요. 대상 메모가 있는 호출은 모두에게 보여요.
+ *  - tn: 가려진 다른 대상 수, fin: 모두 다녀왔는지 */
+function viewFor_(all, p) {
+  var o = {}, sid = String(p.sid || ''), key = String(p.bk || '');
+  Object.keys(all).forEach(function (k) { if (k !== '_bk') o[k] = all[k]; });
+  if (key && all._bk && key === all._bk) { o.full = true; return o; }
+  var isMe = function (x) { return !!sid && String(x.sid) === sid; }, done = {};
+  o.notices = [];
+  all.notices.forEach(function (n) {
+    var tg = n.targets || [], dn = (all.callDone || {})[n.id] || [], mine = tg.filter(isMe);
+    if (n.type === '호출' && tg.length && !mine.length && !n.memo) return;
+    var c = {};
+    Object.keys(n).forEach(function (k) { c[k] = n[k]; });
+    c.targets = mine.map(function (x) { return { sid: x.sid, name: '' }; });
+    c.tn = tg.length - mine.length;
+    if (n.type === '호출') c.fin = tg.length ? tg.every(function (t) { return dn.some(function (d) { return d.sid === t.sid; }); }) : dn.length > 0;
+    o.notices.push(c);
+    var my = dn.filter(isMe);
+    if (my.length) done[n.id] = my.map(function (d) { return { sid: d.sid, name: '', at: d.at }; });
+  });
+  o.callDone = done;
+  return o;
+}
+function load_(p) { return viewFor_(loadAll_(p), p); }
+/** 전체 내용 — 학생 이름이 들어 있으니 꼭 viewFor_ 를 거쳐서 내보내요 */
+function loadAll_(p) {
   var sid = String(p.sid || '');
   var from = daysAgo_(60);
   var tm = targetMap_(), am = attMap_();
@@ -469,7 +505,7 @@ function load_(p) {
   var mine = sid ? rows_('confirms')
     .filter(function (r) { return r[1] === sid; })
     .map(function (r) { return r[0]; }) : [];
-  return { ok: true, className: getSetting_('학급명'), year: year_(), notices: notices, confirmed: mine, callDone: callDoneMap_(), links: linksList_(), gasVer: GAS_VER, serverTime: now_() };
+  return { ok: true, className: getSetting_('학급명'), year: year_(), notices: notices, confirmed: mine, callDone: callDoneMap_(), links: linksList_(), gasVer: GAS_VER, serverTime: now_(), _bk: getSetting_('교실화면열쇠') };
 }
 
 /* ---------- 빠른 불러오기 (학생 21~30명이 한꺼번에 열어도 가볍게) ----------
@@ -491,7 +527,7 @@ function fastLoad_(p) {
       var gens = cacheGens_();                       // 읽기 전에 번호를 적어 둠 (읽는 동안 저장이 있었다면 이 결과는 버려짐)
       var base = hit.base, cf = hit.cf;
       if (!base) {                                   // 공지·설정·링크 등 (확인 체크 제외)
-        base = load_({});
+        base = loadAll_({});
         delete base.confirmed; delete base.serverTime;
         cacheWrite_('base', gens.base, base);
       }
@@ -513,7 +549,7 @@ function loadAssemble_(base, cf, p) {
   Object.keys(base).forEach(function (k) { o[k] = base[k]; });
   o.confirmed = (sid && Object.prototype.hasOwnProperty.call(cf, 's' + sid)) ? cf['s' + sid].slice() : [];
   o.serverTime = now_();
-  return o;
+  return viewFor_(o, p);
 }
 function cacheGens_() {
   var g = {};
@@ -575,10 +611,12 @@ function cacheRead_() {
   return res;
 }
 
+/** 학번 등록 (v13) — 학번과 이름이 둘 다 맞아야 해요. 틀리면 어느 쪽이 틀렸는지도 알려주지 않아요 */
 function who_(p) {
-  var sid = String(p.sid || '');
-  var r = rows_('students').filter(function (x) { return x[0] === sid; })[0];
-  if (!r) return { ok: false, error: '명단에 없는 학번이에요. 담임선생님께 확인해 주세요.' };
+  var sid = String(p.sid || '').trim(), norm = function (s) { return String(s || '').normalize('NFC').replace(/\s+/g, ''); }, name = norm(p.name);
+  if (!name) return { ok: false, error: '이름도 입력해야 해요. 이름 칸이 안 보이면 화면을 새로고침해 주세요.' };
+  var r = rows_('students').filter(function (x) { return x[0] === sid && norm(x[1]) === name; })[0];
+  if (!r) return { ok: false, error: '학번과 이름이 명단과 달라요. 다시 확인하고, 계속 안 되면 담임선생님께 말씀드려 주세요.' };
   return { ok: true, sid: r[0], name: r[1] };
 }
 
@@ -604,6 +642,8 @@ function callDone_(p) {
   var sid = String(p.sid || '').trim(), nid = String(p.nid || ''), undo = p.undo === '1';
   var st = rows_('students').filter(function (x) { return x[0] === sid; })[0];
   if (!st) return { ok: false, error: '명단에 없는 학번이에요.' };
+  var out = { ok: true }, bk = String(p.bk || '');
+  if (bk && bk === getSetting_('교실화면열쇠')) out.name = st[1];   // 이름은 교실 화면에만
   var n = rows_('notices').filter(function (r) { return r[0] === nid; })[0];
   if (!n || n[1] !== '호출') return { ok: false, error: '호출 공지를 찾지 못했어요.' };
   return lock_(function () {
@@ -611,11 +651,11 @@ function callDone_(p) {
     for (var i = data.length - 1; i >= 0; i--) {
       if (data[i][0] === nid && data[i][1] === sid) {
         if (undo) sh.deleteRow(i + 2);
-        return { ok: true, name: st[1] };
+        return out;
       }
     }
     if (!undo) { ensureRows_(sh, sh.getLastRow() + 1); sh.getRange(sh.getLastRow() + 1, 1, 1, 4).setNumberFormat('@').setValues([[nid, sid, st[1], now_()]]); }
-    return { ok: true, name: st[1] };
+    return out;
   });
 }
 
@@ -629,9 +669,9 @@ function request_(p) {
   if (!exists) return { ok: false, error: '삭제된 공지예요.' };
   var rid = /^R[a-z0-9]{10,30}$/.test(String(p.rid || '')) ? String(p.rid) : '';
   return lock_(function () {
-    if (rid && rows_('requests').some(function (r) { return r[0] === rid; })) return { ok: true, name: st[1], already: true };   // 응답이 늦어 다시 보낸 같은 요청
+    if (rid && rows_('requests').some(function (r) { return r[0] === rid; })) return { ok: true, already: true };   // 응답이 늦어 다시 보낸 같은 요청
     sh_('requests').appendRow([rid || ('R' + Date.now()), nid, sid, st[1], text, now_(), '', '']);
-    return { ok: true, name: st[1] };
+    return { ok: true };
   });
 }
 
@@ -1056,11 +1096,15 @@ function saveSettings_(p) {
   return lock_(function () {
     if (s.year !== undefined) setSetting_('학년도', s.year);
     if (s.className !== undefined) setSetting_('학급명', s.className);
-    if (s.presidentCode !== undefined) setSetting_('회장코드', s.presidentCode);
+    if (s.presidentCode !== undefined) {
+      if (String(s.presidentCode) !== getSetting_('회장코드')) setSetting_('교실화면열쇠', '');   // 코드가 바뀌면 예전 기기의 교실 화면 열쇠도 끊어요
+      setSetting_('회장코드', s.presidentCode);
+    }
     if (s.newPw) {
       if (String(s.newPw) === DEFAULT_PW) throw new Error('초기 비밀번호와 다른 비밀번호로 정해 주세요.');
       if (String(s.newPw).length < 4) throw new Error('비밀번호는 4자 이상으로 정해 주세요.');
       setSetting_('관리자비번', s.newPw);
+      setSetting_('교실화면열쇠', '');
     }
     return { ok: true };
   });
