@@ -32335,5 +32335,122 @@ window._pkDiff={
 setInterval(function(){try{tick();}catch(e){}},600);
 })();
 </script>
+<script>
+/* ══ [담임 행발: 성격·인성 키워드를 등급에 맞게 랜덤으로] (추가 모듈, 2027-01-01 · 아듬샘: "인성도 행동발달등급이랑 비슷한걸로 랜덤배치되게 버튼 … 아무것도 적을게 없는애들 어떻게든 적어야하니까", "최상 상 중인애들도 … 꼭 교사입장에서 서술되는게 한문장은있어야해")
+   - 키워드 칸 아래 버튼 둘: 이 학생에게 넣기(누를 때마다 다른 말) · 등급은 있는데 키워드가 없는 학생 모두에게 한 번에
+   - 행발 글에 교사가 지켜본 말로 쓴 문장('~하는 모습이 돋보임')이 등급 문구 말고 하나도 없으면, 키워드로 한 문장을 만들어 넣음 (AI 안 씀)
+   - 행동발달 등급마다 말의 세기를 맞춤. 관계·태도·정서에서 하나씩, 반에서 덜 쓴 말부터. 출결·봉사·수상처럼 사실 확인이 필요한 말은 넣지 않음
+   - 아듬샘이 직접 고른 키워드는 그대로 두고 랜덤으로 넣은 것만 바꿈(dStudents[i].rndK). 확정한 글·등급 없는 학생·전출 학생은 건너뜀 ══ */
+(function(){
+"use strict";
+var C=window._dChk,G=window._dGrade;if(!C||!G||!window._dInpMine)return;
+var T="행발",K={
+"최상":[["친구들에게 신뢰를 주는 언행을 지님","타인을 먼저 생각하는 이타적 성격","집단 내 분위기를 긍정적으로 이끄는 능력이 있음","경청하는 자세가 뛰어남"],
+  ["책임감이 강함","학교생활 전반에서 모범적인 태도를 보임","맡은 역할을 끝까지 완수하는 완수 능력이 뛰어남","자기주도적임","공동의 이익을 위해 개인의 편의를 기꺼이 양보하는 마음이 있음"],
+  ["공감 능력이 뛰어남","어려운 상황에서도 감정을 잘 조절하는 정서적 안정감이 있음","자신만의 개성을 존중하면서도 타인의 개성을 인정하는 성숙함이 있음","타인의 어려움에 진심 어린 위로를 건넬 줄 아는 따뜻한 마음을 지님"]],
+"상":[["배려심이 깊음","팔로워십이 훌륭함","다양한 배경의 친구들과 잘 어울림","다른 사람의 수고를 알아보고 감사를 표현할 줄 앎"],
+  ["성실함","끈기 있음","꼼꼼하고 정확함","작은 일에도 최선을 다하는 성실한 생활 자세를 갖춤","자신의 실수를 인정하고 개선하려는 성숙한 태도를 지님"],
+  ["다양한 관점에서 문제를 바라보는 열린 사고방식을 지님","매사에 감사하는 마음을 갖고 주변을 밝게 만드는 에너지가 있음","침착하고 안정적임","긍정적인 사고방식"]],
+"중":[["조용하지만 필요한 순간 존재감이 뚜렷함","유머 감각이 있음","새로운 친구를 사귀는 데 거리낌이 없음","친구의 이야기를 잘 들어 줌"],
+  ["규칙을 잘 지킴","정직함","호기심이 많음","모르는 것을 인정하고 도움을 구하는 열린 태도를 지님"],
+  ["긍정적인 사고방식","침착하고 안정적임","유연한 사고력","감수성이 풍부함","자신의 감정을 솔직하고 건강하게 표현할 줄 앎"]],
+"하":[["친구들과 무난하게 어울림","도움을 받으면 고마움을 표현함","가까운 친구와 편안하게 지냄","친구의 말을 조용히 들어 줌"],
+  ["주어진 일을 조용히 해냄","학급의 기본 약속을 지키려고 함","자기 속도로 차근차근 해 나감","조금씩 나아지려는 모습을 보임"],
+  ["차분함","자신의 생각을 솔직하게 말함","관심 있는 일에 흥미를 보임","서두르지 않고 여유가 있음"]]};
+/* ── 교사가 지켜본 말로 쓴 문장 ── */
+var SEE=/(돋보임|인상적임|엿보임|드러남|눈에 띔|기대됨|관찰됨|느껴짐|보여 줌|보여줌|믿음직함|탁월함|뛰어남|훌륭함|대견함)\.?$|(모습|태도|자세|면모|마음)[을를]? ?보임\.?$/,
+  AD=[[/(성실|뚜렷|훌륭|정확|꼼꼼|풍부|정직|솔직|차분|편안|친절|원만|활발|다정|진지|겸손|온화|순수|명랑|쾌활|침착|신중|단정|무난|듬직|따뜻)함$/,"$1한"],[/(뛰어|빼어)남$/,"$1난"],[/강함$/,"강한"],[/함$/,"하는"],[/있음$/,"있는"],[/없음$/,"없는"],[/많음$/,"많은"],[/높음$/,"높은"],[/깊음$/,"깊은"],[/좋음$/,"좋은"],[/밝음$/,"밝은"],[/앎$/,"아는"],[/줌$/,"주는"],[/남$/,"나는"],[/감$/,"가는"],[/냄$/,"내는"],[/낌$/,"끼는"],[/림$/,"리는"],[/킴$/,"키는"],[/챙김$/,"챙기는"],[/지님$/,"지닌"],[/갖춤$/,"갖춘"],[/보임$/,"보이는"],[/적임$/,"적인"],[/편임$/,"편인"],[/학생임$/,"학생다운"]];
+function see(w,low){ /* '책임감이 강함' → '평소 책임감이 강한 모습이 돋보임.' */
+  w=String(w||"").trim().replace(/[.]+$/,"");if(!w)return "";var a=w;AD.some(function(x){if(x[0].test(w)){a=w.replace(x[0],x[1]);return true;}return false;});
+  var W=low?["엿보임","눈에 띔"]:["돋보임","인상적임","눈에 띔"],E=W[Math.floor(Math.random()*W.length)];
+  if(a!==w)return "평소 "+a+(/모습|태도|자세/.test(a)?" 점이 ":" 모습이 ")+E+".";
+  if(/[음임함됨]$/.test(w)||!/[가-힣]$/.test(w))return "";return "평소 "+w+((w.charCodeAt(w.length-1)-0xAC00)%28?"이 ":"가 ")+E+".";
+}
+var DG=window._dGate;if(DG&&DG.done){var _dn=DG.done;DG.done=function(text,tab,s,src,grade){
+  var out=_dn.apply(this,arguments);if(tab!==T||!out)return out;
+  try{
+    var A=String(out).replace(/\s+/g," ").trim().split(/(?<=[.])\s+/),g=String(grade("가나다.")).slice(5).trim(),z=g&&A.length>1&&A[A.length-1]===g?A.pop():"";
+    if(A.some(function(x){return SEE.test(x.replace(/\*\*/g,"").trim());}))return out;
+    var i=dStudents.indexOf(s),w=(i===dSelStu&&dActiveTab===T?dPersonality:(mine(s)||{}).pe||[]).slice(),k=rnd(s),P=preset(),L=w.filter(function(x){return k.indexOf(x)<0&&P.indexOf(x)>=0;}).concat(w.filter(function(x){return k.indexOf(x)>=0;})),v=""; /* 직접 고른 말 먼저. 손으로 쓴 말은 칭찬이 아닐 수 있어 쓰지 않음 */
+    while(L.length&&!v)v=see(L.shift(),gr(s)==="하");if(!v)return out;
+    var mx=dGetByteRange(T)[1],n0=A.length;while(A.length>1&&dCalcBytes(A.concat(v,z||[]).join(" "))>mx)A.pop(); /* 넘치면 뒤쪽 문장부터 빼고, 빼기 전 글은 이력에 */
+    if(A.length<n0){s.history=s.history||{};s.history[T]=[{text:out,time:"교사 문장 넣기 전"}].concat(s.history[T]||[]).slice(0,5);}
+    return A.concat(v,z||[]).join(" ");
+  }catch(e){return out;}
+};}
+var last=null,tm=0;
+function $(i){return document.getElementById(i);}
+function nm(s){return String((s&&s.name)||"").trim();}
+function preset(){return [].concat.apply([],Object.keys(D_PERSONALITY).map(function(k){return D_PERSONALITY[k];}));}
+function gr(s){var o=G.of(s,T);return o&&K[o.g]?o.g:"";}
+function rnd(s){return s.rndK&&s.rndK.n===nm(s)?s.rndK.k:[];}
+function mine(s){var o=s.inp&&s.inp[T];if(o&&(!o.n||o.n===nm(s)))return o;return (s.inpOld&&s.inpOld[T+"|"+nm(s)])||null;}
+function ids(){return C.ids().filter(function(i){var s=dStudents[i];return s&&nm(s)&&!G.out(s);});}
+function used(skip){var u={};ids().forEach(function(i){if(i!==skip)((mine(dStudents[i])||{}).pe||[]).forEach(function(w){u[w]=(u[w]||0)+1;});});return u;}
+/* 관계·태도·정서에서 하나씩: 반에서 덜 쓴 말부터, 같으면 무작위. not = 방금 넣었던 말 */
+function pick(i,g,not,have){
+  var u=used(i);return K[g].map(function(L){
+    var a=L.filter(function(w){return not.indexOf(w)<0&&have.indexOf(w)<0;});if(!a.length)a=L.filter(function(w){return have.indexOf(w)<0;});if(!a.length)return "";
+    var m=Math.min.apply(null,a.map(function(w){return u[w]||0;}));a=a.filter(function(w){return (u[w]||0)===m;});return a[Math.floor(Math.random()*a.length)];
+  }).filter(Boolean);
+}
+/* i번 학생의 행발 입력에 넣음. 지금 보고 있는 학생이면 화면 값도 같이 */
+function give(i){
+  var s=dStudents[i],g=gr(s),old=rnd(s),P=preset(),n=nm(s),o=mine(s),cur=s.inp&&s.inp[T];
+  if(cur&&cur.n&&cur.n!==n){(s.inpOld=s.inpOld||{})[T+"|"+cur.n]=cur;} /* 그 번호의 앞 학생 입력은 따로 보관 */
+  o=o?JSON.parse(JSON.stringify(o)):{};if(s.inpOld)delete s.inpOld[T+"|"+n];
+  if(i===dSelStu&&dActiveTab===T){o.pe=dPersonality.slice();o.cu=dCustomPersonalities.slice();}
+  var pe=(o.pe||[]).filter(function(w){return old.indexOf(w)<0;}),cu=(o.cu||[]).filter(function(w){return old.indexOf(w)<0;}),N=pick(i,g,old,pe);
+  o.pe=pe.concat(N);o.cu=cu.concat(N.filter(function(w){return P.indexOf(w)<0;}));if(!o.cu.length)delete o.cu;o.n=n;
+  s.inp=s.inp||{};s.inp[T]=o;s.rndK={n:n,k:N};show(i,o);return N;
+}
+function show(i,o){
+  if(i===dSelStu&&dActiveTab===T){dPersonality=(o.pe||[]).slice();dCustomPersonalities=(o.cu||[]).slice();dRenderSelectedPersonalityTags();dRenderPersonalityModalBtn();dRenderCustomPersonalityBtns();}
+}
+function busy(){if(dLoading||(window._dBulk&&window._dBulk.running())){alert("글을 만드는 중이에요. 끝난 뒤에 눌러 주세요.");return true;}return false;}
+/* 키워드가 없는 학생 (확정한 글은 뺌) */
+function bare(){return ids().filter(function(i){var s=dStudents[i];return !G.lock(s,T)&&!(i===dSelStu&&dActiveTab===T?dPersonality:(mine(s)||{}).pe||[]).length;});}
+function who(i){return (i+1)+"번 "+nm(dStudents[i]);}
+function one(){
+  if(busy())return;var s=dStudents[dSelStu];if(!s||!nm(s))return;
+  if(!gr(s)){alert("위에서 행동발달 등급을 먼저 눌러 주세요. 등급에 맞는 말로 골라 드려요.");return;}
+  last=null;give(dSelStu);dSaveStudents();draw();
+}
+function many(){
+  if(busy())return;
+  if(last){var b=last;last=null;b.forEach(function(x){ /* 넣은 말만 뺌: 그 사이 적은 다른 입력은 그대로 */
+      var s=dStudents[x.i];if(!s||nm(s)!==x.n)return;var o=mine(s),k=x.k,f=function(w){return k.indexOf(w)<0;};if(!o)return;
+      if(x.i===dSelStu&&dActiveTab===T){o.pe=dPersonality.slice();o.cu=dCustomPersonalities.slice();}
+      o.pe=(o.pe||[]).filter(f);o.cu=(o.cu||[]).filter(f);delete s.rndK;show(x.i,o);});dSaveStudents();dRenderStuList();draw();return;}
+  var A=bare(),L=A.filter(function(i){return gr(dStudents[i]);}),N=A.filter(function(i){return !gr(dStudents[i]);});
+  var no=N.length?"\n\n등급이 없어서 건너뛰는 학생 "+N.length+"명: "+N.map(who).join(", "):"";
+  if(!L.length){alert("넣을 학생이 없어요."+(no||"\n모두 키워드가 있어요."));return;}
+  if(!confirm("키워드가 없는 학생 "+L.length+"명에게 등급에 맞는 키워드를 3개씩 넣을까요?\n"+L.map(function(i){return who(i)+" ("+gr(dStudents[i])+")";}).join(", ")+no))return;
+  var out=[];last=[];
+  L.forEach(function(i){var k=give(i);last.push({i:i,n:nm(dStudents[i]),k:k});out.push(who(i)+": "+k.join(" / "));});
+  dSaveStudents();dRenderStuList();draw();
+  alert("🎲 "+L.length+"명에게 넣었어요. 랜덤이라 실제 모습과 다른 학생은 그 학생을 열어 바꿔 주세요.\n\n"+out.join("\n"));
+}
+function draw(){
+  var t=$("d-selected-personality-tags");if(!t)return;var b=$("d-rk");
+  if(!b){b=document.createElement("div");b.id="d-rk";b.addEventListener("click",function(e){var x=e.target.closest("button");if(!x)return;if(x.dataset.a==="1")one();else many();});t.parentNode.insertBefore(b,t.nextSibling);}
+  if(dActiveTab!==T||!C.ids().length){b.style.display="none";return;}
+  b.style.display="flex";var s=dStudents[dSelStu]||{},g=gr(s),n=last?last.length:bare().length,k=rnd(s).some(function(w){return dPersonality.indexOf(w)>=0;});
+  var h='<button type="button" data-a="1">🎲 '+(k?"다른 키워드로":(g?"‘"+g+"’ 등급에 맞게 랜덤":"등급에 맞게 랜덤"))+"</button>"+(last?'<button type="button" data-a="2">↩ 방금 넣은 '+n+"명 되돌리기</button>":n?'<button type="button" data-a="2">🎲 키워드 없는 학생 '+n+"명 한 번에</button>":"");
+  if(b._h!==h){b._h=h;b.innerHTML=h;}
+}
+function soon(){clearTimeout(tm);tm=setTimeout(function(){try{draw();}catch(e){}},60);}
+["dRenderInputCol","dRenderSelectedPersonalityTags","dRenderCustomPersonalityBtns"].forEach(function(n){var o=window[n];if(typeof o==="function")window[n]=function(){var r=o.apply(this,arguments);soon();return r;};});
+["dSwitchTab","dSetClassName"].forEach(function(n){var o=window[n];if(typeof o==="function")window[n]=function(){last=null;return o.apply(this,arguments);};});
+var _sg=G.set;G.set=function(){var r=_sg.apply(this,arguments);soon();return r;};
+document.addEventListener("click",function(e){if(e.target&&e.target.closest&&e.target.closest("#d-gr-card"))soon();},true);
+soon();
+window._dRk={see:see,K:K,SEE:SEE};
+})();
+</script>
+<style>
+#d-rk{display:none;flex-wrap:wrap;gap:6px;margin-top:8px;}#d-rk button{min-height:36px;padding:5px 12px;border:1px solid #c4b5fd;border-radius:8px;background:#f5f3ff;color:#6d28d9;font-size:calc(12px * var(--gbf,1));font-weight:700;font-family:inherit;cursor:pointer;}
+@media(max-width:900px){#d-rk button{min-height:44px;}}
+</style>
 </body>
 </html>
