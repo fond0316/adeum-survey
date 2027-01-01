@@ -147,3 +147,5 @@
 | 38 | 고3상담 (고3 상담 워크스페이스) | `Cheon-R-gosam-counsel.html` (원본·빌드는 프로젝트 폴더 `senior-counsel/`. 짝 GAS 앱 '3학년 수시 지원 현황판'은 프로젝트 폴더 `senior-counsel/susi-board/`, 저장소에는 없음) | 고3 담임 연간 상담 워크스페이스 |
 | 39 | 허리비서 | `Cheon-R-mom-health.html` (서버 GAS는 🔒 비공개 저장소 `fond0316/claude-hq`의 `apps/mom-health/`) | 딸래미표 엄마 허리 비서 |
 | 40 | 수학탐험 (아듬's 수학탐험·곰곰 수학섬) | `Cheon-R-math-adventure.html` (+`-GAS.gs`, 원본·빌드는 프로젝트 폴더 `bear-island/`) | 아듬's 수학탐험 (곰·토끼로 섬을 돌며 친구와 수학 대결하는 실시간 3D 게임) |
+| 41 | 문장사전 (생기부 문장 사전) | `Cheon-R-saengibu-dict.html` | 생기부 문장 사전 · 담임·교과 |
+| 42 | 점검기 (개인 생기부 점검기) | `Cheon-R-saengibu-checker.html` (배포판은 36번 점검기배포판) | 🔎 생기부 점검기 |
