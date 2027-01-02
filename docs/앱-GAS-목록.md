@@ -34,7 +34,7 @@
 | 사라진 타임캡슐 | `Cheon-R-timecapsule-escape.html` | 선생님별 새 시트 (B구조, `?gas=`) | ✅ (루트 `Cheon-R-timecapsule-escape-GAS.gs`) | | | 없음 (?gas=) | 높음 | 12-14 추가. 배포용이라 아듬샘 본인 시트가 있으면 clasp 등록 대상 |
 | 예비고1 개념지도 · 오개념OX · 연산드릴 | `Cheon-R-prehigh-math-map.html`, `-ox.html`, `-drill.html` | 짝 시트 없음 (등록부 GAS의 `prehigh` 기능 사용) | ❌ 필요 없음 | | | 등록부 주소만 (app=`prehigh-math`/`prehigh`) | 높음 | 12-14 추가 |
 | 담임상담 AI | `Cheon-R-homeroom-counsel-ai.html` | 짝 시트 없음 | ❌ | | | 없음 | 보통 | 12-14 추가. 자체 GAS 없는 것으로 보임 |
-| 생기부 점검기 | `Cheon-R-saengibu-checker.html` | 짝 시트 없음 | ❌ | | | 없음 | 보통 | 12-14 추가. CLAUDE.md 별칭 표에 아직 없음 |
+| 생기부 점검기 | `Cheon-R-saengibu-checker.html` | 짝 시트 없음 | ❌ | | | 없음 | 보통 | 12-14 추가. docs/앱목록.md 별칭 표에 아직 없음 |
 | 취미허브·하이록스·릴스편집기·삿포로여행·삿포로쇼핑 | 각 HTML | 짝 시트 없음 | ❌ | | | 없음 | 높음 | 12-14 추가. GAS 주소가 HTML에 없음 |
 
 ## 참고: 단독 스크립트 (`clasp list`에 나오는 것)

@@ -18,5 +18,5 @@ description: adeum-survey 저장소에 새 학교 앱(HTML, 필요하면 GAS)을
 5. **등록부에 앱 추가** (`.claude/rules/registry.md`의 ①~⑤) — 등록부 배포 전 자체점검·매번 승인.
 6. **GAS가 있으면** clasp 등록: 아듬샘에게 편집기 주소만 받아 `gas/<앱폴더>/` 만들고 `.clasp.json` 등록 → `gas.md`의 clasp 목록 표에 한 줄 추가 → 배포는 `gas-deploy` 스킬.
 7. **검증**: Node 문법 검사 + Playwright UI 테스트(+ GAS 모의 서버 테스트).
-8. **목록 갱신**: `CLAUDE.md` 앱 별칭 표에 한 줄 추가, 같은 푸시 안에서 런처에도 꼭 추가(`launcher.md`) 후 "런처에도 넣었어요" 알리기.
+8. **목록 갱신**: `docs/앱목록.md` 별칭 표에 한 줄 추가, 같은 푸시 안에서 런처에도 꼭 추가(`launcher.md`) 후 "런처에도 넣었어요" 알리기.
 9. **diff 요약 보고 → "올려" 받으면 main 푸시.**
