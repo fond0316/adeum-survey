@@ -149,3 +149,4 @@
 | 40 | 수학탐험 (아듬's 수학탐험·곰곰 수학섬) | `Cheon-R-math-adventure.html` (+`-GAS.gs`, 원본·빌드는 프로젝트 폴더 `bear-island/`) | 아듬's 수학탐험 (곰·토끼로 섬을 돌며 친구와 수학 대결하는 실시간 3D 게임) |
 | 41 | 문장사전 (생기부 문장 사전) | `Cheon-R-saengibu-dict.html` | 생기부 문장 사전 · 담임·교과 |
 | 42 | 점검기 (개인 생기부 점검기) | `Cheon-R-saengibu-checker.html` (배포판은 36번 점검기배포판) | 🔎 생기부 점검기 |
+| 43 | 오답노트 (오답 노트) | `Cheon-R-wrong-note.html` (+`-GAS.gs`, clasp 폴더 `gas/wrong-note/`, 시안·점검 스크립트는 프로젝트 폴더 `wrong-note/`) | 오답 노트 (아듬샘 반 전용, 태블릿) |

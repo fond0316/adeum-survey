@@ -48,6 +48,7 @@ paths:
 | CLASS BOARD (클래스보드) | `Cheon-R-class-board.html`, `-admin.html` | `gas/class-board/` | `13fg8qOKdL7SKBOVDSeePoQGwzio_iGjoOyyKzkIjB_LyNeioA4ZNW1uC` | `AKfycbzERKwAKTMf0pczTMmSpj2-jf905cyUQVKA6WoukJ6M5mmEdULhlPHCQ7H3NVzAcuVe` (@31 기준, GAS v13) |
 | 수학탐험 | `Cheon-R-math-adventure.html` | `gas/math-adventure/` (원본 `Cheon-R-math-adventure-GAS.gs`와 같게. `appsscript.json`은 아직 없음 → 첫 clasp 배포 전 `clasp pull`로 받기) | `1eU8JJe9kHRwRweQCqBY-KYuPbRm8YHdhLzew361i4r428PE1ftsSVzIX` | `AKfycbxPioHkSgdh2h_RbbcIyhSmhNDG3EeM7FgE1cDp-eZSCbCbxQgnkyivkC074ZylR2C7` (@5 기준, 12-30 입장 잠금·대결 멈춤 수정) |
 | 허리비서 | 🔒 비공개 | 비공개 저장소 `fond0316/claude-hq`의 `apps/mom-health/gas/` | 비공개 저장소에 기록 | 비공개 저장소에 기록 |
+| 오답 노트 | `Cheon-R-wrong-note.html` | `gas/wrong-note/` (원본 `Cheon-R-wrong-note-GAS.gs`와 같게) | `1EXU3YNm-eFAqswrUZEgSbkg3GVPVRyOx_J7kyMKhcBlkqV5aUbyY8TOe` | 공개 저장소에 적지 않음 → `clasp deployments`로 확인 (비밀번호 시험·잠금 방해를 막으려고) |
 
 ## GAS 작업 때 먼저 알려줄 것
 - 앱 GAS 작업을 시작할 때 docs/앱-GAS-목록.md에 스크립트 ID가 비어 있으면: "그 앱 시트 → 확장 프로그램 → Apps Script → 편집기 주소창을 통째로 복사해서 붙여 주세요"라고 안내하고, 주소에서 ID를 뽑아 표를 채운다.
