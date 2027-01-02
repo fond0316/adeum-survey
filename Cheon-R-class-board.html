@@ -4252,6 +4252,7 @@ body.board .apqr canvas{width:150px;height:150px}
  * 기존 코드는 건드리지 않고 load·card·openDetail을 감싸서 끼워 넣어요.
  * 양식과 '내 응답'은 GAS의 apMine으로 따로 받아요. (GAS가 옛 버전이면 조용히 아무것도 안 보여요) */
 let apForms = {}, apMineMap = {}, apAt = 0, apBusy = false, apSaving = false;
+let apLock = '';   // 🔒 '' 열림 · 'set' 쪽지 비밀번호를 아직 안 정함 · 'pin' 비밀번호 입력 필요 (v14)
 const apOn = () => !DEMO;
 const apDueTxt = s => { const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/); if (!m) return ''; const d = new Date(+m[1], +m[2] - 1, +m[3]); return (+m[2]) + '/' + (+m[3]) + '(' + '일월화수목금토'[d.getDay()] + ') ' + m[4] + ':' + m[5]; };
 const apNowMin = () => { const d = new Date(); return ymd(d) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -4265,9 +4266,12 @@ async function apFetch(force){
   if (gasVer !== null && gasVer < 10) return;   // 옛 GAS: 신청 기능 없음
   apBusy = true;
   try{
-    const r = await jsonp({ action:'apMine', sid: me ? me.sid : '' });
+    const who = me ? String(me.sid) : '';
+    const r = await jsonp({ action:'apMine', sid: me ? me.sid : '', tok: dmTokGet() });
+    if (who !== (me ? String(me.sid) : '')) return;   // 받는 사이 학번이 바뀌었으면 앞사람 응답은 버려요 (바로 다시 받아요)
     const m = {}; (r.forms || []).forEach(f => m[f.nid] = f);
     apForms = m; apMineMap = r.mine || {}; apAt = Date.now();
+    apLock = String(r.lock || '');   // 🔒 v14: 비밀번호를 넣어야 내 응답이 와요 (옛 GAS면 항상 '')
     render();
     const det = document.getElementById('detOv');
     if (det && det.classList.contains('show') && apOpenId) apDecorate(apOpenId);
@@ -4383,7 +4387,7 @@ async function apSend(nid, v, btn){
   apSaving = true; btn.disabled = true;
   const m = document.getElementById('apMsg'); if (m){ m.className = 'apmsg'; m.textContent = '저장 중…'; }
   try{
-    const r = await jsonp({ action:'apSet', sid:me.sid, nid, v });
+    const r = await jsonp({ action:'apSet', sid:me.sid, tok:dmTokGet(), nid, v });
     const was = apMineMap[nid] && apMineMap[nid].v === 'Y';
     apMineMap[nid] = { v:r.v, at:r.at };
     if (f.kind === 'yn' && f.cap) f.count = Math.max(0, f.count + (r.v === 'Y' ? 1 : 0) - (was ? 1 : 0));
@@ -4393,6 +4397,7 @@ async function apSend(nid, v, btn){
   }catch(e){
     const m2 = document.getElementById('apMsg'); if (m2){ m2.className = 'apmsg no'; m2.textContent = e.message || '저장하지 못했어요.'; }
     btn.disabled = false;
+    apPinFail(e);
   }finally{ apSaving = false; }
 }
 /* 화면을 다시 그릴 때마다 띠도 맞춰요 + 첫 불러오기는 이 코드보다 먼저 시작될 수 있어서 한 번 더 확인 */
@@ -4528,7 +4533,7 @@ async function apFdSend(nid, v, btn){
   apSaving = true; btn.disabled = true;
   if (m){ m.className = 'apmsg'; m.textContent = '저장 중…'; }
   try{
-    const r = await jsonp({ action:'apSet', sid:me.sid, nid, v, t:JSON.stringify(vals) });
+    const r = await jsonp({ action:'apSet', sid:me.sid, tok:dmTokGet(), nid, v, t:JSON.stringify(vals) });
     const was = apMineMap[nid] && apMineMap[nid].v === 'Y';
     apMineMap[nid] = { v:r.v, at:r.at, t:r.t || vals };
     if (f.kind === 'yn' && f.cap) f.count = Math.max(0, f.count + (r.v === 'Y' ? 1 : 0) - (was ? 1 : 0));
@@ -4539,6 +4544,7 @@ async function apFdSend(nid, v, btn){
   }catch(e){
     const m2 = document.getElementById('apMsg'); if (m2){ m2.className = 'apmsg no'; m2.textContent = e.message || '저장하지 못했어요.'; }
     btn.disabled = false;
+    apPinFail(e);
   }finally{ apSaving = false; }
 }
 /* 글을 적는 중에는 자동 새로고침이 상자를 다시 그리지 않게 (적던 글·커서 지키기) */
@@ -4620,6 +4626,89 @@ card = function(n, inSearch){
   return i < 0 ? h : c.slice(0, i) + apLnHtml(f) + c.slice(i);
 };
 if (loaded) render();   // 이 코드보다 먼저 그려진 카드가 있으면 한 번 맞춰요
+</script>
+<style>
+/* ===== 🔒 신청 응답 잠금 (v14) ===== */
+.apln.l{background:#ECE8F7}.apln.l .g{background:var(--main)}.apln.l b{color:var(--main-d)}
+.apln.l .go{background:var(--main);color:#fff;border-radius:9px;padding:8px 13px;font-size:14px}
+.aplk{margin-top:12px;padding:12px;border-radius:12px;background:#ECE8F7;font-size:14px;line-height:1.5;color:var(--tx);word-break:keep-all}
+.aplk button{width:100%;min-height:50px;border-radius:12px;background:var(--main);color:#fff;font-size:16px;font-weight:700;margin-top:10px}
+</style>
+<script>
+/* ===== 🔒 신청 응답은 나만 보기 (v14) =====
+ * 서버가 apLock 을 주면 내 응답 대신 '비밀번호 넣기'를 보여줘요. 비밀번호 창은 📮 쪽지함 것을 그대로 써요.
+ * 한 번 넣으면 이 기기에 기억돼요. 옛 GAS는 apLock 이 없어서 원래 화면 그대로예요. */
+let apPinWant = false;   // 신청 때문에 비밀번호 창을 연 상태 (맞으면 쪽지함 대신 신청으로 돌아가요)
+const apLocked = () => !!(apLock && me && !BOARD && !PREVIEW && !DEMO);
+/* 이 기기에서 학번을 바꾸면 앞사람 응답·적던 글을 바로 비워요 */
+let apOwner = me ? String(me.sid) : '';
+function apSwap(){
+  const s = me ? String(me.sid) : ''; if (s === apOwner) return;
+  apOwner = s; apMineMap = {}; apLock = ''; apTx = null; apPick = null; apFdYn = null; apNote = { nid:'', text:'', at:0 }; apPinWant = false;
+}
+const _apFetchLk = apFetch;
+apFetch = function(force){ apSwap(); return _apFetchLk(force); };
+const apPinGo = () => apLock === 'set' ? '비밀번호 정하기' : '비밀번호 넣기';
+function apUnlock(){
+  if (!apLocked()) return;
+  apPinWant = true;
+  document.getElementById('dmOv').classList.add('show');
+  apLock === 'set' ? dmShowSetup() : dmShowPin();
+}
+/* 저장하다가 열쇠가 안 맞으면 비밀번호 창을 열어요 (고른 것·적은 글은 그대로 남아요) */
+function apPinFail(e){
+  const m = (e && e.message) || '';
+  const k = /쪽지 비밀번호를 먼저 정해/.test(m) ? 'set' : /쪽지 비밀번호를 다시 입력/.test(m) ? 'pin' : '';
+  if (!k) return;
+  lsSet(DMK.tok, null); apLock = k; apUnlock();
+}
+const _openDmLk = openDm;
+openDm = function(){ apPinWant = false; return _openDmLk(); };
+const apPinText = t => { const p = apPinWant && dmBox().querySelector('p'); if (p) p.innerHTML = t; };
+const _dmSetupLk = dmShowSetup;
+dmShowSetup = function(){ _dmSetupLk(); apPinText('내 신청 응답은 나만 볼 수 있어야 해요. 쪽지함과 같이 쓰는 <b>숫자 4자리</b>를 정해 주세요. 이 기기에 기억돼서 다음부터는 안 물어봐요.'); };
+const _dmPinLk = dmShowPin;
+dmShowPin = function(msg){ _dmPinLk(msg); apPinText('내 신청 응답을 보려면 쪽지 비밀번호 숫자 4자리를 입력해 주세요.'); };
+const _dmLoadLk = dmLoad;
+dmLoad = async function(quiet){
+  if (apPinWant && dmTokGet()){ apPinWant = false; closeOv('dmOv'); return apFetch(true); }
+  await _dmLoadLk(quiet);
+  if (apLock && dmTokGet()) apFetch(true);   // 쪽지함에서 비밀번호를 넣었으면 신청도 같이 열려요
+};
+/* 카드 아래 '내 상태' 줄 */
+const _apLnStateLk = apLnState;
+apLnState = function(f){
+  if (!apLocked()) return _apLnStateLk(f);
+  return { k:'l', t:'내 응답은 잠겨 있어요', s: apClosed(f) ? '마감된 신청이에요' : apLock === 'set' ? '비밀번호를 정하면 열려요' : '비밀번호를 넣으면 열려요', go:'열기' };
+};
+AP_LN_IC.l = apLnIcon('M4 7.5h8v5H4zM5.5 7.5V5.5a2.5 2.5 0 0 1 5 0v2');
+/* 자세히 보기 상자: 양식은 보이고, 고르기는 잠그고, 비밀번호 단추를 붙여요 */
+const _apDecorateLk = apDecorate;
+apDecorate = function(id){
+  apSwap();
+  if (!apLocked()) return _apDecorateLk(id);
+  const a = apTx, b = apPick, c = apFdYn;
+  _apDecorateLk(id);
+  apTx = a; apPick = b; apFdYn = c;   // 잠긴 동안 그린 빈 값이 남아 진짜 응답을 가리지 않게
+  const box = document.querySelector('#detBox .apbox'); if (!box || box.querySelector('.aplk')) return;
+  box.querySelectorAll('.apyn button,.apit,.apfin').forEach(x => { x.disabled = true; });
+  box.querySelectorAll('.apsave').forEach(x => x.remove());
+  const n = document.createElement('div'); n.className = 'aplk';
+  n.innerHTML = `🔒 ${apLock === 'set' ? '쪽지 비밀번호를 정하면' : '쪽지 비밀번호를 넣으면'} ${apClosed(apForms[id]) ? '내가 한 응답을 볼 수 있어요.' : '내 응답을 보고 신청할 수 있어요.'} 이 기기에서 한 번만 하면 돼요.<button type="button" onclick="apUnlock()">${apPinGo()}</button>`;
+  const m = box.querySelector('#apMsg'); box.insertBefore(n, m ? m.nextSibling : null);
+};
+/* 맨 위 띠: 응답했는지 아직 모르니 '확인할 신청'으로 */
+const _apBannerLk = apBanner;
+apBanner = function(){
+  apSwap();
+  _apBannerLk();
+  const b = document.getElementById('apBan'); if (!b) return;
+  if (!b._go) b._go = b.onclick;
+  const lk = apLocked() && b.classList.contains('show');
+  b.onclick = lk ? apUnlock : b._go;
+  if (lk) b.innerHTML = `<span>🔒 확인할 신청 ${apPending().length}건 · 비밀번호 필요</span><span style="white-space:nowrap">열기 ›</span>`;
+};
+if (loaded) render();
 </script>
 <script>
 /* ===== 🖥️ 교실 화면: 새 버전이 올라오면 저절로 새로고침 =====

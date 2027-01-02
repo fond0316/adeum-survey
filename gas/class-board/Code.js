@@ -5,7 +5,7 @@
  */
 
 /** GAS 코드 버전 — 코드를 고칠 때마다 1씩 올려요. 관리 화면이 이 번호로 업데이트가 필요한지 알려줘요. */
-var GAS_VER = 13;
+var GAS_VER = 14;
 
 var TZ = 'Asia/Seoul';
 var SHEETS = {
@@ -1132,7 +1132,7 @@ function dmHash_(s) {
   return b.map(function (x) { var v = (x < 0 ? x + 256 : x).toString(16); return v.length < 2 ? '0' + v : v; }).join('');
 }
 function dmPinHash_(sid, pin) { return dmHash_(installId_() + '|' + sid + '|' + pin); }
-function dmTok_(sid, pinHash) { return dmHash_(pinHash + '|tok|' + sid); }   // 이 기기에 기억해 둘 열쇠 — 비밀번호가 바뀌면 저절로 못 쓰게 돼요
+function dmTok_(sid, pinHash) { return dmHash_(pinHash + '|tok|' + sid + '|' + dmSecret_()); }   // 이 기기에 기억해 둘 열쇠 — 비밀번호가 바뀌면 저절로 못 쓰게 돼요
 function dmPinRow_(sid) {
   var d = rows_('dmPin');
   for (var i = 0; i < d.length; i++) if (d[i][0] === sid) return { row: i + 2, hash: d[i][1], at: d[i][2], fail: Number(d[i][3]) || 0, lockUntil: Number(d[i][4]) || 0 };
@@ -2197,3 +2197,46 @@ apDelete_ = function (p) {
     return res;
   });
 };
+
+/* =====================================================================
+ * 🔒 신청 응답은 본인만 (v14) — 학번만 알면 남의 응답·적은 글이 조회되던 것을 쪽지 비밀번호로 막아요
+ *  - 양식(forms)은 비밀번호 없이 그대로 보여요. '내 응답'(mine)은 기기 열쇠(tok)가 맞아야 나가요.
+ *  - 열쇠가 없거나 틀리면 mine 은 비우고 lock 만 알려줘요: 'set' = 아직 비밀번호를 안 정함, 'pin' = 비밀번호 입력 필요.
+ *  - 응답 저장도 열쇠가 맞아야 해요 (남의 학번으로 바꾸거나, 저장 결과로 기존 응답을 알아내는 것 방지).
+ * ===================================================================== */
+function apLockOf_(p) {
+  var sid = String(p.sid || '').trim(), tok = String(p.tok || '');
+  if (!sid) return '';
+  var pr = dmPinRow_(sid);
+  if (!pr || !pr.hash) return 'set';
+  return tok && tok === dmTok_(sid, pr.hash) ? '' : 'pin';
+}
+var apMine1_ = apMine_;
+apMine_ = function (p) {
+  var lock = apLockOf_(p);
+  if (!lock) return apMine1_(p);
+  var res = apMine1_({ sid: '' });   // 학번 없이 불러서 양식만
+  res.lock = lock;
+  return res;
+};
+var apSet1_ = apSet_;
+apSet_ = function (p) {
+  if (p.tok === undefined) throw new Error('앱이 새로워졌어요. 화면을 새로고침한 뒤 다시 해 주세요.');   // 새로고침 안 한 옛 화면
+  dmAuth_(p);
+  return apSet1_(p);
+};
+
+/* 🔐 기기 열쇠에 섞는 비밀값 (v14) — 이 시트 '설정' 탭에만 있고 어떤 화면으로도 안 보내요.
+ *  설치ID는 회장 코드로 로그인해도 내려가서, 그것만으로는 남의 열쇠를 계산할 수 있었어요. 쪽지 비밀번호 자체는 그대로예요. */
+function dmSecret_() {
+  return getSetting_('쪽지열쇠비밀값') || lock_(function () {
+    var v = getSetting_('쪽지열쇠비밀값');
+    if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); setSetting_('쪽지열쇠비밀값', v); SpreadsheetApp.flush(); }
+    return v;
+  });
+}
+/* 비밀값은 저장 잠금에 들어가기 전에 먼저 만들어 둬요 (잠금 안에서 또 잠그지 않게) */
+var dmPinSet0_ = dmPinSet_;
+dmPinSet_ = function (p) { dmSecret_(); return dmPinSet0_(p); };
+var dmPinCheck0_ = dmPinCheck_;
+dmPinCheck_ = function (p) { dmSecret_(); return dmPinCheck0_(p); };
