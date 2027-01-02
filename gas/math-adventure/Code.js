@@ -72,6 +72,7 @@ function route(p) {
       case 'cancel': out = cancel_(R, p, now); break;
       case 'ans': out = ans_(R, p, now, room); break;
       case 'leave': out = leave_(R, p); break;
+      case 'drop': out = drop_(R, p, now, room); break;
       case 'rename': out = rename_(R, p, now); break;
       case 'info': out = { ok: true, players: act_(R, now).map(function (x) { return { n: R.players[x].n, lv: R.players[x].lv, w: R.players[x].w, l: R.players[x].l }; }) }; break;
       default: return { ok: false, err: '알 수 없는 요청' };
@@ -138,6 +139,72 @@ function rename_(R, p, now) {
   }
   me.n = name;
   return { ok: true, name: name };
+}
+
+/* ---------- 사목: 선공 문제 → 한 수씩 번갈아 (7×6, 칸 0은 왼쪽 아래) ---------- */
+var C4_MOVE_MS = 13000;   // 화면에서는 7초. 7초가 지나면 화면이 알아서 놓고, 끊긴 경우에만 서버가 대신 놓아요
+function c4new_() { return { ph: 'quiz', b: new Array(43).join('0'), turn: '', n: 0, col: -1, line: [] }; }
+function c4view_(R, d) {
+  var a = R.players[d.a] || {}, b = R.players[d.b] || {}, c = d.c4 || c4new_();
+  return { did: d.id, a: d.a, b: d.b, an: a.n || '', bn: b.n || '', seed: d.seed, round: d.round, sc: d.sc, st: d.st, last: d.last, winner: d.winner, ra: d.ra || {}, win: 1, cv: d.cv,
+    g: 'c4', ph: c.ph, b4: c.b, turn: c.turn, n: c.n, col: c.col, line: c.line };
+}
+function c4begin_(d, who, now) { d.c4.ph = 'move'; d.c4.turn = who; d.rt = now; }
+function c4late_(d, now) { return now - (d.rt || d.t) > (d.c4 && d.c4.ph === 'move' ? C4_MOVE_MS : ((d.tm || 20) + 12) * 1000); }
+function c4ans_(R, d, p, now, room) {
+  if (d.st === 'play' && d.c4 && d.c4.ph === 'quiz') {
+    d.ra = d.ra || {};
+    if (d.ra[p.id] === undefined) d.ra[p.id] = p.ok === '1' ? 1 : 0;
+    var other = p.id === d.a ? d.b : d.a;
+    if (d.ra[p.id] === 1) c4begin_(d, p.id, now);
+    else if (d.ra[other] !== undefined) c4begin_(d, Math.random() < 0.5 ? d.a : d.b, now);
+  }
+  return { ok: true, duel: view_(R, d) };
+}
+function c4line_(b, i) {   // i에 놓은 돌로 4개 이상 이어졌으면 그 칸들
+  var r = Math.floor(i / 7), c = i % 7, m = b.charAt(i), D = [[0, 1], [1, 0], [1, 1], [1, -1]];
+  for (var k = 0; k < 4; k++) {
+    var cells = [i];
+    for (var s = -1; s <= 1; s += 2)
+      for (var t = 1; t < 7; t++) {
+        var y = r + D[k][0] * t * s, x = c + D[k][1] * t * s;
+        if (y < 0 || y > 5 || x < 0 || x > 6 || b.charAt(y * 7 + x) !== m) break;
+        cells.push(y * 7 + x);
+      }
+    if (cells.length >= 4) return cells;
+  }
+  return null;
+}
+function c4put_(R, d, col, now, room) {
+  var c = d.c4, i = -1;
+  for (var r = 0; r < 6; r++) if (c.b.charAt(r * 7 + col) === '0') { i = r * 7 + col; break; }
+  if (i < 0) return false;
+  c.b = c.b.slice(0, i) + (c.turn === d.a ? '1' : '2') + c.b.slice(i + 1);
+  c.n++; c.col = col;
+  var line = c4line_(c.b, i);
+  if (line || c.n >= 42) {
+    c.line = line || [];
+    d.st = 'done'; d.winner = line ? c.turn : null;
+    d.sc = line ? (c.turn === d.a ? [1, 0] : [0, 1]) : [0, 0];
+    log_(R, d, room);
+    var an = (R.players[d.a] || {}).n || '', bn = (R.players[d.b] || {}).n || '';
+    ev_(R, now, 'duel', d.winner ? (d.winner === d.a ? an : bn) : an, d.winner ? (d.winner === d.a ? bn : an) : bn, d.winner ? '사목 네 개 잇기' : '사목', d.winner ? 1 : 0);
+  } else { c.turn = c.turn === d.a ? d.b : d.a; d.rt = now; }
+  return true;
+}
+function c4tick_(R, d, now, room) {
+  if (!c4late_(d, now)) return;
+  if (d.c4.ph !== 'move') { c4begin_(d, Math.random() < 0.5 ? d.a : d.b, now); return; }
+  var free = [];
+  for (var col = 0; col < 7; col++) if (d.c4.b.charAt(35 + col) === '0') free.push(col);
+  if (free.length) c4put_(R, d, free[Math.floor(Math.random() * free.length)], now, room);
+}
+function drop_(R, p, now, room) {
+  var me = R.players[p.id], d = me && R.duels[me.did];
+  if (!d || d.g !== 'c4' || String(d.id) !== String(p.did)) return { ok: false, err: '대결이 없어요' };
+  var col = parseInt(p.col, 10);
+  if (d.st === 'play' && d.c4.ph === 'move' && d.c4.turn === p.id && d.c4.n === parseInt(p.n, 10) && col >= 0 && col < 7) c4put_(R, d, col, now, room);
+  return { ok: true, duel: view_(R, d) };
 }
 
 /* ---------- 저장 ---------- */
@@ -217,6 +284,7 @@ function sync_(R, p, now, room, locked) {
   if (String(p.cv) !== String(R.cv)) out.cfg = cfgGet_(room);
   var iv = R.inv[p.id];
   if (iv && now - iv.ts <= INVITE_MS) { var f = R.players[iv.from]; out.inv = { did: iv.did, from: iv.from, name: f ? f.n : '', pi: f ? f.pi : 0, lv: f ? f.lv : 0, w: f ? f.w : 0 }; }
+  if (out.inv && R.duels[iv.did] && R.duels[iv.did].g) out.inv.g = R.duels[iv.did].g;
   if (me.did) {
     var d = R.duels[me.did];
     if (!d) me.did = null;
@@ -231,6 +299,7 @@ function sync_(R, p, now, room, locked) {
 /* ---------- 대결 ---------- */
 function view_(R, d) {
   var a = R.players[d.a] || {}, b = R.players[d.b] || {};
+  if (d.g === 'c4') return c4view_(R, d);
   return { did: d.id, a: d.a, b: d.b, an: a.n || '', bn: b.n || '', seed: d.seed, round: d.round, sc: d.sc, st: d.st, last: d.last, winner: d.winner, ra: d.ra || {}, win: d.win || 2, cv: d.cv };
 }
 // 두 사람 중 한 명이 이미 다른 대결로 갔거나 나간 대결 (세 명이 엇갈려 신청하면 생겨요 → 남은 학생이 '생각 중'에서 멈춤)
@@ -240,6 +309,8 @@ function dueDuel_(R, d, now) {
   if (d.st === 'wait') return now - d.t > INVITE_MS;
   if (d.st !== 'play') return false;
   if (orphan_(R, d)) return true;
+  if (d.g === 'c4' && R.players[d.a] && R.players[d.b] && (now - R.players[d.a].t > 15000 || now - R.players[d.b].t > 15000 || c4late_(d, now))) return true;
+  if (d.g === 'c4') return false;
   var A = R.players[d.a], B = R.players[d.b];
   return !A || !B || now - A.t > 15000 || now - B.t > 15000 || late_(R, d, now);
 }
@@ -250,6 +321,7 @@ function checkDuel_(R, d, now, room) {
   if (d.st === 'play') {
     var A = R.players[d.a], B = R.players[d.b];
     if (!A || !B || now - A.t > 15000 || now - B.t > 15000) d.st = 'abort';
+    else if (d.g === 'c4') c4tick_(R, d, now, room);
     else if (late_(R, d, now)) {   // 답이 안 온 학생은 오답으로 보고 라운드를 끝내요 (대결이 멈추지 않게)
       d.ra = d.ra || {};
       endRound_(R, d, d.ra[d.a] === 1 ? d.a : (d.ra[d.b] === 1 ? d.b : null), now, room);
@@ -261,6 +333,7 @@ function challenge_(R, p, now) {
   if (!me || !to) return { ok: false, err: '상대를 찾지 못했어요' };
   if (me.did) return { ok: false, err: '이미 대결 중이에요' };
   var iv = R.inv[p.id];       // 서로 동시에 신청한 경우: 자동 수락
+  if (iv && iv.from === p.to && p.c4 !== '1' && R.duels[iv.did]) R.duels[iv.did].g = '';
   if (iv && iv.from === p.to && now - iv.ts <= INVITE_MS) return accept_(R, p.id, iv, now);
   if (iv && now - iv.ts <= INVITE_MS && R.duels[iv.did] && R.duels[iv.did].st === 'wait') return { ok: false, err: '먼저 받은 신청이 있어요' };
   if (to.did || now - to.t > ACTIVE_MS) return { ok: false, err: '상대는 지금 대결할 수 없어요' };
@@ -269,6 +342,7 @@ function challenge_(R, p, now) {
   R.dn++;
   var did = 'd' + R.dn;
   R.duels[did] = { id: did, a: p.id, b: p.to, seed: 1 + Math.floor(Math.random() * 900000), round: 1, sc: [0, 0], st: 'wait', ra: {}, last: null, winner: null, t: now, win: R.win || 2, tm: R.tm || 20, cv: R.cv };
+  if (p.g === 'c4' && p.c4 === '1') R.duels[did].g = 'c4';
   R.inv[p.to] = { from: p.id, did: did, ts: now };
   me.did = did;
   return { ok: true, did: did };
@@ -279,12 +353,14 @@ function accept_(R, meId, iv, now) {
   var from = R.players[d.a];
   if (d.st !== 'wait' || !from || from.did !== d.id) { delete R.inv[meId]; return { ok: false, err: '상대가 다른 대결을 시작했어요' }; }
   d.st = 'play'; d.t = now; d.rt = now; R.players[meId].did = d.id; delete R.inv[meId];
+  if (d.g === 'c4') d.c4 = c4new_();
   return { ok: true, did: d.id };
 }
 function reply_(R, p, now) {
   var me = R.players[p.id], iv = R.inv[p.id];
   if (!me || !iv) return { ok: false, err: '신청이 없어요' };
   var d = R.duels[iv.did];
+  if (d && d.g === 'c4' && p.c4 !== '1') d.g = '';   // 예전 화면이 받으면 수학 대결로
   if (p.yes === '1' && d && d.st === 'wait' && now - iv.ts <= INVITE_MS && !me.did) return accept_(R, p.id, iv, now);
   if (d && d.st === 'wait') d.st = 'declined';
   delete R.inv[p.id];
@@ -301,6 +377,7 @@ function ans_(R, p, now, room) {
   var me = R.players[p.id], d = me && R.duels[me.did];
   if (!d || (p.did && String(d.id) !== String(p.did))) return { ok: false, err: '대결이 없어요' };
   checkDuel_(R, d, now, room);
+  if (d.g === 'c4') return c4ans_(R, d, p, now, room);
   if (d.st !== 'play' || d.round !== (parseInt(p.round, 10) || 0)) return { ok: true, duel: view_(R, d) };
   d.ra = d.ra || {};
   if (d.ra[p.id] === undefined) d.ra[p.id] = p.ok === '1' ? 1 : 0;
