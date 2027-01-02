@@ -24,7 +24,8 @@
 | 디자인·모바일 / GAS·clasp | `.claude/rules/design.md` / `.claude/rules/gas.md` |
 | 공용 등록부 / 런처 | `.claude/rules/registry.md` / `.claude/rules/launcher.md` |
 | 새 앱 / GAS 배포 / 올리기 전 점검 | 스킬 `new-app` / `gas-deploy` / `upload-check` |
-| 결정·일지 (방을 열면 먼저 읽기) | `docs/본부기억.md` |
+| 결정·남은 일 (방을 열면 먼저 읽기) | `docs/본부기억.md` |
+| 일지 (하루·방마다 파일 하나, 지난 일지는 `보관-…`) | `docs/일지/` |
 
 ## 🛠️ 기술
 단일 HTML(서버 불필요) · 필요하면 GAS + 구글 시트 · 저장은 localStorage 또는 시트 · 배포는 GitHub Pages + QR · 크레딧 "Made by Cheon_R" · 관리자 비밀번호는 배포용이면 각자 설정(노출 금지)
@@ -53,7 +54,7 @@
 ## 🚪 앱 이름만 듣고 방을 열 때
 "뭘 할까요?"라고 되묻지 않는다. 따로 시킨 일이 있으면 그걸 먼저.
 1. **찾기**: `docs/앱목록.md`에서 묶음(본판·share·admin·짝 GAS)을 연다.
-2. **점검**: 문법 검사, PC·폰 화면 콘솔 오류, 필수 요소 5가지, 짝 GAS 연결, 보류 질문, `docs/본부기억.md`에 남은 그 앱 이야기. 레이아웃은 🎨 `designer`가 PC·폰으로 보고 후보에 넣는다.
+2. **점검**: 문법 검사, PC·폰 화면 콘솔 오류, 필수 요소 5가지, 짝 GAS 연결, 보류 질문, `docs/본부기억.md`·`docs/일지/`에 남은 그 앱 이야기(`grep`). 레이아웃은 🎨 `designer`가 PC·폰으로 보고 후보에 넣는다.
 3. **보고**: 표(# / 항목 / 내용 / 근거 / 구분[추천★·보통]) → "어떤 걸 고칠까요?" → 고른 것만 고친다.
 - **"회의해 봐"**: `designer` · `student-view`(학생 눈) · `edu-planner`(수업 설계)를 한꺼번에 불러 표 하나로 합친다. 법·저작권·사실 확인이 필요하면 `researcher`도.
 
